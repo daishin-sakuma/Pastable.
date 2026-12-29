@@ -1,11 +1,11 @@
 {
   "name": "pastable",
   "version": "0.1.0",
-  "description": "PDF や画像の文章を、余計な改行や空白のない、貼り付けやすい形に整えるウェブアプリ",
+  "description": "Copy text out of PDFs and images without the stray line breaks and spaces.",
   "scripts": {
-    "predev": "node scripts/copy-pdfjs-assets.mjs",
+    "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/build-licenses.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs && node scripts/build-licenses.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -14,12 +14,20 @@
   },
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1",
+    "@heroicons/react": "^2.2.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "pdfjs-dist": "^6.5.438",
+    "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
@@ -28,9 +36,12 @@
     "@vitejs/plugin-react": "^6.4.0",
     "happy-dom": "^21.0.4",
     "pdfkit": "^0.21.0",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
-  "private": true
+  "private": true,
+  "license": "MIT"
 }

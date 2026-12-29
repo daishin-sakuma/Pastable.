@@ -6,11 +6,13 @@ PDF から文章をコピーすると、紙面の幅やページの切り替わ�
 
 ## 使い方
 
-- PDF・画像（PNG / JPEG など）・テキストファイルをドロップするか、「ファイルを選ぶ」から読み込む
+- PDF・画像（PNG / JPEG など）・テキストファイルをドロップするか、「Choose files」から読み込む
 - スクリーンショットを ⌘V（Ctrl+V）で貼り付ける
-- PDF からコピーした文章を「元の文章」欄に貼り付ける
+- PDF からコピーした文章を「Original」欄に貼り付ける
 
-右側の「整えた文章」に結果が出るので、「コピー」を押して貼り付け先へ持っていきます。その場で手直しもできます。
+右側の「Cleaned up」に結果が出るので、「Copy」を押して貼り付け先へ持っていきます。その場で手直しもできます。
+
+画面の表示は英語です。右上のボタンで、ライト・ダーク・端末の設定に合わせる、の 3 つから配色を選べます。
 
 ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像とスキャンした PDF は Tesseract で文字認識します（初回だけ認識用データをダウンロードします）。
 
@@ -65,3 +67,23 @@ PASTABLE_OCR=1 npx vitest run tests/ocr.e2e.test.ts
   - `textMode.ts` — 貼り付けたテキストを行に変換する
 - `src/adapters/` — pdf.js と Tesseract から位置つきの文字列片を取り出す
 - `src/App.tsx` — 画面
+- `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
+- `src/licenses.ts`・`scripts/build-licenses.mjs` — ライセンス表記
+
+### デザイン
+
+- コンポーネントは [shadcn/ui](https://ui.shadcn.com)（Radix UI + Tailwind CSS）
+- アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
+- 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
+
+## ライセンス
+
+[MIT License](./LICENSE)
+
+使用しているソフトウェアと書体のライセンス表記は、アプリの画面下の「Licenses」から見られます。同梱しているすべてのパッケージのライセンス全文は、ビルド時に `third-party-licenses.txt` にまとめて配信します。
+
+| | ライセンス |
+| --- | --- |
+| shadcn/ui、Radix UI、Tailwind CSS、tw-animate-css、cn、Heroicons、React | MIT |
+| class-variance-authority、PDF.js、Tesseract.js、Tesseract の認識用データ | Apache-2.0 |
+| Figtree、Zen Kaku Gothic New | SIL Open Font License 1.1 |

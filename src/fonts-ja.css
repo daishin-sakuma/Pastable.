@@ -1,0 +1,4 @@
+/* 和文の書体 Zen Kaku Gothic New（SIL Open Font License 1.1）。本文用の 400 と、見出し・強調用の 500・700。 */
+@import "@fontsource/zen-kaku-gothic-new/400.css";
+@import "@fontsource/zen-kaku-gothic-new/500.css";
+@import "@fontsource/zen-kaku-gothic-new/700.css";

@@ -1,15 +1,24 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
-      content="PDF や画像の文章を、紙面の都合で入った改行や空白を取り除いて、そのまま貼り付けられる形に整えます。段落・空行・字下げは残します。"
+      content="Copy text out of PDFs and images without the stray line breaks and spaces that page layout leaves behind. Paragraphs, blank lines and indents are kept. Everything runs in your browser."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Pastable — PDF・画像の文章を貼り付けやすく</title>
+    <title>Pastable — Clean text from PDFs and images</title>
+    <script>
+      // 描画の前にテーマを決める（読み込み時に一瞬ライトで表示されるのを防ぐ）
+      try {
+        var theme = localStorage.getItem('pastable:theme');
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

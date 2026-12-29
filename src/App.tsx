@@ -1,10 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDownTrayIcon,
+  ArrowPathIcon,
+  ArrowUpTrayIcon,
+  CheckIcon,
+  ClipboardDocumentIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  LockClosedIcon,
+  PhotoIcon,
+  SparklesIcon,
+  TrashIcon,
+  XMarkIcon,
+} from '@heroicons/react/16/solid';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LicensesDialog } from '@/components/licenses-dialog';
+import { ModeToggle } from '@/components/mode-toggle';
+import { ThemeProvider } from '@/components/theme-provider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { CjkSpaceMode, Options, ReflowStats } from './core';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
 import { isSupported, loadFile } from './process';
 import type { LoadedFile } from './process';
 
+// 和文と欧文の両方で、折り返し・字下げ・ページ番号・行末ハイフンの扱いが分かる見本
 const SAMPLE = [
   '　文書を紙面に収めるとき、行は版面の幅に合わせて折り返さ',
   'れる。この折り返しは読み手のためのものであり、書き手が意',
@@ -32,16 +56,22 @@ function loadOptions(): Options {
   }
 }
 
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
 function describe(file: LoadedFile): string {
-  if (file.kind === 'text') return 'テキスト';
-  if (file.kind === 'image') return '画像（文字認識）';
-  const pages = `${file.pages.length} ページ`;
+  if (file.kind === 'text') return 'Text';
+  if (file.kind === 'image') return 'Image · OCR';
+  const pages = count(file.pages.length, 'page');
   if (file.ocrPages === 0) return pages;
-  if (file.ocrPages === file.pages.length) return `${pages}（文字認識）`;
-  return `${pages}（うち ${file.ocrPages} ページは文字認識）`;
+  if (file.ocrPages === file.pages.length) return `${pages} · OCR`;
+  return `${pages} · ${file.ocrPages} via OCR`;
 }
 
-export default function App() {
+const paneClass = 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground';
+const textClass =
+  'min-h-64 flex-1 field-sizing-fixed resize-none rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-7 focus-visible:ring-2 focus-visible:ring-inset md:text-[15px] dark:bg-transparent';
+
+function Pastable() {
   const [raw, setRaw] = useState('');
   const [files, setFiles] = useState<LoadedFile[]>([]);
   const [options, setOptions] = useState<Options>(loadOptions);
@@ -55,6 +85,7 @@ export default function App() {
   const outputRef = useRef<HTMLTextAreaElement>(null);
   const dragDepth = useRef(0);
   const jobId = useRef(0);
+  const id = useId();
 
   useEffect(() => {
     try {
@@ -90,10 +121,10 @@ export default function App() {
   const addFiles = useCallback(async (list: File[]) => {
     const supported = list.filter(isSupported);
     if (supported.length === 0) {
-      setError('対応していない形式です。PDF・画像（PNG / JPEG など）・テキストに対応しています。');
+      setError('That file type is not supported. Use a PDF, an image (PNG, JPEG, …), or a text file.');
       return;
     }
-    const id = ++jobId.current;
+    const job = ++jobId.current;
     setBusy(true);
     setError('');
     setRaw('');
@@ -101,19 +132,19 @@ export default function App() {
     const failures: string[] = [];
     for (const file of supported) {
       try {
-        loaded.push(await loadFile(file, (m) => jobId.current === id && setStatus(m)));
+        loaded.push(await loadFile(file, (m) => jobId.current === job && setStatus(m)));
       } catch (err) {
         console.error(err);
         if (err instanceof PdfPasswordError) {
-          failures.push(`${file.name} はパスワードで保護されているため開けません。`);
+          failures.push(`${file.name} is password-protected and can’t be opened.`);
         } else if (err instanceof UnsupportedFileError) {
           failures.push(err.message);
         } else {
-          failures.push(`${file.name} を読み込めませんでした。ファイルが壊れていないかご確認ください。`);
+          failures.push(`${file.name} could not be read. Check that the file isn’t damaged.`);
         }
       }
     }
-    if (jobId.current !== id) return;
+    if (jobId.current !== job) return;
     setFiles((prev) => [...prev, ...loaded]);
     setError(failures.join('\n'));
     setStatus('');
@@ -168,10 +199,18 @@ export default function App() {
 
   const set = <K extends keyof Options>(key: K, value: Options[K]) => setOptions((o) => ({ ...o, [key]: value }));
   const chars = Array.from(output.replace(/\s/g, '')).length;
+  const hasInput = files.length > 0 || raw !== '';
+
+  const toggles: { key: 'keepIndent' | 'keepBlankLines' | 'stripHeaderFooter' | 'dehyphenate'; label: string }[] = [
+    { key: 'keepIndent', label: 'Keep paragraph indents' },
+    { key: 'keepBlankLines', label: 'Keep blank lines' },
+    { key: 'stripHeaderFooter', label: 'Remove headers and page numbers' },
+    { key: 'dehyphenate', label: 'Rejoin words hyphenated at line ends' },
+  ];
 
   return (
     <div
-      className={`app${dragging ? ' is-dragging' : ''}`}
+      className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6"
       onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
@@ -193,31 +232,39 @@ export default function App() {
         void addFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <header className="header">
-        <h1>
-          Pastable<span className="dot">.</span>
-        </h1>
-        <p>PDF や画像の文章を、余計な改行や空白のない、そのまま貼り付けられる形に整えます。</p>
+      <header className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-lg font-semibold tracking-tight">Pastable</h1>
+          <p className="text-sm text-muted-foreground">
+            Copy text out of PDFs and images without the stray line breaks and spaces.
+          </p>
+        </div>
+        <ModeToggle />
       </header>
 
-      <main className="panes">
-        <section className="pane" aria-labelledby="input-title">
-          <div className="pane-head">
-            <h2 id="input-title">元の文章</h2>
-            <div className="actions">
-              {!files.length && !raw && (
-                <button type="button" className="ghost" onClick={() => setRaw(SAMPLE)}>
-                  サンプルを入れる
-                </button>
+      <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2">
+        <section className={paneClass} aria-labelledby={`${id}-input`}>
+          <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+            <h2 id={`${id}-input`} className="text-sm font-medium">
+              Original
+            </h2>
+            <div className="flex flex-wrap justify-end gap-1">
+              {!hasInput && !busy && (
+                <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
+                  <SparklesIcon data-icon="inline-start" />
+                  Try a sample
+                </Button>
               )}
-              {(files.length > 0 || raw) && (
-                <button type="button" className="ghost" onClick={clear}>
-                  クリア
-                </button>
+              {(hasInput || busy) && (
+                <Button variant="ghost" size="sm" onClick={clear}>
+                  <TrashIcon data-icon="inline-start" />
+                  Clear
+                </Button>
               )}
-              <button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
-                ファイルを選ぶ
-              </button>
+              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={busy}>
+                <ArrowUpTrayIcon data-icon="inline-start" />
+                Choose files
+              </Button>
               <input
                 ref={fileInput}
                 type="file"
@@ -234,123 +281,152 @@ export default function App() {
           </div>
 
           {files.length > 0 || busy ? (
-            <div className="files">
-              <ul>
-                {files.map((f, i) => (
-                  <li key={`${f.name}-${i}`}>
-                    <span className="file-name">{f.name}</span>
-                    <span className="file-meta">{describe(f)}</span>
-                    <button
-                      type="button"
-                      className="ghost small"
-                      aria-label={`${f.name} を取り除く`}
-                      onClick={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {busy && (
-                <p className="status" role="status">
-                  <span className="spinner" aria-hidden="true" />
-                  {status || '読み込んでいます…'}
-                </p>
+            <div className="flex flex-1 flex-col gap-3 overflow-auto p-3">
+              {files.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {files.map((f, i) => (
+                    <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3">
+                      {f.kind === 'image' ? (
+                        <PhotoIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      ) : (
+                        <DocumentTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
+                      <Badge variant="secondary">{describe(f)}</Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${f.name}`}
+                        onClick={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
+                      >
+                        <XMarkIcon />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               )}
-              {!busy && <p className="hint">続けてファイルをドロップすると、後ろに追加されます。</p>}
+              {busy ? (
+                <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
+                  <ArrowPathIcon className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                  {status || 'Reading…'}
+                </p>
+              ) : (
+                <p className="px-1 text-xs text-muted-foreground">Drop more files to add them after these.</p>
+              )}
             </div>
           ) : (
-            <textarea
-              className="text"
+            <Textarea
+              className={textClass}
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
               spellCheck={false}
-              aria-label="元の文章"
+              aria-label="Original text"
               placeholder={
-                'PDF・画像をここにドロップするか、「ファイルを選ぶ」から読み込んでください。\n\nPDF からコピーした文章をここに貼り付けても整えられます。\nスクリーンショットは ⌘V（Ctrl+V）でそのまま貼り付けられます。'
+                'Drop a PDF or an image here, or choose files.\n\nYou can also paste text copied from a PDF, or paste a screenshot with ⌘V / Ctrl+V.'
               }
             />
           )}
           {error && (
-            <p className="error" role="alert">
+            <p className="flex items-start gap-2 border-t px-4 py-2.5 text-sm whitespace-pre-line text-destructive" role="alert">
+              <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               {error}
             </p>
           )}
         </section>
 
-        <section className="pane" aria-labelledby="output-title">
-          <div className="pane-head">
-            <h2 id="output-title">整えた文章</h2>
-            <div className="actions">
-              <button type="button" className="primary" onClick={copy} disabled={!output}>
-                {copied ? 'コピーしました' : 'コピー'}
-              </button>
-            </div>
+        <section className={paneClass} aria-labelledby={`${id}-output`}>
+          <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+            <h2 id={`${id}-output`} className="text-sm font-medium">
+              Cleaned up
+            </h2>
+            <Button size="sm" onClick={copy} disabled={!output} className="min-w-20">
+              {copied ? <CheckIcon data-icon="inline-start" /> : <ClipboardDocumentIcon data-icon="inline-start" />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
           </div>
-          <textarea
+          <Textarea
             ref={outputRef}
-            className="text output"
+            className={textClass}
             value={output}
             onChange={(e) => setEdited(e.target.value)}
             spellCheck={false}
-            aria-label="整えた文章"
-            placeholder="ここに結果が表示されます。必要ならこの場で手直ししてからコピーできます。"
+            aria-label="Cleaned-up text"
+            placeholder="The cleaned-up text appears here. You can edit it before copying."
           />
-          <p className="stats" aria-live="polite">
-            {output
-              ? `${result.stats.paragraphs} 段落・${chars.toLocaleString()} 文字　つないだ改行 ${result.stats.joined} か所` +
-                (result.stats.removed ? `　取り除いたヘッダー・ページ番号 ${result.stats.removed} 行` : '')
-              : '\u00a0'}
+          <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+            {output &&
+              [
+                count(result.stats.paragraphs, 'paragraph'),
+                count(chars, 'character'),
+                `${count(result.stats.joined, 'line break')} joined`,
+                result.stats.removed ? `${count(result.stats.removed, 'header or page-number line')} removed` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
           </p>
         </section>
       </main>
 
-      <section className="options" aria-label="整え方の設定">
-        <label>
-          <input type="checkbox" checked={options.keepIndent} onChange={(e) => set('keepIndent', e.target.checked)} />
-          段落頭の字下げを残す
-        </label>
-        <label>
-          <input type="checkbox" checked={options.keepBlankLines} onChange={(e) => set('keepBlankLines', e.target.checked)} />
-          空行を残す
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={options.stripHeaderFooter}
-            onChange={(e) => set('stripHeaderFooter', e.target.checked)}
-          />
-          ヘッダー・ページ番号を取り除く
-        </label>
-        <label>
-          <input type="checkbox" checked={options.dehyphenate} onChange={(e) => set('dehyphenate', e.target.checked)} />
-          行末のハイフンで切れた英単語をつなぐ
-        </label>
-        <label>
-          和文の文字間の半角スペース
-          <select value={options.cjkSpaces} onChange={(e) => set('cjkSpaces', e.target.value as CjkSpaceMode)}>
-            <option value="smart">自動（紙面の都合のものだけ取り除く）</option>
-            <option value="remove">すべて取り除く</option>
-            <option value="keep">そのまま残す</option>
-          </select>
-        </label>
+      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3" aria-label="Options">
+        {toggles.map(({ key, label }) => (
+          <div key={key} className="flex items-center gap-2">
+            <Checkbox id={`${id}-${key}`} checked={options[key]} onCheckedChange={(v) => set(key, v === true)} />
+            <Label htmlFor={`${id}-${key}`} className="font-normal">
+              {label}
+            </Label>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={`${id}-cjk`} className="font-normal">
+            Spaces between Japanese characters
+          </Label>
+          <Select value={options.cjkSpaces} onValueChange={(v) => set('cjkSpaces', v as CjkSpaceMode)}>
+            <SelectTrigger id={`${id}-cjk`} size="sm" className="min-w-52">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="smart">Auto (remove layout artifacts)</SelectItem>
+              <SelectItem value="remove">Remove all</SelectItem>
+              <SelectItem value="keep">Keep all</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </section>
 
-      <footer className="footer">
-        <p>
-          ファイルと文章はお使いのブラウザの中だけで処理され、サーバーには送信されません。画像やスキャンした PDF
-          を読むときは、初回だけ文字認識用のデータをダウンロードします。
+      <footer className="flex flex-col gap-2 text-xs text-muted-foreground">
+        <p className="flex items-start gap-1.5">
+          <LockClosedIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs
+            downloads text-recognition data the first time.
+          </span>
         </p>
         <p>
-          行が紙面の右端まで届いて折り返された改行はつなぎ、行の途中で終わる改行・空行・字下げ・箇条書きは残します。縦書きの文書には対応していません。
+          Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and
+          list items are kept. Vertical Japanese text is not supported.
         </p>
+        <div className="-ml-2.5 flex flex-wrap items-center gap-x-1">
+          <LicensesDialog />
+          <span>Open source under the MIT License.</span>
+        </div>
       </footer>
 
       {dragging && (
-        <div className="drop-overlay" aria-hidden="true">
-          <div>ここにドロップ</div>
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 p-6" aria-hidden="true">
+          <div className="flex size-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-foreground/40 bg-muted/60 text-base font-medium">
+            <ArrowDownTrayIcon className="size-6" />
+            Drop files to add them
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <Pastable />
+    </ThemeProvider>
   );
 }

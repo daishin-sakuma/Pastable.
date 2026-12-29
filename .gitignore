@@ -6,3 +6,4 @@ public/pdfjs
 *.local
 .env
 .env.*
+public/third-party-licenses.txt
