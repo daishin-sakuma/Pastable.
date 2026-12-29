@@ -1,0 +1,71 @@
+/** ヘッダー・フッター・ページ番号の行を見つけて取り除く。 */
+import type { Line } from './types';
+
+const PAGE_NUMBER = new RegExp(
+  '^(?:' +
+    '[-–—‐−\\s]*(?:p\\.?\\s*|page\\s*)?[0-9０-９]{1,4}(?:\\s*(?:/|of|／)\\s*[0-9０-９]{1,4})?(?:\\s*ページ|\\s*頁)?[-–—‐−\\s]*' +
+    // ローマ数字（i, ii, iv, xii …）。ふつうの単語を巻き込まないよう、正しい並びだけを認める
+    '|[-–—‐−\\s]*(?=[ivxl])(?:xl|l?x{0,3})(?:ix|iv|v?i{0,3})[-–—‐−\\s]*' +
+    ')$',
+  'i',
+);
+
+export function isPageNumber(text: string): boolean {
+  const t = text.trim();
+  return t !== '' && PAGE_NUMBER.test(t);
+}
+
+export interface PageLines {
+  height: number;
+  lines: Line[];
+}
+
+/** 数字を # に置き換えて、ページごとに変わる番号の違いを無視する。 */
+const signature = (text: string) => text.trim().replace(/[0-9０-９]+/g, '#').replace(/\s+/g, ' ');
+
+export function stripHeaderFooter(pages: PageLines[]): { pages: PageLines[]; removed: number } {
+  const marks = pages.map(() => new Set<Line>());
+
+  // 1. 複数のページの同じ位置にくり返し現れる行
+  if (pages.length >= 2) {
+    const seen = new Map<string, { page: number; line: Line }[]>();
+    pages.forEach((p, pi) => {
+      const sorted = [...p.lines].sort((a, b) => a.y - b.y);
+      const edge = new Set([...sorted.slice(0, 2), ...sorted.slice(-2)]);
+      for (const l of edge) {
+        const zone = l.y < p.height * 0.12 ? 'top' : l.y > p.height * 0.88 ? 'bottom' : null;
+        if (!zone) continue;
+        const key = `${zone}|${signature(l.text)}`;
+        const list = seen.get(key) ?? [];
+        list.push({ page: pi, line: l });
+        seen.set(key, list);
+      }
+    });
+    const need = Math.max(2, Math.ceil(pages.length * 0.4));
+    for (const list of seen.values()) {
+      if (new Set(list.map((e) => e.page)).size < need) continue;
+      for (const e of list) marks[e.page].add(e.line);
+    }
+  }
+
+  // 2. 上下の余白に単独で置かれたページ番号
+  pages.forEach((p, pi) => {
+    const sorted = [...p.lines].filter((l) => !marks[pi].has(l)).sort((a, b) => a.y - b.y);
+    if (sorted.length < 2) return;
+    const check = (l: Line, neighbor: Line, zone: 'top' | 'bottom') => {
+      const inZone = zone === 'top' ? l.y < p.height * 0.12 : l.y > p.height * 0.88;
+      if (!inZone || !isPageNumber(l.text)) return;
+      if (Math.abs(l.y - neighbor.y) < 1.5 * Math.max(l.size, neighbor.size)) return;
+      marks[pi].add(l);
+    };
+    check(sorted[0], sorted[1], 'top');
+    check(sorted[sorted.length - 1], sorted[sorted.length - 2], 'bottom');
+  });
+
+  let removed = 0;
+  const out = pages.map((p, pi) => {
+    removed += marks[pi].size;
+    return { height: p.height, lines: p.lines.filter((l) => !marks[pi].has(l)) };
+  });
+  return { pages: out, removed };
+}
