@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 画面のスモークテスト：文章を入れると整えた結果が表示され、設定・テーマ・ライセンス表示が働く。 */
+/** 画面のスモークテスト：文章を入れると整えた結果が表示され、設定・テーマ・言語の切り替え・ライセンス表示が働く。 */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
@@ -52,6 +52,37 @@ describe('画面', () => {
     localStorage.setItem('pastable:theme', 'light');
     render(<App />);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('言語を日本語に切り替えると、画面の文言・ページの言語・タイトルが日本語になる', () => {
+    render(<App />);
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.title).toBe('Pastable — Clean text from PDFs and images');
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Language' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '日本語' }));
+    expect(document.documentElement.lang).toBe('ja');
+    expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
+    expect(localStorage.getItem('pastable:lang')).toBe('ja');
+    fireEvent.click(screen.getByRole('button', { name: 'サンプルを入れる' }));
+    expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('折り返される。');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
+      /^3 段落 · \d+ 文字 · 改行を 7 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
+    );
+    expect(screen.getByRole('checkbox', { name: '段落頭の字下げを残す' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'クリア' })).toBeTruthy();
+  });
+
+  it('前に選んだ言語で表示し、英語にも戻せる', () => {
+    localStorage.setItem('pastable:lang', 'ja');
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'ファイルを選ぶ' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
+    expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアと書体');
+    expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
+    cleanup();
+    localStorage.setItem('pastable:lang', 'en');
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
   });
 
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {

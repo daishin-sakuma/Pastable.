@@ -22,28 +22,42 @@ export function isSupported(file: File): boolean {
   return isPdf(file) || isImage(file) || isText(file);
 }
 
-const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
+/** 読み込みの進みぐあい。文面にするのは画面の側（表示する言語が変わるため）。 */
+export type LoadStatus =
+  | { kind: 'reading'; name: string; page?: number; total?: number }
+  | {
+      kind: 'ocr';
+      name: string;
+      /** PDF のとき：認識しているページと、認識が必要なページのうち何番目か */
+      page?: number;
+      index?: number;
+      count?: number;
+      /** 認識の進み（0〜1） */
+      ratio?: number;
+      /** 認識用データを準備しているところ */
+      preparing?: boolean;
+    };
 
-export async function loadFile(file: File, onStatus: (message: string) => void): Promise<LoadedFile> {
+export async function loadFile(file: File, onStatus: (status: LoadStatus) => void): Promise<LoadedFile> {
   if (isPdf(file)) {
-    onStatus(`Reading ${file.name}…`);
+    onStatus({ kind: 'reading', name: file.name });
     const { openPdf, renderPdfPage } = await import('./adapters/pdfBrowser');
     const doc = await openPdf(await file.arrayBuffer());
     try {
       const { pages, imagePages } = await extractPdf(doc, (done, total) =>
-        onStatus(`Reading ${file.name}… (page ${done} of ${total})`),
+        onStatus({ kind: 'reading', name: file.name, page: done, total }),
       );
       if (imagePages.length) {
         // テキストを持たないページ（スキャンした紙など）は、画像にして文字認識する
         const { recognize } = await import('./adapters/ocr');
         for (let i = 0; i < imagePages.length; i++) {
           const n = imagePages[i];
-          const label = `Recognizing text on page ${n} of ${file.name}… (${i + 1} of ${imagePages.length})`;
-          onStatus(label);
+          const base = { kind: 'ocr', name: file.name, page: n, index: i + 1, count: imagePages.length } as const;
+          onStatus(base);
           const { canvas, scale } = await renderPdfPage(doc, n);
           pages[n - 1] = await recognize(canvas, scale, (ratio, status) => {
-            if (status === 'recognizing text') onStatus(`${label} ${percent(ratio)}`);
-            else onStatus(`${label} Preparing text-recognition data`);
+            if (status === 'recognizing text') onStatus({ ...base, ratio });
+            else onStatus({ ...base, preparing: true });
           });
         }
       }
@@ -54,18 +68,18 @@ export async function loadFile(file: File, onStatus: (message: string) => void):
   }
 
   if (isImage(file)) {
-    const label = `Recognizing text in ${file.name}…`;
-    onStatus(label);
+    const base = { kind: 'ocr', name: file.name } as const;
+    onStatus(base);
     const { imageToCanvas, recognize } = await import('./adapters/ocr');
     let canvas: HTMLCanvasElement;
     try {
       canvas = await imageToCanvas(file);
     } catch {
-      throw new UnsupportedFileError(`${file.name} could not be opened as an image. Try converting it to PNG or JPEG.`);
+      throw new UnsupportedFileError('image');
     }
     const page = await recognize(canvas, 1, (ratio, status) => {
-      if (status === 'recognizing text') onStatus(`${label} ${percent(ratio)}`);
-      else onStatus(`${label} Preparing text-recognition data`);
+      if (status === 'recognizing text') onStatus({ ...base, ratio });
+      else onStatus({ ...base, preparing: true });
     });
     return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
   }
@@ -74,5 +88,5 @@ export async function loadFile(file: File, onStatus: (message: string) => void):
     return { name: file.name, kind: 'text', pages: [], text: await file.text(), ocrPages: 0 };
   }
 
-  throw new UnsupportedFileError(`${file.name} is not a supported format. Use a PDF, an image, or a text file.`);
+  throw new UnsupportedFileError('format');
 }

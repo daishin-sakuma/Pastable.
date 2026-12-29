@@ -3,36 +3,35 @@ import licenseText from '../../LICENSE?raw';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useI18n } from '@/i18n';
 import { notices } from '@/licenses';
 
 /** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。 */
 export function LicensesDialog() {
+  const { lang, t } = useI18n();
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" className="text-muted-foreground">
           <ScaleIcon data-icon="inline-start" />
-          Licenses
+          {t.licenses}
         </Button>
       </DialogTrigger>
-      <DialogContent className="gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="gap-0 p-0 sm:max-w-2xl" closeLabel={t.close}>
         <DialogHeader className="border-b p-5 pr-12">
-          <DialogTitle>Licenses</DialogTitle>
-          <DialogDescription>
-            Pastable is open-source software released under the MIT License. It is built with the open-source software
-            and fonts listed below.
-          </DialogDescription>
+          <DialogTitle>{t.licenses}</DialogTitle>
+          <DialogDescription>{t.licensesIntro}</DialogDescription>
         </DialogHeader>
         <div className="max-h-[65vh] overflow-y-auto">
           <div className="flex flex-col gap-6 p-5">
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Pastable</h3>
-              <pre className="rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+              <pre lang="en" className="rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {licenseText.trim()}
               </pre>
             </section>
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Third-party software and fonts</h3>
+              <h3 className="text-sm font-medium">{t.thirdParty}</h3>
               <ul className="divide-y rounded-lg border">
                 {notices.map((n) => (
                   <li key={n.name} className="flex flex-col gap-1 p-3">
@@ -49,13 +48,13 @@ export function LicensesDialog() {
                       <Badge variant="secondary">{n.license}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {n.use} · {n.copyright}
+                      {n.use[lang]} · {n.copyright}
                     </p>
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-muted-foreground">
-                The complete list of bundled packages, with the full text of each license, is in{' '}
+                {t.fullTextBefore}
                 <a
                   href={`${import.meta.env.BASE_URL}third-party-licenses.txt`}
                   target="_blank"
@@ -64,7 +63,7 @@ export function LicensesDialog() {
                 >
                   third-party-licenses.txt
                 </a>
-                .
+                {t.fullTextAfter}
               </p>
             </section>
           </div>

@@ -1,5 +1,9 @@
 /** パスワードで保護された PDF */
 export class PdfPasswordError extends Error {}
 
-/** 対応していない形式、または開けないファイル。message は利用者にそのまま見せる文面。 */
-export class UnsupportedFileError extends Error {}
+/** 対応していない形式（format）、または画像として開けないファイル（image）。 */
+export class UnsupportedFileError extends Error {
+  constructor(readonly reason: 'image' | 'format') {
+    super(reason);
+  }
+}

@@ -13,6 +13,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LanguageToggle } from '@/components/language-toggle';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { ModeToggle } from '@/components/mode-toggle';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -25,8 +26,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { CjkSpaceMode, Options, ReflowStats } from './core';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
+import { I18nProvider, useI18n } from './i18n';
+import type { LoadFailure } from './i18n';
 import { isSupported, loadFile } from './process';
-import type { LoadedFile } from './process';
+import type { LoadedFile, LoadStatus } from './process';
 
 // 和文と欧文の両方で、折り返し・字下げ・ページ番号・行末ハイフンの扱いが分かる見本
 const SAMPLE = [
@@ -56,27 +59,17 @@ function loadOptions(): Options {
   }
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-
-function describe(file: LoadedFile): string {
-  if (file.kind === 'text') return 'Text';
-  if (file.kind === 'image') return 'Image · OCR';
-  const pages = count(file.pages.length, 'page');
-  if (file.ocrPages === 0) return pages;
-  if (file.ocrPages === file.pages.length) return `${pages} · OCR`;
-  return `${pages} · ${file.ocrPages} via OCR`;
-}
-
 const paneClass = 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground';
 const textClass =
   'min-h-64 flex-1 field-sizing-fixed resize-none rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-7 focus-visible:ring-2 focus-visible:ring-inset md:text-[15px] dark:bg-transparent';
 
 function Pastable() {
+  const { t } = useI18n();
   const [raw, setRaw] = useState('');
   const [files, setFiles] = useState<LoadedFile[]>([]);
   const [options, setOptions] = useState<Options>(loadOptions);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [status, setStatus] = useState<LoadStatus | null>(null);
+  const [failures, setFailures] = useState<LoadFailure[]>([]);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
@@ -121,33 +114,29 @@ function Pastable() {
   const addFiles = useCallback(async (list: File[]) => {
     const supported = list.filter(isSupported);
     if (supported.length === 0) {
-      setError('That file type is not supported. Use a PDF, an image (PNG, JPEG, …), or a text file.');
+      setFailures([{ kind: 'unsupported-type' }]);
       return;
     }
     const job = ++jobId.current;
     setBusy(true);
-    setError('');
+    setFailures([]);
     setRaw('');
     const loaded: LoadedFile[] = [];
-    const failures: string[] = [];
+    const failed: LoadFailure[] = [];
     for (const file of supported) {
       try {
-        loaded.push(await loadFile(file, (m) => jobId.current === job && setStatus(m)));
+        loaded.push(await loadFile(file, (s) => jobId.current === job && setStatus(s)));
       } catch (err) {
         console.error(err);
-        if (err instanceof PdfPasswordError) {
-          failures.push(`${file.name} is password-protected and can’t be opened.`);
-        } else if (err instanceof UnsupportedFileError) {
-          failures.push(err.message);
-        } else {
-          failures.push(`${file.name} could not be read. Check that the file isn’t damaged.`);
-        }
+        if (err instanceof PdfPasswordError) failed.push({ kind: 'password', name: file.name });
+        else if (err instanceof UnsupportedFileError) failed.push({ kind: err.reason, name: file.name });
+        else failed.push({ kind: 'damaged', name: file.name });
       }
     }
     if (jobId.current !== job) return;
     setFiles((prev) => [...prev, ...loaded]);
-    setError(failures.join('\n'));
-    setStatus('');
+    setFailures(failed);
+    setStatus(null);
     setBusy(false);
   }, []);
 
@@ -168,7 +157,7 @@ function Pastable() {
       if (text) {
         e.preventDefault();
         setFiles([]);
-        setError('');
+        setFailures([]);
         setRaw(text);
       }
     };
@@ -180,8 +169,8 @@ function Pastable() {
     jobId.current++;
     setFiles([]);
     setRaw('');
-    setError('');
-    setStatus('');
+    setFailures([]);
+    setStatus(null);
     setBusy(false);
   };
 
@@ -201,12 +190,7 @@ function Pastable() {
   const chars = Array.from(output.replace(/\s/g, '')).length;
   const hasInput = files.length > 0 || raw !== '';
 
-  const toggles: { key: 'keepIndent' | 'keepBlankLines' | 'stripHeaderFooter' | 'dehyphenate'; label: string }[] = [
-    { key: 'keepIndent', label: 'Keep paragraph indents' },
-    { key: 'keepBlankLines', label: 'Keep blank lines' },
-    { key: 'stripHeaderFooter', label: 'Remove headers and page numbers' },
-    { key: 'dehyphenate', label: 'Rejoin words hyphenated at line ends' },
-  ];
+  const toggles = ['keepIndent', 'keepBlankLines', 'stripHeaderFooter', 'dehyphenate'] as const;
 
   return (
     <div
@@ -235,35 +219,36 @@ function Pastable() {
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-lg font-semibold tracking-tight">Pastable</h1>
-          <p className="text-sm text-muted-foreground">
-            Copy text out of PDFs and images without the stray line breaks and spaces.
-          </p>
+          <p className="text-sm text-muted-foreground">{t.tagline}</p>
         </div>
-        <ModeToggle />
+        <div className="flex shrink-0 items-center gap-1">
+          <LanguageToggle />
+          <ModeToggle />
+        </div>
       </header>
 
       <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2">
         <section className={paneClass} aria-labelledby={`${id}-input`}>
           <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
             <h2 id={`${id}-input`} className="text-sm font-medium">
-              Original
+              {t.original}
             </h2>
             <div className="flex flex-wrap justify-end gap-1">
               {!hasInput && !busy && (
                 <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
                   <SparklesIcon data-icon="inline-start" />
-                  Try a sample
+                  {t.sample}
                 </Button>
               )}
               {(hasInput || busy) && (
                 <Button variant="ghost" size="sm" onClick={clear}>
                   <TrashIcon data-icon="inline-start" />
-                  Clear
+                  {t.clear}
                 </Button>
               )}
               <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={busy}>
                 <ArrowUpTrayIcon data-icon="inline-start" />
-                Choose files
+                {t.choose}
               </Button>
               <input
                 ref={fileInput}
@@ -292,11 +277,11 @@ function Pastable() {
                         <DocumentTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
-                      <Badge variant="secondary">{describe(f)}</Badge>
+                      <Badge variant="secondary">{t.fileInfo(f)}</Badge>
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Remove ${f.name}`}
+                        aria-label={t.remove(f.name)}
                         onClick={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
                       >
                         <XMarkIcon />
@@ -308,10 +293,10 @@ function Pastable() {
               {busy ? (
                 <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
                   <ArrowPathIcon className="size-4 shrink-0 animate-spin" aria-hidden="true" />
-                  {status || 'Reading…'}
+                  {t.status(status)}
                 </p>
               ) : (
-                <p className="px-1 text-xs text-muted-foreground">Drop more files to add them after these.</p>
+                <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
               )}
             </div>
           ) : (
@@ -320,16 +305,14 @@ function Pastable() {
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
               spellCheck={false}
-              aria-label="Original text"
-              placeholder={
-                'Drop a PDF or an image here, or choose files.\n\nYou can also paste text copied from a PDF, or paste a screenshot with ⌘V / Ctrl+V.'
-              }
+              aria-label={t.originalLabel}
+              placeholder={t.inputPlaceholder}
             />
           )}
-          {error && (
+          {failures.length > 0 && (
             <p className="flex items-start gap-2 border-t px-4 py-2.5 text-sm whitespace-pre-line text-destructive" role="alert">
               <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {error}
+              {failures.map((f) => t.failure(f)).join('\n')}
             </p>
           )}
         </section>
@@ -337,11 +320,11 @@ function Pastable() {
         <section className={paneClass} aria-labelledby={`${id}-output`}>
           <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
             <h2 id={`${id}-output`} className="text-sm font-medium">
-              Cleaned up
+              {t.cleaned}
             </h2>
-            <Button size="sm" onClick={copy} disabled={!output} className="min-w-20">
+            <Button size="sm" onClick={copy} disabled={!output}>
               {copied ? <CheckIcon data-icon="inline-start" /> : <ClipboardDocumentIcon data-icon="inline-start" />}
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? t.copied : t.copy}
             </Button>
           </div>
           <Textarea
@@ -350,44 +333,36 @@ function Pastable() {
             value={output}
             onChange={(e) => setEdited(e.target.value)}
             spellCheck={false}
-            aria-label="Cleaned-up text"
-            placeholder="The cleaned-up text appears here. You can edit it before copying."
+            aria-label={t.cleanedLabel}
+            placeholder={t.outputPlaceholder}
           />
           <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
-            {output &&
-              [
-                count(result.stats.paragraphs, 'paragraph'),
-                count(chars, 'character'),
-                `${count(result.stats.joined, 'line break')} joined`,
-                result.stats.removed ? `${count(result.stats.removed, 'header or page-number line')} removed` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+            {output && t.stats({ ...result.stats, chars })}
           </p>
         </section>
       </main>
 
-      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3" aria-label="Options">
-        {toggles.map(({ key, label }) => (
+      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3" aria-label={t.options}>
+        {toggles.map((key) => (
           <div key={key} className="flex items-center gap-2">
             <Checkbox id={`${id}-${key}`} checked={options[key]} onCheckedChange={(v) => set(key, v === true)} />
             <Label htmlFor={`${id}-${key}`} className="font-normal">
-              {label}
+              {t[key]}
             </Label>
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor={`${id}-cjk`} className="font-normal">
-            Spaces between Japanese characters
+            {t.cjkSpaces}
           </Label>
           <Select value={options.cjkSpaces} onValueChange={(v) => set('cjkSpaces', v as CjkSpaceMode)}>
             <SelectTrigger id={`${id}-cjk`} size="sm" className="min-w-52">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="smart">Auto (remove layout artifacts)</SelectItem>
-              <SelectItem value="remove">Remove all</SelectItem>
-              <SelectItem value="keep">Keep all</SelectItem>
+              <SelectItem value="smart">{t.cjkSmart}</SelectItem>
+              <SelectItem value="remove">{t.cjkRemove}</SelectItem>
+              <SelectItem value="keep">{t.cjkKeep}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -396,18 +371,12 @@ function Pastable() {
       <footer className="flex flex-col gap-2 text-xs text-muted-foreground">
         <p className="flex items-start gap-1.5">
           <LockClosedIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs
-            downloads text-recognition data the first time.
-          </span>
+          <span>{t.privacy}</span>
         </p>
-        <p>
-          Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and
-          list items are kept. Vertical Japanese text is not supported.
-        </p>
+        <p>{t.note}</p>
         <div className="-ml-2.5 flex flex-wrap items-center gap-x-1">
           <LicensesDialog />
-          <span>Open source under the MIT License.</span>
+          <span>{t.openSource}</span>
         </div>
       </footer>
 
@@ -415,7 +384,7 @@ function Pastable() {
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 p-6" aria-hidden="true">
           <div className="flex size-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-foreground/40 bg-muted/60 text-base font-medium">
             <ArrowDownTrayIcon className="size-6" />
-            Drop files to add them
+            {t.dropOverlay}
           </div>
         </div>
       )}
@@ -425,8 +394,10 @@ function Pastable() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <Pastable />
-    </ThemeProvider>
+    <I18nProvider>
+      <ThemeProvider>
+        <Pastable />
+      </ThemeProvider>
+    </I18nProvider>
   );
 }

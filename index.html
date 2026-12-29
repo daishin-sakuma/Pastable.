@@ -11,8 +11,11 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Pastable — Clean text from PDFs and images</title>
     <script>
-      // 描画の前にテーマを決める（読み込み時に一瞬ライトで表示されるのを防ぐ）
+      // 描画の前にテーマと言語を決める（読み込み時に一瞬ライトで表示されるのを防ぐ）
       try {
+        var lang = localStorage.getItem('pastable:lang');
+        if (lang !== 'en' && lang !== 'ja') lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
+        document.documentElement.lang = lang;
         var theme = localStorage.getItem('pastable:theme');
         if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
