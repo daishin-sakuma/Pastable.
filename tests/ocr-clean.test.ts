@@ -1,0 +1,156 @@
+/** 文字認識まわりの後始末：飾りの読み違いの除去、白抜き文字の前処理、読み違いやすい記号の補正。 */
+import { describe, expect, it } from 'vitest';
+import { cleanOcrLines, runsFromOcrLines } from '../src/adapters/ocr';
+import { invertDarkRegions } from '../src/adapters/preprocess';
+import { defaultOptions, reflowPages } from '../src/core';
+import { fixOcrText } from '../src/core/reflow';
+
+const WIDTH = 2400;
+const SIZE = 80;
+
+/** [文字列, 確からしさ, 左端] の並びから、認識結果の 1 行を作る。幅は文字数 × 文字サイズ。 */
+function line(y: number, words: [string, number, number][], size = SIZE) {
+  const items = words.map(([text, confidence, x0]) => ({
+    text,
+    confidence,
+    bbox: { x0, y0: y, x1: x0 + Array.from(text).length * size, y1: y + size },
+  }));
+  return {
+    bbox: { x0: Math.min(...items.map((w) => w.bbox.x0)), y0: y, x1: Math.max(...items.map((w) => w.bbox.x1)), y1: y + size },
+    words: items,
+  };
+}
+
+const text = (lines: { words: { text: string }[] }[]) => lines.map((l) => l.words.map((w) => w.text).join(''));
+
+describe('飾りの読み違いを取り除く', () => {
+  it('本文から離れた、確からしさの低い短い断片を取り除く', () => {
+    const cleaned = cleanOcrLines(
+      [
+        line(100, [['春の', 95, 600], ['お便り', 93, 760], ['リリ', 23, 2100]]),
+        line(220, [['|', 79, 300], ['包', 0, 380], ['ご案内', 96, 800], ['47', 73, 1500], ['ア', 69, 1660], ['/', 20, 1740]]),
+      ],
+      WIDTH,
+    );
+    expect(text(cleaned)).toEqual(['春のお便り', 'ご案内']);
+    // 行の幅も、残った単語から測り直す
+    expect(cleaned[0].bbox.x1).toBe(760 + 3 * SIZE);
+    expect(cleaned[1].bbox.x0).toBe(800);
+  });
+
+  it('罫線や模様だけを読んだ行は、行ごと取り除く', () => {
+    const cleaned = cleanOcrLines(
+      [
+        line(100, [['誠に', 2, 300], ['証', 0, 470], ['ーー', 28, 600], ['EE', 0, 800]]),
+        line(220, [['セー', 0, 1100]]),
+        line(340, [['|', 56, 400], ['—', 90, 1200]]),
+        line(460, [['お知らせ', 94, 900]]),
+      ],
+      WIDTH,
+    );
+    expect(text(cleaned)).toEqual(['お知らせ']);
+  });
+
+  it('確からしさが低くても、本文とつながっている文字は残す', () => {
+    const cleaned = cleanOcrLines(
+      [line(100, [['寒', 0, 800], ['中', 96, 960], ['見', 96, 1120], ['舞い', 90, 1280]]), line(220, [['ー', 26, 800], ['2', 26, 880], ['月', 95, 960], ['節分まで', 90, 1040]])],
+      WIDTH,
+    );
+    expect(text(cleaned)).toEqual(['寒中見舞い', 'ー2月節分まで']);
+  });
+
+  it('画像の端にかかった模様と、行頭に来ない句読点を外す', () => {
+    const cleaned = cleanOcrLines([line(100, [['と', 6, 3], ['。', 78, 90], ['お', 95, 200], ['願い', 92, 290], ['」', 0, 470]])], WIDTH);
+    expect(text(cleaned)).toEqual(['お願い']);
+  });
+
+  it('全体に不鮮明な画像では、確からしさが低い行も捨てない', () => {
+    const cleaned = cleanOcrLines(
+      [line(100, [['これは', 58, 300], ['古い', 52, 560], ['写しです', 55, 740]]), line(220, [['読みにくい', 50, 300], ['文字', 57, 720]]), line(340, [['以上', 54, 300]])],
+      WIDTH,
+    );
+    expect(text(cleaned)).toEqual(['これは古い写しです', '読みにくい文字', '以上']);
+  });
+
+  it('中央揃えの案内文は、行ごとの改行を保ち、字下げを付けない', () => {
+    const centered = (y: number, str: string, size = SIZE) => {
+      const width = Array.from(str).length * size;
+      return line(y, [[str, 95, 1200 - width / 2]], size);
+    };
+    const lines = [
+      centered(200, '春の集いのご案内', 130),
+      line(520, [['|', 40, 300], ['日時と場所について', 94, 840], ['」', 0, 1640]]),
+      centered(660, 'お知らせする文章'),
+      line(800, [['四月から五月中旬までに開きます', 93, 600], ['タ', 33, 2317]]),
+      centered(1200, '参加を希望される方は'),
+      centered(1340, '月末までに'),
+      centered(1480, '事務局へお申し込みください'),
+    ];
+    const page = { width: WIDTH, height: 2400, runs: runsFromOcrLines(cleanOcrLines(lines, WIDTH), 1), ocr: true };
+    expect(reflowPages([page], defaultOptions, 'pdf').text).toBe(
+      ['春の集いのご案内', '', '日時と場所について', 'お知らせする文章', '四月から五月中旬までに開きます', '', '参加を希望される方は', '月末までに', '事務局へお申し込みください'].join('\n'),
+    );
+  });
+});
+
+describe('読み違いやすい記号を直す', () => {
+  it('数字のあいだや行頭の「ー」「一」「へ」を、範囲の「〜」に直す', () => {
+    expect(fixOcrText('11月へ12月中旬まで使用します')).toBe('11月〜12月中旬まで使用します');
+    expect(fixOcrText('11月一12月中旬まで')).toBe('11月〜12月中旬まで');
+    expect(fixOcrText('ー2月節分まで使用')).toBe('〜2月節分まで使用');
+    expect(fixOcrText('9時ー17時')).toBe('9時〜17時');
+    expect(fixOcrText('10ー20名')).toBe('10〜20名');
+  });
+
+  it('ふつうの文章は変えない', () => {
+    for (const s of ['東京へ3日間行く', '5月へ延期する', 'サーバー2台', '第一に、3つある', '2024年へ5回']) {
+      expect(fixOcrText(s)).toBe(s);
+    }
+  });
+});
+
+describe('白抜き文字の前処理', () => {
+  /** 明るさだけを指定して画像を作る。 */
+  function image(width: number, height: number, paint: (x: number, y: number) => number) {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const v = paint(x, y);
+        data.set([v, v, v, 255], (y * width + x) * 4);
+      }
+    }
+    return { data, width, height };
+  }
+  const at = (img: { data: Uint8ClampedArray; width: number }, x: number, y: number) => img.data[(y * img.width + x) * 4];
+  /** 縦線を並べた、文字の代わりの模様 */
+  const strokes = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) =>
+    x >= x0 && x < x1 && y >= y0 && y < y1 && Math.floor((x - x0) / 6) % 3 === 0;
+
+  it('濃い帯に白抜きの文字を、白地に黒い文字へ直す', () => {
+    const img = image(800, 600, (x, y) => {
+      // 上：濃い帯に白抜き　下：白地に黒い文字
+      if (x >= 200 && x < 600 && y >= 100 && y < 220) return strokes(x, y, 260, 540, 130, 190) ? 250 : 110;
+      return strokes(x, y, 150, 650, 380, 420) ? 40 : 240;
+    });
+    const regions = invertDarkRegions(img);
+    expect(regions).toHaveLength(1);
+    expect(at(img, 230, 160)).toBeGreaterThan(240); // 帯の地が白く
+    expect(at(img, 262, 160)).toBeLessThan(15); // 白抜きの線が黒く
+    expect(at(img, 152, 400)).toBe(40); // 下の文字はそのまま
+    expect(at(img, 50, 50)).toBe(240);
+  });
+
+  it('白地に黒い文字だけの画像は変えない', () => {
+    const img = image(800, 600, (x, y) => (strokes(x, y, 100, 700, 100, 140) || strokes(x, y, 100, 700, 180, 220) ? 30 : 245));
+    const before = img.data.slice();
+    expect(invertDarkRegions(img)).toHaveLength(0);
+    expect(img.data).toEqual(before);
+  });
+
+  it('全体が濃い地に明るい文字の画像は、全体を直す', () => {
+    const img = image(800, 600, (x, y) => (strokes(x, y, 100, 700, 100, 160) || strokes(x, y, 100, 700, 300, 360) ? 235 : 30));
+    expect(invertDarkRegions(img)).toHaveLength(1);
+    expect(at(img, 20, 20)).toBeGreaterThan(240);
+    expect(at(img, 100, 130)).toBeLessThan(15);
+  });
+});

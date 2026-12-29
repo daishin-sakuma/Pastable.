@@ -25,6 +25,8 @@ interface WorkLine extends Line {
   left: number;
   /** その行のまわりの行送り ÷ 文字サイズ。前後に同じ大きさの行がなければ NaN。 */
   pitch: number;
+  /** 中央揃えで組まれている行 */
+  centered: boolean;
   group: Group;
 }
 
@@ -39,6 +41,8 @@ interface Group {
   pitch: number;
   page: number;
   col: number;
+  /** 中央揃えの行が大半を占める（案内状やチラシのように、全体が中央揃えで組まれている） */
+  centered: boolean;
 }
 
 type Break = 'line' | 'blank' | 'auto';
@@ -71,6 +75,31 @@ function pairPitch(a: WorkLine, b: WorkLine): number {
   // まわりの行送り自体が段落間の空きである場合（1 行の段落が続くとき）は、段全体の標準を使う
   if (!Number.isFinite(local) || local > 1.3 * overall) return overall;
   return local;
+}
+
+/**
+ * 2 行が中央揃えで並んでいるか。中心がそろっていて、幅が違う（左右の端がどちらもずれている）。
+ * 中央揃えの文章では、行の長さに関係なく、改行はすべて書き手が入れたもの。
+ */
+function centeredPair(a: Line, b: Line): boolean {
+  return sameCenter(a, b) && Math.abs(a.x1 - a.x0 - (b.x1 - b.x0)) > 1.5 * Math.max(a.size, b.size);
+}
+
+/** 2 行の中心がそろっているか。 */
+function sameCenter(a: Line, b: Line): boolean {
+  const tolerance = (a.ocr || b.ocr ? 0.75 : 0.4) * Math.max(a.size, b.size);
+  return Math.abs((a.x0 + a.x1) / 2 - (b.x0 + b.x1) / 2) <= tolerance;
+}
+
+/**
+ * 中央揃えだと言い切れる並び。字下げで始まり右端の少し手前で終わる行の次に、幅いっぱいの行が来る場合
+ * （ふつうの段落の書き出し）も中心がそろって見えるので、それとは区別できるものに限る。
+ */
+function strongCenteredPair(a: Line, b: Line): boolean {
+  if (!centeredPair(a, b)) return false;
+  const em = Math.max(a.size, b.size);
+  const narrowerIsSecond = b.x1 - b.x0 < a.x1 - a.x0;
+  return narrowerIsSecond || Math.abs(a.x0 - b.x0) > 3 * em;
 }
 
 /** 外れ値に引きずられない右端。少なくとも 2 行（全体の 8%）がそこまで届いている位置。 */
@@ -171,6 +200,17 @@ function fixCjkSpaces(line: Line, options: Options, source: SourceKind): string 
   return source === 'text' || perSpace < 0.3 ? removeCjkSpaces(text) : text;
 }
 
+/**
+ * 文字認識でよく起きる読み違いを直す。
+ * 範囲を表す「〜」は、数字のあいだや行頭で「ー」「一」「へ」と読まれやすい（例：11月〜12月 → 11月へ12月）。
+ */
+export function fixOcrText(text: string): string {
+  return text
+    .replace(/^[ー一]\s*(?=[0-9０-９])/, '〜')
+    .replace(/(?<=[0-9０-９][年月日時分]?)\s*[ー一]\s*(?=[0-9０-９])/g, '〜')
+    .replace(/([0-9０-９]+)([年月日時分])へ(?=[0-9０-９]+\2)/g, '$1$2〜');
+}
+
 /** 行頭・行末の空白を取り、行頭の空白は字下げの量として位置に反映する。 */
 function normalize(line: Line, options: Options, source: SourceKind): Line | null {
   let text = tidy(line.text);
@@ -182,7 +222,8 @@ function normalize(line: Line, options: Options, source: SourceKind): Line | nul
   }
   text = text.replace(/[\s\u3000]+$/, '');
   if (text === '') return null;
-  const fixed = fixCjkSpaces({ ...line, text, x0 }, options, line.ocr ? 'ocr' : source);
+  let fixed = fixCjkSpaces({ ...line, text, x0 }, options, line.ocr ? 'ocr' : source);
+  if (line.ocr) fixed = fixOcrText(fixed);
   return { ...line, text: fixed, x0: Math.min(x0, line.x1) };
 }
 
@@ -193,10 +234,10 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     const key = `${l.page}:${l.col}`;
     let g = groups.get(key);
     if (!g) {
-      g = { key, lines: [], right: 0, left: 0, minX0: 0, maxX1: 0, pitch: NaN, page: l.page, col: l.col };
+      g = { key, lines: [], right: 0, left: 0, minX0: 0, maxX1: 0, pitch: NaN, page: l.page, col: l.col, centered: false };
       groups.set(key, g);
     }
-    const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, group: g };
+    const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, centered: false, group: g };
     g.lines.push(w);
     work.push(w);
   }
@@ -297,6 +338,18 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     }
     flush(g.lines.length);
   }
+
+  // 中央揃えの行に印を付ける
+  for (const g of groups.values()) {
+    for (let i = 1; i < g.lines.length; i++) {
+      const a = g.lines[i - 1];
+      const b = g.lines[i];
+      if (a.solo || b.solo || b.y <= a.y || !strongCenteredPair(a, b)) continue;
+      a.centered = true;
+      b.centered = true;
+    }
+    g.centered = g.lines.length >= 3 && g.lines.filter((l) => l.centered).length >= g.lines.length / 2;
+  }
   return work;
 }
 
@@ -361,6 +414,9 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
     return !sizeChanged && firstLineIndent > 0.5 && firstLineIndent < 3 && gap < 1.75 ? 'line' : 'blank';
   }
   if (sizeChanged || short || startsList) return 'line';
+  // 中央揃えの行どうしは、右端に届いているかどうかに関係なく、そのままの改行を残す
+  const bothCentered = a.centered && b.centered ? sameCenter(a, b) : (a.centered || b.centered) && centeredPair(a, b);
+  if (bothCentered && !markerKind(para.lines[0].text)) return 'line';
   if (indent > 0.5) {
     // 箇条書きや文献リストの 2 行目以降がぶら下がっている場合は続き。それ以外は字下げで始まる新しい段落。
     if (markerKind(para.lines[0].text)) return null;
@@ -412,6 +468,8 @@ function joinText(a: string, b: string, options: Options): string {
 function indentPrefix(para: Paragraph, options: Options): string {
   if (!options.keepIndent) return '';
   const first = para.lines[0];
+  // 中央揃えの行の左の空きは、字下げではない
+  if (first.centered && first.group.centered) return '';
   if (!isMostlyCJK(para.lines.map((l) => l.text).join(''))) return '';
   const rest = para.lines.slice(1).filter((l) => l.group === first.group);
   const base = rest.length ? Math.min(...rest.map((l) => l.x0)) : first.left;
