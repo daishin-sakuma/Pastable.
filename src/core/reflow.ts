@@ -404,9 +404,12 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
 
   const gap = gapRatio(a, b);
   const indent = (b.x0 - a.x0) / em;
+  // 中央揃えの行どうしは、右端に届いているかどうかに関係なく、そのままの改行を残す
+  const bothCentered = a.centered && b.centered ? sameCenter(a, b) : (a.centered || b.centered) && centeredPair(a, b);
   if (gap > 1.3) {
     // 段落の途中に図表が割り込んだ場合だけはつなぐ
-    const interrupted = gap > 2.5 && !short && !sizeChanged && !marker && Math.abs(indent) < 0.5 && !endsClause(a.text);
+    const interrupted =
+      gap > 2.5 && !short && !sizeChanged && !marker && !bothCentered && Math.abs(indent) < 0.5 && !endsClause(a.text);
     if (interrupted) return null;
     // 字下げでも段落を示している文書では、段落間の少しの空きは飾りなので空行にしない。
     // 字下げのない文書では、行間の空きだけが段落の印なので空行として残す。
@@ -414,8 +417,6 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
     return !sizeChanged && firstLineIndent > 0.5 && firstLineIndent < 3 && gap < 1.75 ? 'line' : 'blank';
   }
   if (sizeChanged || short || startsList) return 'line';
-  // 中央揃えの行どうしは、右端に届いているかどうかに関係なく、そのままの改行を残す
-  const bothCentered = a.centered && b.centered ? sameCenter(a, b) : (a.centered || b.centered) && centeredPair(a, b);
   if (bothCentered && !markerKind(para.lines[0].text)) return 'line';
   if (indent > 0.5) {
     // 箇条書きや文献リストの 2 行目以降がぶら下がっている場合は続き。それ以外は字下げで始まる新しい段落。

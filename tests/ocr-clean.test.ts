@@ -1,6 +1,6 @@
 /** 文字認識まわりの後始末：飾りの読み違いの除去、白抜き文字の前処理、読み違いやすい記号の補正。 */
 import { describe, expect, it } from 'vitest';
-import { cleanOcrLines, runsFromOcrLines } from '../src/adapters/ocr';
+import { cleanOcrLines, mergeRegionLines, runsFromOcrLines } from '../src/adapters/ocr';
 import { invertDarkRegions } from '../src/adapters/preprocess';
 import { defaultOptions, reflowPages } from '../src/core';
 import { fixOcrText } from '../src/core/reflow';
@@ -59,6 +59,19 @@ describe('飾りの読み違いを取り除く', () => {
     expect(text(cleaned)).toEqual(['寒中見舞い', 'ー2月節分まで']);
   });
 
+  it('先頭の字の確からしさが極端に低くても、半分以上の字がはっきり読めていれば残す', () => {
+    const cleaned = cleanOcrLines(
+      [line(100, [['寒中', 0, 800], ['見', 96, 1040], ['舞い', 90, 1200]]), line(220, [['お知らせする文章です', 94, 600]]), line(340, [['庄是', 0, 800], ['時', 70, 1000], ['拓', 20, 1100]])],
+      WIDTH,
+    );
+    expect(text(cleaned)).toEqual(['寒中見舞い', 'お知らせする文章です']);
+  });
+
+  it('字間を広くとった見出しは、1 字ずつに分けずにまとめて判定する', () => {
+    const spaced = line(100, [['お', 20, 400], ['知', 95, 640], ['ら', 96, 880], ['せ', 94, 1120], ['|', 30, 2000]]);
+    expect(text(cleanOcrLines([spaced, line(300, [['本文の行がここに続きます', 95, 500]])], WIDTH))).toEqual(['お知らせ', '本文の行がここに続きます']);
+  });
+
   it('画像の端にかかった模様と、行頭に来ない句読点を外す', () => {
     const cleaned = cleanOcrLines([line(100, [['と', 6, 3], ['。', 78, 90], ['お', 95, 200], ['願い', 92, 290], ['」', 0, 470]])], WIDTH);
     expect(text(cleaned)).toEqual(['お願い']);
@@ -90,6 +103,53 @@ describe('飾りの読み違いを取り除く', () => {
     expect(reflowPages([page], defaultOptions, 'pdf').text).toBe(
       ['春の集いのご案内', '', '日時と場所について', 'お知らせする文章', '四月から五月中旬までに開きます', '', '参加を希望される方は', '月末までに', '事務局へお申し込みください'].join('\n'),
     );
+  });
+});
+
+describe('白抜きの帯を認識し直した結果を組み入れる', () => {
+  const region = { x0: 700, y0: 500, x1: 1700, y1: 740 };
+  /** 切り出して認識した結果。単語の枠は帯いっぱいに広がっている。 */
+  const band = (words: [string, number][]) => {
+    const items = words.map(([str, confidence], i) => ({
+      text: str,
+      confidence,
+      bbox: { x0: i === 0 ? 702 : 760 + i * 10, y0: 500, x1: i === words.length - 1 ? 1700 : 1650, y1: 740 },
+    }));
+    return [{ bbox: { x0: 700, y0: 500, x1: 1700, y1: 740 }, words: items }];
+  };
+
+  it('帯の中の文字を置き換え、位置は全体の認識結果から取る。縁取りを読んだ記号は外す', () => {
+    const full = [
+      line(100, [['上の行です', 95, 900]]),
+      // 帯の左右の飾りと、確からしさの低い見出し
+      line(570, [['[|', 72, 500], ['寒', 0, 870], ['中', 40, 1000], ['見舞い', 60, 1130], ['」', 0, 1720]], 100),
+      line(900, [['下の行です', 95, 900]]),
+    ];
+    const merged = mergeRegionLines(full, region, band([['[', 83], ['寒中', 88], ['見', 96], ['舞い', 92], ['|', 73]]));
+    const heading = merged.find((l) => l.words.some((w) => w.text.includes('寒')))!;
+    expect(heading.words.map((w) => w.text)).toEqual(['寒中見舞い']);
+    expect(heading.bbox).toEqual({ x0: 870, y0: 570, x1: 1430, y1: 670 });
+    expect(heading.words[0].confidence).toBeCloseTo(91.2, 1);
+    // 帯の外の単語（飾りを読んだもの）は元の行に残り、あとの掃除で取り除かれる
+    expect(text(cleanOcrLines(merged, WIDTH)).sort()).toEqual(['上の行です', '下の行です', '寒中見舞い'].sort());
+  });
+
+  it('全体の認識のほうがよく読めていれば、そのままにする', () => {
+    const full = [line(570, [['喪中', 90, 870], ['はがき', 95, 1070]], 100)];
+    expect(mergeRegionLines(full, region, band([['「', 52], ['喪中', 60], ['は', 80], ['が', 80], ['き', 80]]))).toBe(full);
+  });
+
+  it('全体の認識で見つからなかった帯の文字も、帯の内側に収めて加える', () => {
+    const full = [line(100, [['上の行です', 95, 900]])];
+    const merged = mergeRegionLines(full, region, band([['寒中', 88], ['見', 96], ['舞い', 92]]));
+    expect(merged).toHaveLength(2);
+    expect(merged[1].words.map((w) => w.text)).toEqual(['寒中見舞い']);
+    expect(merged[1].bbox).toEqual({ x0: 736, y0: 560, x1: 1664, y1: 680 });
+  });
+
+  it('帯から何も読めなければ、そのままにする', () => {
+    const full = [line(100, [['上の行です', 95, 900]])];
+    expect(mergeRegionLines(full, region, band([['|', 40]]))).toBe(full);
   });
 });
 

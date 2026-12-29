@@ -3,6 +3,7 @@ import type { Worker } from 'tesseract.js';
 import { isCJK, median } from '../core/chars';
 import type { PageInput, Run } from '../core/types';
 import { invertDarkRegions } from './preprocess';
+import type { Region } from './preprocess';
 
 interface Bbox {
   x0: number;
@@ -23,6 +24,9 @@ interface OcrLine {
   baseline?: Bbox;
   words: OcrWord[];
 }
+
+/** 切り出して認識し直す帯の数の上限（認識のたびに時間がかかるため） */
+const MAX_BANDS = 8;
 
 const workers = new Map<string, Promise<Worker>>();
 let progressListener: ((ratio: number, status: string) => void) | null = null;
@@ -112,12 +116,17 @@ export function cleanOcrLines(lines: OcrLine[], width: number): OcrLine[] {
   const quality = confidences[Math.floor(confidences.length * 0.75)];
   const low = Math.min(60, quality - 30);
   const lowShort = Math.min(75, quality - 15);
+  const sure = Math.min(80, quality - 10);
   const edge = width * 0.005;
 
   const isJunk = (words: OcrWord[]) => {
     if (!words.some((w) => hasLetter(w.text))) return true;
     const mean = meanConfidence(words);
-    return mean < low || (charCount(words) <= 2 && mean < lowShort);
+    if (charCount(words) <= 2) return mean < lowShort;
+    // 一部の字だけ確からしさが極端に低いことはよくある（画数の多い字など）。
+    // 半分以上の字がはっきり読めていれば、文章として残す。
+    const sureChars = charCount(words.filter((w) => (w.confidence ?? 100) >= sure));
+    return mean < low && sureChars < charCount(words) / 2;
   };
   /** まとまりの両端から、飾りを読み違えたとみられる単語を外す。 */
   const trim = (words: OcrWord[]) => {
@@ -142,10 +151,17 @@ export function cleanOcrLines(lines: OcrLine[], width: number): OcrLine[] {
     // 大きく離れたところで区切り、まとまりごとに文字かどうかを判定する。
     // 行の枠は飾りを巻き込んで大きくなっていることがあるので、文字の大きさは単語の枠からも測る。
     const lineEm = Math.min(em, median(words.map((w) => w.bbox.y1 - w.bbox.y0)) || em);
+    // 字間を広くとった見出しを 1 字ずつに分けてしまわないよう、その行のふつうの字間とも比べる
+    const gaps: number[] = [];
+    for (let i = 1, r = words[0]?.bbox.x1 ?? 0; i < words.length; i++) {
+      gaps.push(Math.max(0, words[i].bbox.x0 - r));
+      r = Math.max(r, words[i].bbox.x1);
+    }
+    const apart = Math.max(1.5 * lineEm, gaps.length >= 3 ? 2.5 * median(gaps) : 0);
     const segments: OcrWord[][] = [];
     let reach = -Infinity;
     for (const w of words) {
-      if (segments.length === 0 || w.bbox.x0 - reach > 1.5 * lineEm) segments.push([]);
+      if (segments.length === 0 || w.bbox.x0 - reach > apart) segments.push([]);
       segments[segments.length - 1].push(w);
       reach = Math.max(reach, w.bbox.x1);
     }
@@ -158,14 +174,93 @@ export function cleanOcrLines(lines: OcrLine[], width: number): OcrLine[] {
       cleaned.push(line);
       continue;
     }
-    // 取り除いた単語のぶん、行の枠を残った単語から測り直す
-    const x0 = Math.min(...kept.map((w) => w.bbox.x0));
-    const x1 = Math.max(...kept.map((w) => w.bbox.x1));
-    const y0 = median(kept.map((w) => w.bbox.y0));
-    const y1 = median(kept.map((w) => w.bbox.y1));
-    cleaned.push({ bbox: { x0, y0, x1, y1 }, words: kept });
+    cleaned.push(lineOf(kept));
   }
   return cleaned;
+}
+
+/** 単語の並びから行を作る。行の枠は単語の枠から測る。 */
+function lineOf(words: OcrWord[]): OcrLine {
+  return {
+    bbox: {
+      x0: Math.min(...words.map((w) => w.bbox.x0)),
+      y0: median(words.map((w) => w.bbox.y0)),
+      x1: Math.max(...words.map((w) => w.bbox.x1)),
+      y1: median(words.map((w) => w.bbox.y1)),
+    },
+    words,
+  };
+}
+
+/** 単語をつないで 1 つの文字列にする。和文どうしは詰め、それ以外は空白で区切る。 */
+function joinWords(words: OcrWord[]): string {
+  let text = '';
+  for (const w of words) {
+    const next = w.text.trim();
+    const last = text.slice(-1);
+    text += text && !(isCJK(last) || isCJK(next[0] ?? '')) ? ` ${next}` : next;
+  }
+  return text;
+}
+
+/**
+ * 白抜きの帯だけを認識し直した結果（regionLines）を、全体の認識結果に組み入れる。
+ * 帯の中は、まわりの飾りに邪魔されないぶん、単独で認識したほうがよく読める。
+ * ただし切り出して認識すると単語の枠が帯いっぱいに広がりやすいので、位置は全体の認識結果から取る。
+ */
+export function mergeRegionLines(lines: OcrLine[], region: Region, regionLines: OcrLine[]): OcrLine[] {
+  const height = region.y1 - region.y0;
+  // 帯の縁取りを記号として読んだものを外す
+  const margin = 0.15 * height;
+  const atFrame = (w: OcrWord) => !hasLetter(w.text) && (w.bbox.x0 - region.x0 < margin || region.x1 - w.bbox.x1 < margin);
+  const fresh: OcrWord[][] = [];
+  for (const line of regionLines) {
+    const words = line.words.filter((w) => w.text.trim() !== '');
+    let start = 0;
+    let end = words.length;
+    while (start < end && atFrame(words[start])) start++;
+    while (end > start && atFrame(words[end - 1])) end--;
+    if (end > start) fresh.push(words.slice(start, end));
+  }
+  const inside = (w: OcrWord) => {
+    const cx = (w.bbox.x0 + w.bbox.x1) / 2;
+    const cy = (w.bbox.y0 + w.bbox.y1) / 2;
+    return cx >= region.x0 && cx <= region.x1 && cy >= region.y0 && cy <= region.y1;
+  };
+  const freshWords = fresh.flat();
+  const oldWords = lines.flatMap((l) => l.words).filter((w) => w.text.trim() !== '' && inside(w));
+  if (freshWords.length === 0) return lines;
+  // 全体の認識のほうがよく読めている場合は、そのままにする
+  if (oldWords.length && meanConfidence(oldWords) >= meanConfidence(freshWords) && charCount(oldWords) >= charCount(freshWords)) {
+    return lines;
+  }
+
+  const merged: OcrLine[] = [];
+  for (const line of lines) {
+    const rest = line.words.filter((w) => w.text.trim() !== '' && !inside(w));
+    if (rest.length === line.words.length) merged.push(line);
+    else if (rest.length) merged.push(lineOf(rest));
+  }
+  const located = oldWords.filter((w) => hasLetter(w.text));
+  for (const words of fresh) {
+    let bbox: Bbox;
+    if (fresh.length === 1 && located.length) {
+      // 全体の認識で文字が見つかっていた位置
+      bbox = lineOf(located).bbox;
+    } else {
+      // 手がかりがなければ、帯の縁取りを除いた内側に収める
+      const own = lineOf(words).bbox;
+      const tall = own.y1 - own.y0 > 0.7 * height;
+      bbox = {
+        x0: Math.max(own.x0, region.x0 + margin),
+        x1: Math.min(own.x1, region.x1 - margin),
+        y0: tall ? region.y0 + 0.25 * height : own.y0,
+        y1: tall ? region.y1 - 0.25 * height : own.y1,
+      };
+    }
+    merged.push({ bbox, words: [{ text: joinWords(words), bbox, confidence: meanConfidence(words) }] });
+  }
+  return merged;
 }
 
 /** 認識結果（行と単語の枠）を、位置つきの文字列片に変換する。unit は座標を割る値。 */
@@ -206,18 +301,40 @@ export async function recognize(
   progressListener = onProgress ?? null;
   try {
     // 濃い地に白抜きの文字は、白地に黒い文字へ直してから認識する
+    let regions: Region[] = [];
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      if (invertDarkRegions(pixels).length) ctx.putImageData(pixels, 0, 0);
+      regions = invertDarkRegions(pixels);
+      if (regions.length) ctx.putImageData(pixels, 0, 0);
     }
+    const linesOf = (data: { blocks: { paragraphs: { lines: OcrLine[] }[] }[] | null }): OcrLine[] =>
+      (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
     const read = async (langs: string[]): Promise<OcrLine[]> => {
       const worker = await getWorker(langs);
       const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
-      return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+      return linesOf(data);
     };
-    let lines = await read(['jpn', 'eng']);
-    if (isMostlyLatin(lines)) lines = await read(['eng']);
+    let langs = ['jpn', 'eng'];
+    let lines = await read(langs);
+    if (isMostlyLatin(lines)) {
+      langs = ['eng'];
+      lines = await read(langs);
+    }
+
+    // 白抜きだった帯は、そこだけを切り出して認識し直す（画像の大半を占める領域は全体の認識で足りる）
+    const bands = regions
+      .filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) < 0.5 * canvas.width * canvas.height)
+      .slice(0, MAX_BANDS);
+    if (bands.length) {
+      const worker = await getWorker(langs);
+      progressListener = null;
+      for (const region of bands) {
+        const rectangle = { left: region.x0, top: region.y0, width: region.x1 - region.x0, height: region.y1 - region.y0 };
+        const { data } = await worker.recognize(canvas, { rectangle }, { blocks: true, text: false });
+        lines = mergeRegionLines(lines, region, linesOf(data));
+      }
+    }
     return {
       width: canvas.width / unit,
       height: canvas.height / unit,
