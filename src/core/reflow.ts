@@ -43,6 +43,11 @@ interface Group {
   col: number;
   /** 中央揃えの行が大半を占める（案内状やチラシのように、全体が中央揃えで組まれている） */
   centered: boolean;
+  /**
+   * 行ごとに改行して組まれている（挨拶状や案内状のように、句読点を使わず、行の終わりで文を区切る書き方）。
+   * 行が端まで届いていても、折り返しではない。
+   */
+  unwrapped: boolean;
 }
 
 type Break = 'line' | 'blank' | 'auto';
@@ -234,7 +239,7 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     const key = `${l.page}:${l.col}`;
     let g = groups.get(key);
     if (!g) {
-      g = { key, lines: [], right: 0, left: 0, minX0: 0, maxX1: 0, pitch: NaN, page: l.page, col: l.col, centered: false };
+      g = { key, lines: [], right: 0, left: 0, minX0: 0, maxX1: 0, pitch: NaN, page: l.page, col: l.col, centered: false, unwrapped: false };
       groups.set(key, g);
     }
     const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, centered: false, group: g };
@@ -350,7 +355,28 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     }
     g.centered = g.lines.length >= 3 && g.lines.filter((l) => l.centered).length >= g.lines.length / 2;
   }
+
+  // 行ごとに改行して組まれた文章に印を付ける
+  for (const g of groups.values()) g.unwrapped = isUnwrapped(g);
   return work;
+}
+
+/**
+ * 行ごとに改行して組まれた和文かどうか。
+ * 紙面の幅で折り返した文章なら、長い行がいくつも同じ右端まで届く。句読点も使われる。
+ * 句読点がひとつもなく、右端のそろった長い行もなければ、行の終わりはどれも書き手が決めた改行。
+ */
+function isUnwrapped(g: Group): boolean {
+  if (g.lines.length < 3) return false;
+  const text = g.lines.map((l) => l.text).join('');
+  if (!isMostlyCJK(text) || /[、。，．]/.test(text)) return false;
+  const width = Math.max(...g.lines.map((l) => l.x1)) - Math.min(...g.lines.map((l) => l.x0));
+  // 短い行は、右寄せで右端に届いていることがある（「敬白」「以上」など）。折り返しの手がかりにしない。
+  const long = g.lines.filter((l) => l.x1 - l.x0 >= 0.4 * width);
+  if (long.length === 0) return true;
+  const right = Math.max(...long.map((l) => l.x1));
+  const em = median(long.map((l) => l.size));
+  return long.filter((l) => l.x1 >= right - 0.5 * em).length < 2;
 }
 
 /** 行 a が版面の右端に届かずに終わっているか（＝意図した改行か）。 */
@@ -409,14 +435,21 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
   if (gap > 1.3) {
     // 段落の途中に図表が割り込んだ場合だけはつなぐ
     const interrupted =
-      gap > 2.5 && !short && !sizeChanged && !marker && !bothCentered && Math.abs(indent) < 0.5 && !endsClause(a.text);
+      gap > 2.5 &&
+      !short &&
+      !sizeChanged &&
+      !marker &&
+      !bothCentered &&
+      !a.group.unwrapped &&
+      Math.abs(indent) < 0.5 &&
+      !endsClause(a.text);
     if (interrupted) return null;
     // 字下げでも段落を示している文書では、段落間の少しの空きは飾りなので空行にしない。
     // 字下げのない文書では、行間の空きだけが段落の印なので空行として残す。
     const firstLineIndent = (b.x0 - b.left) / em;
     return !sizeChanged && firstLineIndent > 0.5 && firstLineIndent < 3 && gap < 1.75 ? 'line' : 'blank';
   }
-  if (sizeChanged || short || startsList) return 'line';
+  if (sizeChanged || short || startsList || a.group.unwrapped) return 'line';
   if (bothCentered && !markerKind(para.lines[0].text)) return 'line';
   if (indent > 0.5) {
     // 箇条書きや文献リストの 2 行目以降がぶら下がっている場合は続き。それ以外は字下げで始まる新しい段落。

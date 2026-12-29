@@ -36,7 +36,18 @@ export type LoadStatus =
       ratio?: number;
       /** 認識用データを準備しているところ */
       preparing?: boolean;
+      /** 認識用データのダウンロードの進み（0〜1） */
+      download?: number;
     };
+
+/** 文字認識の進みぐあいを、画面に出す形にして知らせる。 */
+function ocrStatus(base: Extract<LoadStatus, { kind: 'ocr' }>, onStatus: (status: LoadStatus) => void) {
+  return (ratio: number, status: string) => {
+    if (status === 'recognizing text') onStatus({ ...base, ratio });
+    else if (status === 'loading model') onStatus({ ...base, preparing: true, download: ratio });
+    else onStatus({ ...base, preparing: true });
+  };
+}
 
 export async function loadFile(file: File, onStatus: (status: LoadStatus) => void): Promise<LoadedFile> {
   if (isPdf(file)) {
@@ -55,10 +66,7 @@ export async function loadFile(file: File, onStatus: (status: LoadStatus) => voi
           const base = { kind: 'ocr', name: file.name, page: n, index: i + 1, count: imagePages.length } as const;
           onStatus(base);
           const { canvas, scale } = await renderPdfPage(doc, n);
-          pages[n - 1] = await recognize(canvas, scale, (ratio, status) => {
-            if (status === 'recognizing text') onStatus({ ...base, ratio });
-            else onStatus({ ...base, preparing: true });
-          });
+          pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus));
         }
       }
       return { name: file.name, kind: 'pdf', pages, ocrPages: imagePages.length };
@@ -77,10 +85,7 @@ export async function loadFile(file: File, onStatus: (status: LoadStatus) => voi
     } catch {
       throw new UnsupportedFileError('image');
     }
-    const page = await recognize(canvas, 1, (ratio, status) => {
-      if (status === 'recognizing text') onStatus({ ...base, ratio });
-      else onStatus({ ...base, preparing: true });
-    });
+    const page = await recognize(canvas, 1, ocrStatus(base, onStatus));
     return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
   }
 

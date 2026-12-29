@@ -60,11 +60,22 @@ This file lists the third-party software and fonts that are distributed with,
 or loaded by, the app, together with their license texts. It is generated at
 build time from the installed packages.
 
+Downloaded at run time, on first use of text recognition (OCR) for Japanese,
+from the ndl-lab/ndlocr-lite repository on GitHub:
+  - NDLOCR-Lite models and character list, by the National Diet Library,
+    Japan - used unmodified - Creative Commons Attribution 4.0 International
+    (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+    Source: https://github.com/ndl-lab/ndlocr-lite
+    The layout model uses a backbone distilled from DINOv3, so its use is
+    also subject to the DINOv3 License:
+    https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
+    The model architectures are DEIMv2 and PARSeq (Apache License 2.0).
+
 Downloaded at run time, on first use of text recognition (OCR), from the
 jsDelivr CDN:
   - tesseract.js worker and tesseract.js-core (WebAssembly build of the
     Tesseract OCR engine) - Apache License 2.0
-  - Tesseract language data for Japanese and English (tessdata) -
+  - Tesseract language data for English and Japanese (tessdata) -
     Apache License 2.0, https://github.com/tesseract-ocr/tessdata
 `;
 

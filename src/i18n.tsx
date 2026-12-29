@@ -48,8 +48,8 @@ const en = {
   cjkRemove: 'Remove all',
   cjkKeep: 'Keep all',
   privacy:
-    'Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs downloads text-recognition data the first time.',
-  note: 'Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and list items are kept. Vertical Japanese text is read from images and scanned PDFs only.',
+    'Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs downloads text-recognition data the first time (up to about 160 MB for Japanese).',
+  note: 'Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and list items are kept. Vertical Japanese text is read from images and scanned PDFs only. Japanese text recognition uses NDLOCR-Lite by the National Diet Library, Japan.',
   licenses: 'Licenses',
   openSource: 'Open source under the MIT License.',
   licensesIntro:
@@ -83,7 +83,11 @@ const en = {
     const label = s.page
       ? `Recognizing text on page ${s.page} of ${s.name}… (${s.index} of ${s.count})`
       : `Recognizing text in ${s.name}…`;
-    if (s.preparing) return `${label} Preparing text-recognition data`;
+    if (s.preparing) {
+      return s.download === undefined
+        ? `${label} Preparing text-recognition data`
+        : `${label} Downloading text-recognition data ${percent(s.download)}`;
+    }
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f: LoadFailure) => {
@@ -139,8 +143,8 @@ const ja: Messages = {
   cjkRemove: 'すべて取り除く',
   cjkKeep: 'すべて残す',
   privacy:
-    'ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像やスキャンした PDF を読み取るときは、初回だけ文字認識用のデータをダウンロードします。',
-  note: '紙面の都合で入った改行はつなぎます。右端に届かずに終わる行・空行・字下げ・箇条書きは残します。縦書きは、画像とスキャンした PDF で読み取れます。',
+    'ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像やスキャンした PDF を読み取るときは、初回だけ文字認識用のデータをダウンロードします（和文の場合は最大で約 160MB）。',
+  note: '紙面の都合で入った改行はつなぎます。右端に届かずに終わる行・空行・字下げ・箇条書きは残します。縦書きは、画像とスキャンした PDF で読み取れます。和文の文字認識には、国立国会図書館の NDLOCR-Lite を使っています。',
   licenses: 'ライセンス',
   openSource: 'MIT ライセンスのオープンソースです。',
   licensesIntro:
@@ -176,7 +180,9 @@ const ja: Messages = {
     const label = s.page
       ? `${s.name} の ${s.page} ページ目を文字認識しています…（${s.index} / ${s.count}）`
       : `${s.name} を文字認識しています…`;
-    if (s.preparing) return `${label} 認識用データを準備中`;
+    if (s.preparing) {
+      return s.download === undefined ? `${label} 認識用データを準備中` : `${label} 認識用データをダウンロード中 ${percent(s.download)}`;
+    }
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f) => {

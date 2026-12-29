@@ -1,7 +1,12 @@
-/** 画像の文字認識（OCR）。Tesseract をブラウザの中で動かすので、画像は外部に送られない。 */
+/**
+ * 画像の文字認識（OCR）。すべてブラウザの中で動かすので、画像は外部に送られない。
+ * 和文は NDLOCR-Lite（国立国会図書館）、欧文だけの紙面は Tesseract で読む。
+ * NDLOCR-Lite を動かせないときは、和文も Tesseract で読む。
+ */
 import type { Worker } from 'tesseract.js';
 import { isCJK, median } from '../core/chars';
 import type { PageInput, Run } from '../core/types';
+import type { ReadLine } from './ndl/pipeline';
 import { guessVertical, invertDarkRegions } from './preprocess';
 import type { Region } from './preprocess';
 
@@ -217,6 +222,50 @@ function sureChars(lines: OcrLine[]): number {
   return charCount(lines.flatMap((l) => l.words).filter((w) => (w.confidence ?? 100) >= 80 && hasLetter(w.text)));
 }
 
+/**
+ * NDLOCR-Lite が読んだ行を、文章の復元に渡す形にする。
+ * 縦書きの紙面は、横書きと同じ形に置き換える（rotateVerticalLines）。
+ * 紙面の向きと違う向きの行（縦書きの紙面にある横書きの見出しなど）は、それぞれ独立した段落として本文の前後に置く。
+ */
+export function pageFromNdlLines(lines: ReadLine[], width: number, height: number, unit = 1): PageInput {
+  const weight = (l: ReadLine) => l.segments.reduce((n, s) => n + Array.from(s.text).length, 0);
+  const total = lines.reduce((n, l) => n + weight(l), 0);
+  const vertical = lines.filter((l) => l.vertical).reduce((n, l) => n + weight(l), 0) > total / 2;
+  const toOcr = (l: ReadLine): OcrLine => ({
+    bbox: l.box,
+    words: l.segments.map((s) => ({ text: s.text, bbox: s.box, confidence: l.confidence * 100 })),
+  });
+  const body = lines.filter((l) => l.vertical === vertical);
+  const stray = lines.filter((l) => l.vertical !== vertical);
+  const main = vertical ? rotateVerticalLines(body.map(toOcr), width) : body.map(toOcr);
+  const pageWidth = vertical ? height : width;
+  const pageHeight = vertical ? width : height;
+  if (main.length && stray.length) {
+    const em = median(main.map((l) => l.bbox.y1 - l.bbox.y0));
+    const left = Math.min(...main.map((l) => l.bbox.x0));
+    const top = Math.min(...main.map((l) => l.bbox.y0));
+    const bottom = Math.max(...main.map((l) => l.bbox.y1));
+    // 本文より先に読むもの：本文より上にある行。縦書きの紙面では、本文より右にある行も。
+    const bodyTop = Math.min(...body.map((l) => l.box.y0));
+    const bodyRight = Math.max(...body.map((l) => l.box.x1));
+    const first = (l: ReadLine) => l.box.y1 <= bodyTop || (vertical && l.box.x0 >= bodyRight);
+    const place = (l: ReadLine, y: number): OcrLine => {
+      const text = l.segments.map((s) => s.text).join(' ');
+      const bbox = { x0: left, x1: left + Array.from(text).length * em, y0: y, y1: y + em };
+      return { bbox, words: [{ text, bbox, confidence: l.confidence * 100 }] };
+    };
+    const order = (a: ReadLine, b: ReadLine) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0;
+    const before = stray.filter(first).sort(order);
+    const after = stray.filter((l) => !first(l)).sort(order);
+    // 本文とのあいだ、行どうしのあいだを 3 行ぶん空けて、別の段落として扱われるようにする
+    before.forEach((l, i) => main.push(place(l, top - (before.length - i) * 3 * em - em)));
+    after.forEach((l, i) => main.push(place(l, bottom + (i + 1) * 3 * em)));
+  } else if (!main.length) {
+    main.push(...stray.map(toOcr));
+  }
+  return { width: pageWidth / unit, height: pageHeight / unit, runs: runsFromOcrLines(main, unit), ocr: true };
+}
+
 /** 単語をつないで 1 つの文字列にする。和文どうしは詰め、それ以外は空白で区切る。 */
 function joinWords(words: OcrWord[]): string {
   let text = '';
@@ -339,6 +388,8 @@ export async function readPage(
   regions: Region[],
   direction: { vertical: boolean; possible: boolean },
   unit = 1,
+  /** 欧文だけの紙面だと分かっているとき。はじめから英語だけで読む。 */
+  latin = false,
 ): Promise<PageInput> {
   const reading = (raw: OcrLine[], lines: OcrLine[], width: number, height: number): Reading => ({
     lines,
@@ -349,9 +400,9 @@ export async function readPage(
   });
 
   const horizontal = async (): Promise<Reading> => {
-    let langs = ['jpn', 'eng'];
+    let langs = latin ? ['eng'] : ['jpn', 'eng'];
     let lines = await read(langs);
-    if (isMostlyLatin(lines)) {
+    if (!latin && isMostlyLatin(lines)) {
       langs = ['eng'];
       lines = await read(langs);
     }
@@ -371,9 +422,9 @@ export async function readPage(
   };
 
   // 紙面のようすから読む向きを決める。ほとんど読めなかったときは、もう一方の向きでも読んで、よく読めたほうを採る。
-  let best = direction.vertical ? await vertical() : await horizontal();
+  let best = direction.vertical && !latin ? await vertical() : await horizontal();
   const poor = best.sure < 0.5 * best.total || best.sure < 4;
-  if (poor && (direction.vertical || direction.possible)) {
+  if (!latin && poor && (direction.vertical || direction.possible)) {
     const other = direction.vertical ? await horizontal() : await vertical();
     if (other.sure > best.sure) best = other;
   }
@@ -381,16 +432,62 @@ export async function readPage(
 }
 
 /**
+ * 欧文だけの紙面かどうかを、紙面の中ほどを英語として読んで確かめる。
+ * 和文を英語として読むと、でたらめな字が低い確からしさで並ぶ。はっきり読めた英単語が大半なら欧文。
+ */
+export function looksLatin(lines: OcrLine[]): boolean {
+  const words = lines.flatMap((l) => l.words);
+  const letters = (w: OcrWord) => (w.text.match(/[A-Za-z]/g) ?? []).length;
+  const sure = words.filter((w) => (w.confidence ?? 0) >= 80 && /^[A-Za-z][A-Za-z'’.,;:!?()"-]+$/.test(w.text));
+  const count = sure.reduce((n, w) => n + letters(w), 0);
+  return count >= 30 && count >= 0.6 * charCount(words);
+}
+
+/** 進みぐあいの知らせ方。status が 'recognizing text' のとき ratio は認識の進み、それ以外は準備（データの読み込み）の進み。 */
+type Progress = (ratio: number, status: string) => void;
+
+/**
  * 画像 1 枚を文字認識する。
  * unit を渡すと座標をその値で割る（PDF のページを拡大して画像にした場合に、元の単位へ戻すため）。
  */
-export async function recognize(
-  canvas: HTMLCanvasElement,
-  unit = 1,
-  onProgress?: (ratio: number, status: string) => void,
-): Promise<PageInput> {
-  progressListener = onProgress ?? null;
+export async function recognize(canvas: HTMLCanvasElement, unit = 1, onProgress?: Progress): Promise<PageInput> {
   try {
+    const recognizeWith = async (langs: string[], rectangle?: Parameters<OcrReader>[1]) => {
+      const worker = await getWorker(langs);
+      const { data } = await worker.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
+      return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+    };
+
+    // まず、欧文だけの紙面かどうかを確かめる（紙面の中ほど 3 割だけを読むので、すぐ終わる）
+    let latin = false;
+    onProgress?.(0, 'preparing');
+    try {
+      const band = { left: 0, top: Math.round(canvas.height * 0.35), width: canvas.width, height: Math.round(canvas.height * 0.3) };
+      latin = looksLatin(await recognizeWith(['eng'], band));
+    } catch {
+      // 確かめられなくても、先へ進める
+    }
+
+    // 和文（と、欧文かどうか分からなかった紙面）は NDLOCR-Lite で読む
+    let ndlFailed = false;
+    if (!latin) {
+      try {
+        const { readWithNdl } = await import('./ndl');
+        const lines = await readWithNdl(canvas, (phase, ratio) =>
+          onProgress?.(ratio, phase === 'recognize' ? 'recognizing text' : 'loading model'),
+        );
+        if (lines) return pageFromNdlLines(lines, canvas.width, canvas.height, unit);
+        // 読んでみたら欧文だけだった
+        latin = true;
+      } catch (error) {
+        // 動かせない環境や、モデルを取得できなかったときは、従来の認識で読む
+        console.warn('NDLOCR-Lite is unavailable; falling back to Tesseract.', error);
+        ndlFailed = true;
+      }
+    }
+
+    // 欧文だけの紙面（と、NDLOCR-Lite を使えなかったとき）は Tesseract で読む
+    progressListener = onProgress ?? null;
     // 濃い地に白抜きの文字は、白地に黒い文字へ直してから認識する
     let regions: Region[] = [];
     let direction = { vertical: false, possible: false };
@@ -399,21 +496,19 @@ export async function recognize(
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
       regions = invertDarkRegions(pixels);
       if (regions.length) ctx.putImageData(pixels, 0, 0);
-      direction = guessVertical(pixels);
+      if (ndlFailed) direction = guessVertical(pixels);
     }
     const read: OcrReader = async (langs, rectangle) => {
-      const worker = await getWorker(langs);
       // 一部分だけの認識し直しでは、進みぐあいを巻き戻さない
       const listener = progressListener;
       if (rectangle) progressListener = null;
       try {
-        const { data } = await worker.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
-        return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+        return await recognizeWith(langs, rectangle);
       } finally {
         progressListener = listener;
       }
     };
-    return await readPage(read, canvas, regions, direction, unit);
+    return await readPage(read, canvas, regions, direction, unit, latin);
   } finally {
     progressListener = null;
   }
