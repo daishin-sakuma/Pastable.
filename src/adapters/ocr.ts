@@ -2,7 +2,7 @@
 import type { Worker } from 'tesseract.js';
 import { isCJK, median } from '../core/chars';
 import type { PageInput, Run } from '../core/types';
-import { invertDarkRegions } from './preprocess';
+import { guessVertical, invertDarkRegions } from './preprocess';
 import type { Region } from './preprocess';
 
 interface Bbox {
@@ -31,16 +31,21 @@ const MAX_BANDS = 8;
 const workers = new Map<string, Promise<Worker>>();
 let progressListener: ((ratio: number, status: string) => void) | null = null;
 
+/** 縦書きの認識に使うモデル。縦に組まれた 1 つのまとまりとして読ませる（読み取りモード 5）。 */
+export const VERTICAL_LANGS = ['jpn_vert'];
+
 /** 認識モデルは初回だけダウンロードされ、以後はブラウザに保存される。 */
 function getWorker(langs: string[]): Promise<Worker> {
   const key = langs.join('+');
   let promise = workers.get(key);
   if (!promise) {
     promise = (async () => {
-      const { createWorker } = await import('tesseract.js');
-      return createWorker(langs, 1, {
+      const { createWorker, PSM } = await import('tesseract.js');
+      const worker = await createWorker(langs, 1, {
         logger: (m) => progressListener?.(m.progress, m.status),
       });
+      if (langs === VERTICAL_LANGS) await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK_VERT_TEXT });
+      return worker;
     })();
     promise.catch(() => workers.delete(key));
     workers.set(key, promise);
@@ -115,24 +120,25 @@ export function cleanOcrLines(lines: OcrLine[], width: number): OcrLine[] {
   const confidences = all.flatMap((w) => Array.from(w.text.trim()).map(() => w.confidence ?? 100)).sort((a, b) => a - b);
   const quality = confidences[Math.floor(confidences.length * 0.75)];
   const low = Math.min(60, quality - 30);
-  const lowShort = Math.min(75, quality - 15);
+  const lowShort = Math.min(85, quality - 8);
   const sure = Math.min(80, quality - 10);
   const edge = width * 0.005;
 
-  const isJunk = (words: OcrWord[]) => {
+  /** detached は、同じ行の本文から離れたところにある断片。 */
+  const isJunk = (words: OcrWord[], detached: boolean) => {
     if (!words.some((w) => hasLetter(w.text))) return true;
     const mean = meanConfidence(words);
-    if (charCount(words) <= 2) return mean < lowShort;
-    // 一部の字だけ確からしさが極端に低いことはよくある（画数の多い字など）。
-    // 半分以上の字がはっきり読めていれば、文章として残す。
+    if (charCount(words) <= (detached ? 4 : 2)) return mean < lowShort;
+    // 一部の字だけ確からしさが極端に低いことはよくある（画数の多い字、筆文字の書体など）。
+    // 飾りを読み違えたものは、はっきり読めた字がほとんどない。3 割以上がはっきり読めていれば、文章として残す。
     const sureChars = charCount(words.filter((w) => (w.confidence ?? 100) >= sure));
-    return mean < low && sureChars < charCount(words) / 2;
+    return mean < low && sureChars < charCount(words) * 0.3;
   };
   /** まとまりの両端から、飾りを読み違えたとみられる単語を外す。 */
   const trim = (words: OcrWord[]) => {
     const junkAtEdge = (w: OcrWord, leading: boolean) => {
       const confidence = w.confidence ?? 100;
-      if (!hasLetter(w.text) && confidence < 15) return true;
+      if (!hasLetter(w.text) && confidence < 50) return true;
       // 画像の端に接している（紙面の余白がない）ものは、端にかかった模様
       if ((w.bbox.x0 <= edge || w.bbox.x1 >= width - edge) && confidence < 50) return true;
       // 行頭に来ることのない句読点・閉じ括弧
@@ -165,10 +171,11 @@ export function cleanOcrLines(lines: OcrLine[], width: number): OcrLine[] {
       segments[segments.length - 1].push(w);
       reach = Math.max(reach, w.bbox.x1);
     }
-    const kept = segments
-      .map(trim)
-      .filter((s) => s.length > 0 && !isJunk(s))
-      .flat();
+    const trimmed = segments.map(trim).filter((s) => s.length > 0);
+    // いちばん長いまとまりを本文とし、ほかは本文から離れた断片として厳しめに見る
+    const counts = trimmed.map(charCount);
+    const main = counts.indexOf(Math.max(...counts));
+    const kept = trimmed.filter((s, i) => !isJunk(s, i !== main)).flat();
     if (kept.length === 0) continue;
     if (kept.length === words.length) {
       cleaned.push(line);
@@ -190,6 +197,24 @@ function lineOf(words: OcrWord[]): OcrLine {
     },
     words,
   };
+}
+
+/**
+ * 縦書きの認識結果を、横書きと同じ形に置き換える（左へ 90 度回した座標にする）。
+ * 上から下へ進む行が左から右へ進む行になり、右の行ほど上に来るので、あとの処理を横書きと共通にできる。
+ * width は元の画像の幅。
+ */
+export function rotateVerticalLines(lines: OcrLine[], width: number): OcrLine[] {
+  const turn = (b: Bbox): Bbox => ({ x0: b.y0, x1: b.y1, y0: width - b.x1, y1: width - b.x0 });
+  return lines.map((line) => ({
+    bbox: turn(line.bbox),
+    words: line.words.map((w) => ({ ...w, bbox: turn(w.bbox) })).sort((a, b) => a.bbox.x0 - b.bbox.x0),
+  }));
+}
+
+/** はっきり読めた字の数。読む向きを選ぶときの目安にする。 */
+function sureChars(lines: OcrLine[]): number {
+  return charCount(lines.flatMap((l) => l.words).filter((w) => (w.confidence ?? 100) >= 80 && hasLetter(w.text)));
 }
 
 /** 単語をつないで 1 つの文字列にする。和文どうしは詰め、それ以外は空白で区切る。 */
@@ -289,6 +314,72 @@ export function runsFromOcrLines(lines: OcrLine[], unit: number): Run[] {
   return runs;
 }
 
+/** 画像（rectangle があればその範囲）を、指定した言語のモデルで認識して行を返すもの。 */
+export type OcrReader = (langs: string[], rectangle?: { left: number; top: number; width: number; height: number }) => Promise<OcrLine[]>;
+
+/** 読み取った結果。座標は読む向きにそろえてある（縦書きは左へ 90 度回した座標）。 */
+interface Reading {
+  lines: OcrLine[];
+  width: number;
+  height: number;
+  /** はっきり読めた字の数 */
+  sure: number;
+  /** 飾りを除く前の字数 */
+  total: number;
+}
+
+/**
+ * 前処理を済ませた画像を認識し、位置つきの文字列片にする。
+ * regions は白抜きから直した領域、direction は紙面のようすから見た読む向き。
+ * unit を渡すと座標をその値で割る（PDF のページを拡大して画像にした場合に、元の単位へ戻すため）。
+ */
+export async function readPage(
+  read: OcrReader,
+  size: { width: number; height: number },
+  regions: Region[],
+  direction: { vertical: boolean; possible: boolean },
+  unit = 1,
+): Promise<PageInput> {
+  const reading = (raw: OcrLine[], lines: OcrLine[], width: number, height: number): Reading => ({
+    lines,
+    width,
+    height,
+    sure: sureChars(lines),
+    total: charCount(raw.flatMap((l) => l.words)),
+  });
+
+  const horizontal = async (): Promise<Reading> => {
+    let langs = ['jpn', 'eng'];
+    let lines = await read(langs);
+    if (isMostlyLatin(lines)) {
+      langs = ['eng'];
+      lines = await read(langs);
+    }
+    const raw = lines;
+    // 白抜きだった帯は、そこだけを切り出して認識し直す（画像の大半を占める領域は全体の認識で足りる）
+    const bands = regions.filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) < 0.5 * size.width * size.height).slice(0, MAX_BANDS);
+    for (const region of bands) {
+      const rectangle = { left: region.x0, top: region.y0, width: region.x1 - region.x0, height: region.y1 - region.y0 };
+      lines = mergeRegionLines(lines, region, await read(langs, rectangle));
+    }
+    return reading(raw, cleanOcrLines(lines, size.width), size.width, size.height);
+  };
+  const vertical = async (): Promise<Reading> => {
+    const raw = await read(VERTICAL_LANGS);
+    const turned = rotateVerticalLines(raw, size.width);
+    return reading(raw, cleanOcrLines(turned, size.height), size.height, size.width);
+  };
+
+  // 紙面のようすから読む向きを決める。ほとんど読めなかったときは、もう一方の向きでも読んで、よく読めたほうを採る。
+  let best = direction.vertical ? await vertical() : await horizontal();
+  const poor = best.sure < 0.5 * best.total || best.sure < 4;
+  if (poor && (direction.vertical || direction.possible)) {
+    const other = direction.vertical ? await horizontal() : await vertical();
+    if (other.sure > best.sure) best = other;
+  }
+  return { width: best.width / unit, height: best.height / unit, runs: runsFromOcrLines(best.lines, unit), ocr: true };
+}
+
 /**
  * 画像 1 枚を文字認識する。
  * unit を渡すと座標をその値で割る（PDF のページを拡大して画像にした場合に、元の単位へ戻すため）。
@@ -302,45 +393,27 @@ export async function recognize(
   try {
     // 濃い地に白抜きの文字は、白地に黒い文字へ直してから認識する
     let regions: Region[] = [];
+    let direction = { vertical: false, possible: false };
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
       regions = invertDarkRegions(pixels);
       if (regions.length) ctx.putImageData(pixels, 0, 0);
+      direction = guessVertical(pixels);
     }
-    const linesOf = (data: { blocks: { paragraphs: { lines: OcrLine[] }[] }[] | null }): OcrLine[] =>
-      (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
-    const read = async (langs: string[]): Promise<OcrLine[]> => {
+    const read: OcrReader = async (langs, rectangle) => {
       const worker = await getWorker(langs);
-      const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
-      return linesOf(data);
-    };
-    let langs = ['jpn', 'eng'];
-    let lines = await read(langs);
-    if (isMostlyLatin(lines)) {
-      langs = ['eng'];
-      lines = await read(langs);
-    }
-
-    // 白抜きだった帯は、そこだけを切り出して認識し直す（画像の大半を占める領域は全体の認識で足りる）
-    const bands = regions
-      .filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) < 0.5 * canvas.width * canvas.height)
-      .slice(0, MAX_BANDS);
-    if (bands.length) {
-      const worker = await getWorker(langs);
-      progressListener = null;
-      for (const region of bands) {
-        const rectangle = { left: region.x0, top: region.y0, width: region.x1 - region.x0, height: region.y1 - region.y0 };
-        const { data } = await worker.recognize(canvas, { rectangle }, { blocks: true, text: false });
-        lines = mergeRegionLines(lines, region, linesOf(data));
+      // 一部分だけの認識し直しでは、進みぐあいを巻き戻さない
+      const listener = progressListener;
+      if (rectangle) progressListener = null;
+      try {
+        const { data } = await worker.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
+        return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+      } finally {
+        progressListener = listener;
       }
-    }
-    return {
-      width: canvas.width / unit,
-      height: canvas.height / unit,
-      runs: runsFromOcrLines(cleanOcrLines(lines, canvas.width), unit),
-      ocr: true,
     };
+    return await readPage(read, canvas, regions, direction, unit);
   } finally {
     progressListener = null;
   }

@@ -190,3 +190,98 @@ export function invertDarkRegions(image: Pixels): Region[] {
   }
   return regions;
 }
+
+interface Profile {
+  /** 文字のある範囲の長さ */
+  extent: number;
+  /** 文字のある帯の太さ */
+  bands: number[];
+  /** 帯と帯のあいだの空き */
+  gaps: number[];
+  /** 範囲に占める空きの割合 */
+  gapShare: number;
+}
+
+/** 行または列ごとの文字の画素数から、文字のある帯と、そのあいだの空きを取り出す。 */
+function profileOf(counts: Uint32Array): Profile {
+  const sorted = Array.from(counts)
+    .filter((n) => n > 0)
+    .sort((a, b) => a - b);
+  const empty: Profile = { extent: 0, bands: [], gaps: [], gapShare: 0 };
+  if (sorted.length === 0) return empty;
+  // ごみや飾りのかすれを文字と見なさないための下限
+  const floor = Math.max(1, 0.03 * sorted[Math.floor(sorted.length * 0.9)]);
+  let first = 0;
+  let last = counts.length - 1;
+  while (first <= last && counts[first] <= floor) first++;
+  while (last >= first && counts[last] <= floor) last--;
+  if (first > last) return empty;
+  const bands: number[] = [];
+  const gaps: number[] = [];
+  let runStart = first;
+  let inBand = true;
+  for (let i = first + 1; i <= last + 1; i++) {
+    const filled = i <= last && counts[i] > floor;
+    if (filled === inBand && i <= last) continue;
+    (inBand ? bands : gaps).push(i - runStart);
+    runStart = i;
+    inBand = filled;
+  }
+  const extent = last - first + 1;
+  return { extent, bands, gaps, gapShare: gaps.reduce((a, b) => a + b, 0) / extent };
+}
+
+const medianOf = (values: number[]) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+/**
+ * 縦書きの紙面かどうかを、文字の並び方から見分ける。
+ * 行と行のあいだは、字と字のあいだより広く空く。横書きなら横方向に、縦書きなら縦方向に、空きの帯が通る。
+ * vertical は縦書きと判断したか、possible は縦書きの可能性が残るか（横書きで読めなかったときに縦書きでも試す）。
+ */
+export function guessVertical(image: Pixels): { vertical: boolean; possible: boolean } {
+  const { data, width, height } = image;
+  const no = { vertical: false, possible: false };
+  const lum = new Uint8Array(width * height);
+  const histogram = new Array<number>(256).fill(0);
+  for (let i = 0; i < lum.length; i++) {
+    const v = Math.round(luminance(data, i * 4));
+    lum[i] = v;
+    histogram[v]++;
+  }
+  // 地の明るさ（いちばん多い明るさ）と、文字の濃さ（暗い側 0.5% の明るさ）
+  let ground = 255;
+  for (let v = 0; v < 256; v++) if (histogram[v] > histogram[ground]) ground = v;
+  let ink = 0;
+  for (let acc = 0; ink < 256; ink++) {
+    acc += histogram[ink];
+    if (acc >= lum.length * 0.005) break;
+  }
+  if (ground - ink < 60) return no;
+  // 淡い色の飾りを文字と見なさないよう、文字の濃さに近いものだけを数える
+  const threshold = ink + 0.45 * (ground - ink);
+  const rows = new Uint32Array(height);
+  const cols = new Uint32Array(width);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (lum[y * width + x] < threshold) {
+        rows[y]++;
+        cols[x]++;
+      }
+    }
+  }
+  const r = profileOf(rows);
+  const c = profileOf(cols);
+  if (r.extent === 0 || c.extent === 0) return no;
+  // 縦に並ぶ行として成り立つか：列の帯の太さ（1 字ぶん）に対して、縦に 3 字ぶん以上続いている
+  const possible = r.extent / medianOf(c.bands) >= 3;
+  if (!possible) return no;
+  // 横に並ぶ行として成り立たなければ縦書き
+  if (c.extent / medianOf(r.bands) < 3) return { vertical: true, possible };
+  // どちらも成り立つ（字が升目に並んでいる）ときは、空きの広いほうが行間
+  return { vertical: c.gapShare >= 0.08 && c.gapShare > 1.5 * r.gapShare, possible };
+}

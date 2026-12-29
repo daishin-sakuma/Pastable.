@@ -49,7 +49,7 @@ const en = {
   cjkKeep: 'Keep all',
   privacy:
     'Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs downloads text-recognition data the first time.',
-  note: 'Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and list items are kept. Vertical Japanese text is not supported.',
+  note: 'Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and list items are kept. Vertical Japanese text is read from images and scanned PDFs only.',
   licenses: 'Licenses',
   openSource: 'Open source under the MIT License.',
   licensesIntro:
@@ -140,7 +140,7 @@ const ja: Messages = {
   cjkKeep: 'すべて残す',
   privacy:
     'ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像やスキャンした PDF を読み取るときは、初回だけ文字認識用のデータをダウンロードします。',
-  note: '紙面の都合で入った改行はつなぎます。右端に届かずに終わる行・空行・字下げ・箇条書きは残します。縦書きには対応していません。',
+  note: '紙面の都合で入った改行はつなぎます。右端に届かずに終わる行・空行・字下げ・箇条書きは残します。縦書きは、画像とスキャンした PDF で読み取れます。',
   licenses: 'ライセンス',
   openSource: 'MIT ライセンスのオープンソースです。',
   licensesIntro:
