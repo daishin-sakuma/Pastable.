@@ -1,12 +1,4 @@
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  pointerWithin,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
+import { DndContext, KeyboardSensor, PointerSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core';
 import type { CollisionDetection, Modifier, UniqueIdentifier } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -31,15 +23,47 @@ export interface SortableRow {
 /**
  * どの行の位置へ動かすかの決め方。マウスや指では、カーソルが乗っている行にする
  * （画像を広げた背の高い行でも、つまみを隣の行まで動かせば入れ替わる）。
- * キーボードではカーソルがないので、動かしている行の中心にいちばん近い行にする。
+ * カーソルが行と行のすき間や一覧の外にあるときは、上下でいちばん近い行にする。
+ * キーボードではカーソルがないので、動かしている行と上端か下端がそろっている行にする
+ * （矢印キーを押すと、動かしている行は、上へなら相手の行と上端が、下へなら下端がそろう位置に移る）。
+ * 中心どうしの近さで決めると、背の高い行は自分の元の位置がいちばん近いままになり、動かせない。
  */
 const collision: CollisionDetection = (args) => {
   const under = pointerWithin(args);
-  return under.length ? under : closestCenter(args);
+  if (under.length) return under;
+  const y = args.pointerCoordinates?.y;
+  const moving = args.collisionRect;
+  let nearest: { id: UniqueIdentifier; distance: number } | undefined;
+  for (const { id } of args.droppableContainers) {
+    const rect = args.droppableRects.get(id);
+    if (!rect) continue;
+    const distance =
+      y == null
+        ? Math.min(Math.abs(rect.top - moving.top), Math.abs(rect.bottom - moving.bottom))
+        : y < rect.top
+          ? rect.top - y
+          : y - rect.bottom;
+    if (!nearest || distance < nearest.distance) nearest = { id, distance };
+  }
+  return nearest ? [{ id: nearest.id }] : [];
 };
 
-/** 行は上下にだけ動かす。 */
-const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+/** 閉じた行（名前と 2 行目）の高さ。これの 2 倍を超える行は、画像を広げた背の高い行とみなす */
+const ROW_HEIGHT = 66;
+
+/**
+ * 行は上下にだけ、一覧の中でだけ動かす。
+ * 一覧の外まで動かせると、下へ持っていくほど枠がスクロールで伸び続けてしまう。
+ * 画像を広げた背の高い行は、行の頭（閉じた行 1 つぶん）が一覧の中にあればよいことにする。
+ * 行全体を一覧の中に収めようとすると、ほとんど動かせず、ほかの行と入れ替えられないため。
+ */
+const withinList: Modifier = ({ transform, draggingNodeRect, containerNodeRect }) => {
+  if (!draggingNodeRect || !containerNodeRect) return { ...transform, x: 0 };
+  const head = draggingNodeRect.height > ROW_HEIGHT * 2 ? ROW_HEIGHT : draggingNodeRect.height;
+  const up = containerNodeRect.top - draggingNodeRect.top;
+  const down = containerNodeRect.bottom - head - draggingNodeRect.top;
+  return { ...transform, x: 0, y: Math.min(Math.max(transform.y, up), Math.max(down, up)) };
+};
 
 function Row({ id, children }: { id: number; children: (row: SortableRow) => ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -84,7 +108,7 @@ export function FileList<T extends { id: number; name: string }>({
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
-      modifiers={[verticalOnly]}
+      modifiers={[withinList]}
       onDragEnd={({ active, over }) => {
         if (over && active.id !== over.id) onMove(Number(active.id), Number(over.id));
       }}
