@@ -156,12 +156,17 @@ describe('画面', () => {
     expect(within(panel).getByText(`ver. ${version}`)).toBeTruthy();
   });
 
-  it('右上のボタンは設定の 1 つだけで、言語・テーマ・ライセンスもその中にある', () => {
+  it('右上のボタンは設定の 1 つだけで、言語とテーマもその中にある。ライセンスは、ページのいちばん下から開く', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
     expect(buttons).toEqual(['Settings']);
-    // ページのいちばん下には、ソースコードとほかの言語のページへのリンクだけがある（設定を変えるものは置かない）
-    expect(document.querySelectorAll('footer button, footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
+    // ページのいちばん下には、ライセンス・ソースコード・ほかの言語のページへのリンクがある（設定を変えるものは置かない）
+    expect(document.querySelectorAll('footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
+    const footer = within(document.querySelector('footer') as HTMLElement);
+    expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
+    expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual(['Source on GitHub', '日本語']);
+    // ロゴと名前を添える
+    expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable');
     openMenu('Settings');
     const display = screen.getByRole('group', { name: 'Display' });
     expect(
@@ -178,7 +183,8 @@ describe('画面', () => {
     ]);
     expect(choices('Language')[0]).toEqual(['English', 'true']);
     expect(choices('Theme')[2]).toEqual(['System', 'true']);
-    expect(screen.getByRole('button', { name: 'Licenses' })).toBeTruthy();
+    // ライセンスへの入口は、設定の中には置かない
+    expect(within(screen.getByRole('dialog', { name: 'Settings' })).queryByRole('button', { name: 'Licenses' })).toBeNull();
   });
 
   it('設定からテーマを切り替えられる。選んでもメニューは閉じない', () => {
@@ -312,9 +318,8 @@ describe('画面', () => {
 
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {
     render(<App />);
-    openMenu('Settings');
     fireEvent.click(screen.getByRole('button', { name: 'Licenses' }));
-    const dialog = screen.getByRole('dialog');
+    const dialog = screen.getByRole('dialog', { name: 'Licenses' });
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
     // 「オープンソースソフトウェアです」のそばに、ソースコードへのリンクがある

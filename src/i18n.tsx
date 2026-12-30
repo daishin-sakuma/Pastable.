@@ -81,6 +81,21 @@ const en = {
       'When you copy text out of a PDF, every line of the page comes along as a line break. Sentences arrive chopped into pieces, with stray spaces and page numbers mixed in.',
       'Pastable tells the breaks that came from the page layout apart from the ones the writer intended. It joins the first kind and keeps the second, so the text pastes as clean paragraphs.',
     ],
+    demo: {
+      label: 'Example: text copied from a PDF, before and after cleaning up',
+      before: [
+        'Text in a PDF is wrapped to fit the',
+        'page. Copy it, and every line ends',
+        'in a break, with long words hyphen-',
+        '— 12 —',
+        'ated across lines.',
+        '',
+        'Paragraph breaks stay where the',
+        'writer put them.',
+      ],
+      after:
+        'Text in a PDF is wrapped to fit the page. Copy it, and every line ends in a break, with long words hyphenated across lines.\n\nParagraph breaks stay where the writer put them.',
+    },
     casesTitle: 'When it helps',
     cases: [
       [
@@ -284,6 +299,20 @@ const ja: Messages = {
       'PDFの文章をコピーするとき、紙面の都合で挿入された行の折り返しが「改行」として解釈されてしまうことがあります。そのため、ただ行が変わっただけなのに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
       'Pastableは、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
     ],
+    demo: {
+      label: '整形の例：PDFからコピーした文章と、整えたあとの文章',
+      before: [
+        'PDFの文章は、紙面の幅に合わ',
+        'せて折り返されています。その',
+        'ままコピーすると、行の終わり',
+        '— 12 —',
+        'ごとに改行が入ります。',
+        '　段落の切れ目と字下げは、そ',
+        'のまま残ります。',
+      ],
+      after:
+        'PDFの文章は、紙面の幅に合わせて折り返されています。そのままコピーすると、行の終わりごとに改行が入ります。\n　段落の切れ目と字下げは、そのまま残ります。',
+    },
     casesTitle: 'こんなときに',
     cases: [
       [

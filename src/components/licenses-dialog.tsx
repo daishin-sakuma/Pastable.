@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n';
 import { notices } from '@/licenses';
 import { REPOSITORY } from '@/urls';
 
-/** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。設定のメニューから開く。 */
+/** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。ページのいちばん下のリンクから開く。 */
 export function LicensesDialog({
   open,
   onOpenChange,

@@ -1,6 +1,5 @@
-import { Cog6ToothIcon, ScaleIcon } from '@heroicons/react/16/solid';
-import { useId, useRef, useState } from 'react';
-import { LicensesDialog } from '@/components/licenses-dialog';
+import { Cog6ToothIcon } from '@heroicons/react/16/solid';
+import { useId, useState } from 'react';
 import { useTheme } from '@/components/theme-provider';
 import type { Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -61,22 +60,20 @@ function Choice<T extends string>({
 }
 
 /**
- * 設定。出力の整え方、画面の言語とテーマ、ライセンスの表示をまとめてある。
+ * 設定。出力の整え方と、画面の言語・テーマをまとめてある。
  * shadcn の Field・Switch・Tabs をそのまま組み合わせている。入・切のものはスイッチで、いくつかから選ぶものはタブで示す。変えた結果はすぐ画面に出る。
  */
 export function SettingsMenu({ options, onChange }: { options: Options; onChange: (next: Options) => void }) {
   const { lang, setLang, t } = useI18n();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
-  const [licensesOpen, setLicensesOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
 
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button ref={trigger} variant="ghost" size="icon" aria-label={t.options}>
+          <Button variant="ghost" size="icon" aria-label={t.options}>
             <Cog6ToothIcon />
           </Button>
         </PopoverTrigger>
@@ -181,24 +178,9 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
                 </Field>
               </FieldGroup>
             </FieldSet>
-
-            <FieldSeparator />
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setOpen(false);
-                setLicensesOpen(true);
-              }}
-            >
-              <ScaleIcon data-icon="inline-start" />
-              {t.licenses}
-            </Button>
           </FieldGroup>
         </PopoverContent>
       </Popover>
-      <LicensesDialog open={licensesOpen} onOpenChange={setLicensesOpen} returnFocusTo={trigger} />
     </>
   );
 }

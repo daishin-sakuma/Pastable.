@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { files, pages } from '../src/entry-server';
+import { defaultOptions, reflowText } from '../src/core';
 import { messages } from '../src/i18n';
 import { headTags, robots, sitemap, structuredData } from '../src/seo';
 import { pathLang, paths, urlOf } from '../src/urls';
@@ -12,6 +13,36 @@ const textOf = (html: string) =>
     .replace(/<svg.*?<\/svg>/gs, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
+
+describe('説明のセクションの例', () => {
+  it('例の「出力」は、例の「入力」を実際に整形した結果と同じ', () => {
+    for (const lang of ['en', 'ja'] as const) {
+      const { before, after } = messages[lang].about.demo;
+      const { text, stats } = reflowText(before.join('\n'), defaultOptions);
+      expect(text).toBe(after);
+      // ページ番号の行を 1 つ取り除き、段落は 2 つ残る
+      expect(stats.removed).toBe(1);
+      expect(stats.paragraphs).toBe(2);
+    }
+  });
+
+  it('例は図として出し、入力と出力のあいだにロゴを置く', () => {
+    for (const { lang, body } of pages()) {
+      const { demo } = messages[lang].about;
+      const figure = body.match(/<figure[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/figure>/s);
+      expect(figure?.[1]).toBe(demo.label);
+      expect(figure?.[2]).toContain(demo.before[0]);
+      expect(figure?.[2]).toContain(demo.after.split('\n')[0]);
+      // 入力 → ロゴ → 出力 の順
+      const [input, logo, output] = [messages[lang].original, 'viewBox="0 0 1024 1024"', messages[lang].cleaned].map(
+        (mark) => figure?.[2].indexOf(mark) ?? -1,
+      );
+      expect(input).toBeGreaterThanOrEqual(0);
+      expect(logo).toBeGreaterThan(input);
+      expect(output).toBeGreaterThan(logo);
+    }
+  });
+});
 
 describe('言語ごとの URL', () => {
   it('/ は英語、/ja/ は日本語のページ', () => {
