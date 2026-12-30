@@ -83,10 +83,14 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
         >
           <FieldGroup>
             {/* いちばん上に、パネル全体の見出しを置く。下の「出力」「表示」はその中の区分け。見出しは下の線に寄せて、ひとまとまりの行に見せる */}
-            <PopoverHeader className="-mb-2.5">
+            <PopoverHeader className="-mb-2.5 flex-row items-baseline justify-between gap-4">
               <PopoverTitle id={`${id}-title`} className="text-base font-semibold">
                 {t.options}
               </PopoverTitle>
+              {/* バージョン番号。「ver.」は version の略なので、点を付ける */}
+              <span className="text-xs text-muted-foreground tabular-nums" data-slot="app-version">
+                ver. {__APP_VERSION__}
+              </span>
             </PopoverHeader>
 
             <FieldSeparator />

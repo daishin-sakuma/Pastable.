@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** 画面のスモークテスト：文章を入れると整えた結果が表示され、設定・テーマ・言語の切り替え・ライセンス表示が働く。 */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
@@ -129,6 +130,17 @@ describe('画面', () => {
     // 文字列の選択範囲を重ねたときは出さない
     fireEvent.dragEnter(output(), { dataTransfer: { types: ['text/plain'] } });
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+
+  it('設定のいちばん上の行に、package.json と同じバージョン番号が出る', () => {
+    // テストはリポジトリの最上位で実行される
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    // X.Y.Z の形で、各桁は 0 埋めしない
+    expect(version).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+    render(<App />);
+    openMenu('Settings');
+    const panel = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(panel).getByText(`ver. ${version}`)).toBeTruthy();
   });
 
   it('右上のボタンは設定の 1 つだけで、言語・テーマ・ライセンスもその中にある', () => {
