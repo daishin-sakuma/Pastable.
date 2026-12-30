@@ -14,7 +14,7 @@ import {
   FieldSet,
   FieldTitle,
 } from '@/components/ui/field';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { CjkSpaceMode, Options } from '@/core';
@@ -79,8 +79,18 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
           collisionPadding={12}
           // 狭い画面では、画面の端から少し離れたところまでに収める
           className="w-88 max-w-(--radix-popover-content-available-width) p-4"
+          aria-labelledby={`${id}-title`}
         >
           <FieldGroup>
+            {/* いちばん上に、パネル全体の見出しを置く。下の「出力」「表示」はその中の区分け。見出しは下の線に寄せて、ひとまとまりの行に見せる */}
+            <PopoverHeader className="-mb-2.5">
+              <PopoverTitle id={`${id}-title`} className="text-base font-semibold">
+                {t.options}
+              </PopoverTitle>
+            </PopoverHeader>
+
+            <FieldSeparator />
+
             <FieldSet>
               <FieldLegend variant="label" className="mb-3">
                 {t.sectionCleanup}
