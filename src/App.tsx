@@ -296,26 +296,35 @@ function Pastable() {
             <h2 id={`${id}-output`} className="text-sm font-medium">
               {t.cleaned}
             </h2>
-            {/* コピーしたあともボタンの文字は変えず（幅が変わらないように）、アイコンだけをチェックに入れ替える */}
-            <Button size="sm" onClick={copy} disabled={!output} data-copied={copied || undefined}>
-              <span
-                className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
-                data-icon="inline-start"
-                aria-hidden="true"
-              >
-                <ClipboardDocumentIcon
-                  className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
-                />
-                <CheckIcon
-                  className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
-                />
+            <div className="flex min-w-0 items-center gap-2.5">
+              {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
+              <span role="status" className="truncate text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                {copied && <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>}
               </span>
-              {t.copy}
-            </Button>
-            {/* 読み上げソフトには、コピーできたことを言葉で伝える */}
-            <span className="sr-only" role="status">
-              {copied ? t.copied : ''}
-            </span>
+              {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={copy}
+                disabled={!output}
+                data-copied={copied || undefined}
+                className="data-copied:border-emerald-600/40 dark:data-copied:border-emerald-400/40"
+              >
+                <span
+                  className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                >
+                  <ClipboardDocumentIcon
+                    className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
+                  />
+                  <CheckIcon
+                    className={`text-emerald-600 transition-[opacity,scale] duration-200 dark:text-emerald-400 ${copied ? '' : 'scale-50 opacity-0'}`}
+                  />
+                </span>
+                {t.copy}
+              </Button>
+            </div>
           </div>
           <Textarea
             ref={outputRef}

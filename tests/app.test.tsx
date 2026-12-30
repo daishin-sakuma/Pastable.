@@ -96,7 +96,7 @@ describe('画面', () => {
     fireEvent.click(button);
     await waitFor(() => expect(button.getAttribute('data-copied')).toBe('true'));
     expect(writeText).toHaveBeenCalledWith('Hello');
-    // 幅が変わらないように、文字は「Copy」のまま。コピーできたことは、読み上げソフトに言葉で伝える
+    // 幅が変わらないように、文字は「Copy」のまま。コピーできたことは、ボタンの左に言葉で出す
     expect(button.textContent).toBe('Copy');
     expect(screen.getByRole('status').textContent).toBe('Copied');
   });
