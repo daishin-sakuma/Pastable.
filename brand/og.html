@@ -27,6 +27,14 @@
         color: #fafafa;
         font-family: 'Figtree', 'Zen Kaku Gothic New', sans-serif;
       }
+      /* 上の「Pastable.」が大きく明るく、上下中央に置くとアイコンより上に見えるので、少し下げる */
+      .text {
+        position: relative;
+        top: 10px;
+      }
+      .ja .text {
+        top: 13px;
+      }
       .wordmark {
         display: block;
         /* 太い縦線は左に張り出して見えるので、下の文より少し右に置く */
@@ -58,7 +66,7 @@
     </style>
   </head>
   <body>
-    <div>
+    <div class="text">
       <!-- 図柄の中の「Pastable.」と同じ輪郭 -->
       <svg
         class="wordmark"
