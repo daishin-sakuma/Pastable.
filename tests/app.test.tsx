@@ -20,15 +20,15 @@ describe('画面', () => {
     // 折り返しをつなぎ、字下げと段落を残す。ページ番号は取り除き、その前後で続いている文をつなぐ
     expect(output().value).toBe(
       [
-        '\u3000紙面に組まれた文章は、行の幅に合わせて折り返される。折り返しは読み手の目を助けるためのもので、書き手が打った改行ではない。ところがPDFから文章をコピーすると、行の変わり目ごとに改行や空白がまぎれ込み、ひと続きの文が細切れになってしまう。',
-        '\u3000Pastableは、紙面の都合で生まれた改行だけを見分けて、文をもとの姿につなぎ直す。段落の変わり目や字下げ、空行のように、書き手が意図して入れたものは、そのまま残す。ページ番号やヘッダーのように、紙の上でしか意味を持たないものは取り除く。文がページをまたいでいても、切れ目は残らない。',
+        '\u3000本や書類の文章は、紙面の幅に合わせて行が折り返されています。この折り返しは読みやすくするためのもので、書き手が入れた改行ではありません。ところが、PDFから文章をコピーすると、行の変わり目ごとに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
+        '\u3000Pastableは、こうした紙面の都合による改行だけを見分けて、文章をもとのなめらかな形に戻します。段落の区切りや字下げ、空行のように、書き手が意図して入れたものは、そのまま残します。ページ番号やヘッダーのように、紙面でしか意味を持たないものは取り除きます。文がページをまたいでいても、切れ目なくつながります。',
         // 意図して入れた空行は残す。行末のハイフンで分かれた語（num-bers）は元に戻す
         '',
         'When text is set on a page, each line breaks where the column ends. Those breaks help the eye; the writer never put them there. Pastable joins the lines again, mends words split by a hyphen, and leaves out page numbers and running headers. Every paragraph, indent and blank line the writer intended stays in place.',
       ].join('\n'),
     );
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
-      '3 paragraphs · 521 characters · 14 line breaks joined · 1 header or page-number line removed',
+      '3 paragraphs · 544 characters · 14 line breaks joined · 1 header or page-number line removed',
     );
   });
 
@@ -87,7 +87,7 @@ describe('画面', () => {
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
     fireEvent.click(screen.getByRole('button', { name: 'サンプルで試す' }));
-    expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('折り返される。');
+    expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('折り返されています。');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
       /^3 段落 · \d+ 文字 · 改行を 14 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
     );
