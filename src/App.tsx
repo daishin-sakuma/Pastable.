@@ -228,7 +228,16 @@ function Pastable() {
       </header>
 
       <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2">
-        <section className={paneClass} aria-labelledby={`${id}-input`}>
+        <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
+          {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「元の文章」の枠だけ */}
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 z-10 bg-card p-2" aria-hidden="true" data-testid="drop-overlay">
+              <div className="flex size-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-foreground/40 bg-muted/60 text-sm font-medium">
+                <ArrowDownTrayIcon className="size-6" />
+                {t.dropOverlay}
+              </div>
+            </div>
+          )}
           <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
             <h2 id={`${id}-input`} className="text-sm font-medium">
               {t.original}
@@ -380,14 +389,6 @@ function Pastable() {
         </div>
       </footer>
 
-      {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 p-6" aria-hidden="true">
-          <div className="flex size-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-foreground/40 bg-muted/60 text-base font-medium">
-            <ArrowDownTrayIcon className="size-6" />
-            {t.dropOverlay}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

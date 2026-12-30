@@ -44,6 +44,25 @@ describe('画面', () => {
     expect(output().value).toBe('');
   });
 
+  it('ファイルをページのどこに重ねても、受け取る場所として示すのは「元の文章」の枠だけ', () => {
+    render(<App />);
+    const input = screen.getByRole('region', { name: 'Original' });
+    const files = { types: ['Files'], files: [] };
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    // 右の「整えた文章」の上に重ねる
+    fireEvent.dragEnter(output(), { dataTransfer: files });
+    const overlay = screen.getByTestId('drop-overlay');
+    expect(input.contains(overlay)).toBe(true);
+    expect(overlay.className).toContain('absolute');
+    expect(overlay.className).not.toContain('fixed');
+    expect(overlay.textContent).toBe('Drop files to add them');
+    fireEvent.dragLeave(output(), { dataTransfer: files });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    // 文字列の選択範囲を重ねたときは出さない
+    fireEvent.dragEnter(output(), { dataTransfer: { types: ['text/plain'] } });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+
   it('保存されたテーマに従ってダークモードになる', () => {
     localStorage.setItem('pastable:theme', 'dark');
     render(<App />);
