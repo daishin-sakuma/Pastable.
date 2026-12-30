@@ -63,7 +63,7 @@ export function Demo() {
   const caption = 'text-xs font-medium text-muted-foreground';
   // 引いているあいだは、指やマウスにそのまま付いていく。それ以外（押した場所へ動く・キーで動かす）は、なめらかに動かす
   const glide = dragging ? '' : 'transition-[clip-path,left] duration-500 ease-out motion-reduce:transition-none';
-  const layer = `col-start-1 row-start-1 p-5 sm:p-6 ${glide}`;
+  const layer = `col-start-1 row-start-1 p-5 ${glide}`;
   return (
     <figure
       ref={frame}
@@ -104,9 +104,9 @@ export function Demo() {
       {/* 入力：境目より左だけを見せる */}
       <div className={`${layer} bg-muted/50`} style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}>
         <p className={caption}>{t.original}</p>
-        <p className="mt-3 text-sm leading-7">
+        <p className="mt-3 text-sm leading-6">
           {before.map((line, index) => (
-            <span key={index} className="flex min-h-7 items-center gap-1.5 whitespace-pre">
+            <span key={index} className="flex min-h-6 items-center gap-1.5 whitespace-pre">
               {/* ページ番号（数字と記号だけの行）は、取り除かれるものとして薄く出す */}
               <span className={/\p{L}/u.test(line) ? undefined : 'text-muted-foreground'}>{line}</span>
               {/* 行の終わりごとに入っている改行 */}
@@ -149,13 +149,13 @@ export function Demo() {
       >
         <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-foreground/25" />
         {/* つまみは、文字に重ならないように、「入力」「出力」の見出しの行に置く */}
-        <Logo className="absolute top-2.5 left-0 size-9 rounded-[30%] group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-card sm:top-3.5" />
+        <Logo className="absolute top-2.5 left-0 size-9 rounded-[30%] group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-card" />
       </div>
 
       {/* 出力：境目より右だけを見せる */}
       <div className={layer} style={{ clipPath: `inset(0 0 0 ${position}%)` }}>
         <p className={`${caption} text-right`}>{t.cleaned}</p>
-        <p className="mt-3 text-sm leading-7 whitespace-pre-wrap">{after}</p>
+        <p className="mt-3 text-sm leading-6 whitespace-pre-wrap">{after}</p>
       </div>
     </figure>
   );

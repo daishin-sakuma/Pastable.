@@ -35,8 +35,8 @@ describe('ロゴとアイコン', () => {
   it('書き出した HTML に出るロゴは、どれも文字入り', () => {
     for (const { body } of pages()) {
       const logos = [...body.matchAll(/<svg[^>]*viewBox="0 0 1024 1024".*?<\/svg>/gs)].map((m) => m[0]);
-      // 見出し・説明の冒頭・例のつまみ・いちばん下
-      expect(logos).toHaveLength(4);
+      // 見出し・例のつまみ・いちばん下
+      expect(logos).toHaveLength(3);
       for (const logo of logos) expect(shapes(logo).slice(1)).toEqual([p, wordmark]);
     }
   });
