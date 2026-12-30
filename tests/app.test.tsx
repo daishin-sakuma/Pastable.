@@ -15,6 +15,8 @@ const openMenu = (name: string) =>
   fireEvent.pointerDown(screen.getByRole('button', { name }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
 
 // メニューを開いているあいだは、ほかの部分が支援技術から隠れるので、隠れた要素も探す
+const closeMenu = () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
 const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement;
 
 describe('画面', () => {
@@ -56,7 +58,8 @@ describe('画面', () => {
       'Remove headers and page numbers',
       'Rejoin words split across lines',
     ]);
-    expect(screen.getAllByRole('menuitemradio').map((e) => [e.textContent, e.getAttribute('aria-checked')])).toEqual([
+    // 同じメニューに並ぶ言語とテーマの選択肢を除いた、先頭の 3 つ
+    expect(screen.getAllByRole('menuitemradio').slice(0, 3).map((e) => [e.textContent, e.getAttribute('aria-checked')])).toEqual([
       ['Auto (remove stray ones)', 'true'],
       ['Remove all', 'false'],
       ['Keep all', 'false'],
@@ -92,11 +95,34 @@ describe('画面', () => {
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
   });
 
-  it('設定・言語・テーマ・ライセンスは、右上にアイコンのボタンで並ぶ', () => {
+  it('右上のボタンは設定の 1 つだけで、言語・テーマ・ライセンスもその中にある', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
-    expect(buttons).toEqual(['Settings', 'Language', 'Theme', 'Licenses']);
+    expect(buttons).toEqual(['Settings']);
     expect(document.querySelector('footer')).toBeNull();
+    openMenu('Settings');
+    expect(screen.getAllByRole('menuitemradio').map((e) => e.textContent)).toEqual([
+      'Auto (remove stray ones)',
+      'Remove all',
+      'Keep all',
+      'English',
+      '日本語',
+      'Light',
+      'Dark',
+      'System',
+    ]);
+    expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Licenses']);
+  });
+
+  it('設定からテーマを切り替えられる。選んでもメニューは閉じない', () => {
+    render(<App />);
+    openMenu('Settings');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('pastable:theme')).toBe('dark');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 
   it('保存されたテーマに従ってダークモードになる', () => {
@@ -113,8 +139,11 @@ describe('画面', () => {
     render(<App />);
     expect(document.documentElement.lang).toBe('en');
     expect(document.title).toBe('Pastable — Clean text from PDFs and images');
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Language' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    openMenu('Settings');
     fireEvent.click(screen.getByRole('menuitemradio', { name: '日本語' }));
+    // メニューは開いたままで、その場で日本語になる
+    expect(screen.getByRole('menuitem', { name: 'ライセンス' })).toBeTruthy();
+    closeMenu();
     expect(document.documentElement.lang).toBe('ja');
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
@@ -125,7 +154,7 @@ describe('画面', () => {
     );
     openMenu('設定');
     expect(screen.getByRole('menuitemcheckbox', { name: '字下げを残す' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    closeMenu();
     expect(screen.getByRole('button', { name: 'クリア' })).toBeTruthy();
   });
 
@@ -133,7 +162,8 @@ describe('画面', () => {
     localStorage.setItem('pastable:lang', 'ja');
     render(<App />);
     expect(screen.getByRole('button', { name: 'ファイルを選ぶ' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
+    openMenu('設定');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'ライセンス' }));
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
     cleanup();
@@ -144,7 +174,8 @@ describe('画面', () => {
 
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Licenses' }));
+    openMenu('Settings');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Licenses' }));
     const dialog = screen.getByRole('dialog');
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');

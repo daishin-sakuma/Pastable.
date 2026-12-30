@@ -9,11 +9,8 @@ import {
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileItem } from '@/components/file-item';
-import { LanguageToggle } from '@/components/language-toggle';
-import { LicensesDialog } from '@/components/licenses-dialog';
 import { Ripple } from '@/components/loading-ui/ripple';
-import { ModeToggle } from '@/components/mode-toggle';
-import { OptionsMenu } from '@/components/options-menu';
+import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -236,10 +233,7 @@ function Pastable() {
           <p className="text-sm text-muted-foreground">{t.tagline}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <OptionsMenu options={options} onChange={setOptions} />
-          <LanguageToggle />
-          <ModeToggle />
-          <LicensesDialog />
+          <SettingsMenu options={options} onChange={setOptions} />
         </div>
       </header>
 

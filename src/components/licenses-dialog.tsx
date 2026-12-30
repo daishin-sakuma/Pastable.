@@ -1,22 +1,33 @@
-import { ArrowTopRightOnSquareIcon, ScaleIcon } from '@heroicons/react/16/solid';
+import { ArrowTopRightOnSquareIcon } from '@heroicons/react/16/solid';
 import licenseText from '../../LICENSE?raw';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/i18n';
 import { notices } from '@/licenses';
 
-/** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。 */
-export function LicensesDialog() {
+/** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。設定のメニューから開く。 */
+export function LicensesDialog({
+  open,
+  onOpenChange,
+  returnFocusTo,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 閉じたときにフォーカスを戻す先（開くのに使ったボタン） */
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
+}) {
   const { lang, t } = useI18n();
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t.licenses}>
-          <ScaleIcon />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="gap-0 p-0 sm:max-w-2xl" closeLabel={t.close}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="gap-0 p-0 sm:max-w-2xl"
+        closeLabel={t.close}
+        onCloseAutoFocus={(e) => {
+          if (!returnFocusTo?.current) return;
+          e.preventDefault();
+          returnFocusTo.current.focus();
+        }}
+      >
         <DialogHeader className="border-b p-5 pr-12">
           <DialogTitle>{t.licenses}</DialogTitle>
           <DialogDescription>{t.licensesIntro}</DialogDescription>
