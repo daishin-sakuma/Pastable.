@@ -298,7 +298,7 @@ function Pastable() {
             </h2>
             <div className="flex min-w-0 items-center gap-2.5">
               {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
-              <span role="status" className="truncate text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <span role="status" className="truncate text-xs font-medium">
                 {copied && <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>}
               </span>
               {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
@@ -308,7 +308,7 @@ function Pastable() {
                 onClick={copy}
                 disabled={!output}
                 data-copied={copied || undefined}
-                className="data-copied:border-emerald-600/40 dark:data-copied:border-emerald-400/40"
+                className="data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
               >
                 <span
                   className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
@@ -319,7 +319,7 @@ function Pastable() {
                     className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
                   />
                   <CheckIcon
-                    className={`text-emerald-600 transition-[opacity,scale] duration-200 dark:text-emerald-400 ${copied ? '' : 'scale-50 opacity-0'}`}
+                    className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
                   />
                 </span>
                 {t.copy}
