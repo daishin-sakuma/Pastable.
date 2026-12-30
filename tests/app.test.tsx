@@ -46,8 +46,12 @@ describe('画面', () => {
   it('貼り付けた文章を整え、設定の変更をすぐ反映する', () => {
     render(<App />);
     const input = screen.getByRole('textbox', { name: 'Original text' }) as HTMLTextAreaElement;
-    fireEvent.change(input, { target: { value: '\u3000これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n\u3000次の段落である。' } });
-    expect(output().value).toBe('\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。');
+    fireEvent.change(input, {
+      target: { value: '\u3000これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n\u3000次の段落である。' },
+    });
+    expect(output().value).toBe(
+      '\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。',
+    );
     // 設定は右上のボタンから開く。変えても閉じず、続けて変えられる
     expect(screen.queryByRole('switch')).toBeNull();
     openMenu('Settings');
@@ -58,7 +62,11 @@ describe('画面', () => {
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
     // 入・切のものはスイッチ、いくつかから選ぶものは横に並んだ切り替え
     const cleanup = screen.getByRole('group', { name: 'Cleanup' });
-    expect(within(cleanup).getAllByRole('switch').map((e) => e.getAttribute('aria-labelledby') ?? document.querySelector(`label[for="${e.id}"]`)?.textContent)).toEqual([
+    expect(
+      within(cleanup)
+        .getAllByRole('switch')
+        .map((e) => e.getAttribute('aria-labelledby') ?? document.querySelector(`label[for="${e.id}"]`)?.textContent),
+    ).toEqual([
       'Keep indents',
       'Keep blank lines',
       'Remove headers and page numbers',
@@ -76,7 +84,10 @@ describe('画面', () => {
     // 選ばれているものをもう一度押しても、選択は外れない
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Keep' }));
     expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep', 'true']);
-    expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({ keepIndent: false, cjkSpaces: 'keep' });
+    expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({
+      keepIndent: false,
+      cjkSpaces: 'keep',
+    });
   });
 
   it('クリアすると空に戻る', () => {
@@ -127,7 +138,15 @@ describe('画面', () => {
     expect(document.querySelector('footer')).toBeNull();
     openMenu('Settings');
     const display = screen.getByRole('group', { name: 'Display' });
-    expect(within(display).getAllByRole('tablist').map((g) => within(g).getAllByRole('tab').map((e) => e.textContent))).toEqual([
+    expect(
+      within(display)
+        .getAllByRole('tablist')
+        .map((g) =>
+          within(g)
+            .getAllByRole('tab')
+            .map((e) => e.textContent),
+        ),
+    ).toEqual([
       ['English', '日本語'],
       ['Light', 'Dark', 'System'],
     ]);
@@ -172,9 +191,11 @@ describe('画面', () => {
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
     fireEvent.click(screen.getByRole('button', { name: 'サンプル' }));
-    expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain('なめらかな形に戻します。');
+    expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain(
+      'なめらかな形に戻します。',
+    );
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
-      /^3 段落 · \d+ 文字 · 改行を 13 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
+      /^3段落 · \d+文字 · 改行を13か所つなぎました · ヘッダー・ページ番号を1行取り除きました$/,
     );
     openMenu('設定');
     expect(screen.getByRole('switch', { name: '字下げを残す' })).toBeTruthy();
@@ -204,7 +225,17 @@ describe('画面', () => {
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
     expect(text).toContain('Permission is hereby granted, free of charge');
-    for (const name of ['shadcn/ui', 'Radix UI', 'Tailwind CSS', 'Heroicons', 'Loading UI', 'Figtree', 'Zen Kaku Gothic New', 'PDF.js', 'Tesseract.js']) {
+    for (const name of [
+      'shadcn/ui',
+      'Radix UI',
+      'Tailwind CSS',
+      'Heroicons',
+      'Loading UI',
+      'Figtree',
+      'Zen Kaku Gothic New',
+      'PDF.js',
+      'Tesseract.js',
+    ]) {
       expect(text).toContain(name);
     }
     expect(text).toContain('SIL Open Font License 1.1');

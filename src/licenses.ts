@@ -11,14 +11,14 @@ export interface Notice {
 export const notices: Notice[] = [
   {
     name: 'shadcn/ui',
-    use: { en: 'UI components', ja: 'UI コンポーネント' },
+    use: { en: 'UI components', ja: 'UIコンポーネント' },
     license: 'MIT',
     copyright: 'Copyright (c) 2023 shadcn',
     url: 'https://ui.shadcn.com',
   },
   {
     name: 'Radix UI',
-    use: { en: 'Accessible UI primitives', ja: 'UI の基礎部品' },
+    use: { en: 'Accessible UI primitives', ja: 'UIの基礎部品' },
     license: 'MIT',
     copyright: 'Copyright (c) 2022 WorkOS',
     url: 'https://www.radix-ui.com',
@@ -74,28 +74,28 @@ export const notices: Notice[] = [
   },
   {
     name: 'Figtree',
-    use: { en: 'Font for Latin text, via Fontsource', ja: '欧文フォント（Fontsource 経由）' },
+    use: { en: 'Font for Latin text, via Fontsource', ja: '欧文フォント（Fontsource経由）' },
     license: 'SIL Open Font License 1.1',
     copyright: 'Copyright 2022 The Figtree Project Authors',
     url: 'https://github.com/erikdkennedy/figtree',
   },
   {
     name: 'Zen Kaku Gothic New',
-    use: { en: 'Font for Japanese text, via Fontsource', ja: '日本語フォント（Fontsource 経由）' },
+    use: { en: 'Font for Japanese text, via Fontsource', ja: '日本語フォント（Fontsource経由）' },
     license: 'SIL Open Font License 1.1',
     copyright: 'Copyright 2022 The Zen Kaku Gothic Project Authors',
     url: 'https://github.com/googlefonts/zen-kakugothic',
   },
   {
     name: 'React',
-    use: { en: 'UI library', ja: 'UI ライブラリ' },
+    use: { en: 'UI library', ja: 'UIライブラリ' },
     license: 'MIT',
     copyright: 'Copyright (c) Meta Platforms, Inc. and affiliates.',
     url: 'https://react.dev',
   },
   {
     name: 'PDF.js',
-    use: { en: 'Reading PDF files', ja: 'PDF の読み込み' },
+    use: { en: 'Reading PDF files', ja: 'PDFの読み込み' },
     license: 'Apache-2.0',
     copyright: 'Copyright Mozilla Foundation',
     url: 'https://mozilla.github.io/pdf.js/',
@@ -114,7 +114,7 @@ export const notices: Notice[] = [
     name: 'DINOv3',
     use: {
       en: 'NDLOCR-Lite’s layout model uses a backbone distilled from DINOv3, so the DINOv3 License also applies',
-      ja: 'NDLOCR-Lite のレイアウト認識モデルは DINOv3 を蒸留したバックボーンを使っているため、DINOv3 License も適用',
+      ja: 'NDLOCR-Liteのレイアウト認識モデルはDINOv3を蒸留したバックボーンを使っているため、DINOv3 Licenseも適用',
     },
     license: 'DINOv3 License',
     copyright: 'Meta Platforms, Inc.',
@@ -122,7 +122,7 @@ export const notices: Notice[] = [
   },
   {
     name: 'DEIMv2, PARSeq',
-    use: { en: 'Model architectures used by NDLOCR-Lite', ja: 'NDLOCR-Lite が採用しているモデル構造' },
+    use: { en: 'Model architectures used by NDLOCR-Lite', ja: 'NDLOCR-Liteが採用しているモデル構造' },
     license: 'Apache-2.0',
     copyright: 'The DEIMv2 authors; the PARSeq authors',
     url: 'https://github.com/Intellindust-AI-Lab/DEIMv2',
@@ -143,7 +143,10 @@ export const notices: Notice[] = [
   },
   {
     name: 'Tesseract OCR and tessdata',
-    use: { en: 'OCR engine and language data, downloaded on first use', ja: '文字認識エンジンと言語データ（初回の利用時にダウンロード）' },
+    use: {
+      en: 'OCR engine and language data, downloaded on first use',
+      ja: '文字認識エンジンと言語データ（初回の利用時にダウンロード）',
+    },
     license: 'Apache-2.0',
     copyright: 'The Tesseract OCR authors',
     url: 'https://github.com/tesseract-ocr/tesseract',

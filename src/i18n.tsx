@@ -118,8 +118,8 @@ export type Messages = typeof en;
 const ja: Messages = {
   title: 'Pastable — PDF・画像の文章を貼り付けやすく',
   description:
-    'PDF や画像の文章から、紙面の都合で入った改行や空白を取り除きます。段落・空行・字下げはそのまま残ります。処理はすべてブラウザの中で行います。',
-  tagline: 'PDF や画像の文章から、余計な改行や空白を取り除きます。',
+    'PDFや画像の文章から、紙面の都合で入った改行や空白を取り除きます。段落・空行・字下げはそのまま残ります。処理はすべてブラウザの中で行います。',
+  tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
   theme: 'テーマ',
   light: 'ライト',
   dark: 'ダーク',
@@ -134,18 +134,18 @@ const ja: Messages = {
   choose: 'ファイルを追加',
   copy: 'コピー',
   copied: 'コピーしました',
-  remove: (name) => `${name} を削除`,
-  reorder: (name) => `${name} を並べ替え`,
+  remove: (name) => `${name}を削除`,
+  reorder: (name) => `${name}を並べ替え`,
   reorderHelp:
-    'スペースか Enter でファイルをつかみ、矢印キーで動かし、もう一度スペースか Enter で置きます。Esc で取り消します。',
-  reorderPicked: (name, position, total) => `${name} をつかみました。${total} 個中 ${position} 番目です。`,
-  reorderMoved: (name, position, total) => `${name} は ${total} 個中 ${position} 番目です。`,
-  reorderDropped: (name, position, total) => `${name} を ${total} 個中 ${position} 番目に置きました。`,
-  reorderCancelled: (name) => `取り消しました。${name} を元の位置に戻しました。`,
-  originalImage: (name) => `${name} の元の画像`,
+    'スペースかEnterでファイルをつかみ、矢印キーで動かし、もう一度スペースかEnterで置きます。Escで取り消します。',
+  reorderPicked: (name, position, total) => `${name}をつかみました。${total}個中${position}番目です。`,
+  reorderMoved: (name, position, total) => `${name}は${total}個中${position}番目です。`,
+  reorderDropped: (name, position, total) => `${name}を${total}個中${position}番目に置きました。`,
+  reorderCancelled: (name) => `取り消しました。${name}を元の位置に戻しました。`,
+  originalImage: (name) => `${name}の元の画像`,
   zoomIn: '拡大',
   zoomOut: '縮小',
-  inputPlaceholder: 'PDF や画像をドロップするか、文章を貼り付けてください。',
+  inputPlaceholder: 'PDFや画像をドロップするか、文章を貼り付けてください。',
   outputPlaceholder: '結果がここに表示されます。そのまま編集もできます。',
   moreFiles: 'ファイルは続けて追加できます。',
   dropOverlay: 'ドロップして追加',
@@ -166,35 +166,38 @@ const ja: Messages = {
     keep: 'スペースをそのまま残します。',
   },
   licenses: 'ライセンス',
-  licensesIntro: 'Pastable は MIT ライセンスのオープンソースソフトウェアです。以下のソフトウェアとフォントを使用しています。',
+  licensesIntro:
+    'PastableはMITライセンスのオープンソースソフトウェアです。以下のソフトウェアとフォントを使用しています。',
   thirdParty: '使用しているソフトウェアとフォント',
-  fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は ',
-  fullTextAfter: ' にあります。',
+  fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は',
+  fullTextAfter: 'にあります。',
   close: '閉じる',
   stats: (s) =>
     [
-      `${num(s.paragraphs)} 段落`,
-      `${num(s.chars)} 文字`,
-      s.joined ? `改行を ${num(s.joined)} か所つなぎました` : '',
-      s.removed ? `ヘッダー・ページ番号を ${num(s.removed)} 行取り除きました` : '',
+      `${num(s.paragraphs)}段落`,
+      `${num(s.chars)}文字`,
+      s.joined ? `改行を${num(s.joined)}か所つなぎました` : '',
+      s.removed ? `ヘッダー・ページ番号を${num(s.removed)}行取り除きました` : '',
     ]
       .filter(Boolean)
       .join(' · '),
   fileInfo: (f) => {
     if (f.kind === 'text') return 'テキスト';
     if (f.kind === 'image') return '画像 · 文字認識';
-    const pages = `${num(f.pages.length)} ページ`;
+    const pages = `${num(f.pages.length)}ページ`;
     if (f.ocrPages === 0) return pages;
     if (f.ocrPages === f.pages.length) return `${pages} · 文字認識`;
-    return `${pages} · うち ${num(f.ocrPages)} ページは文字認識`;
+    return `${pages} · うち${num(f.ocrPages)}ページは文字認識`;
   },
   progress: (s) => {
     if (!s) return '待機中';
-    if (s.kind === 'reading') return s.total ? `読み込み中…（${s.page} / ${s.total} ページ）` : '読み込み中…';
+    if (s.kind === 'reading') return s.total ? `読み込み中…（${s.page} / ${s.total}ページ）` : '読み込み中…';
     if (s.preparing) {
-      return s.download === undefined ? '文字認識の準備中…' : `文字認識用のデータをダウンロード中… ${percent(s.download)}`;
+      return s.download === undefined
+        ? '文字認識の準備中…'
+        : `文字認識用のデータをダウンロード中… ${percent(s.download)}`;
     }
-    const label = s.page ? `${s.page} ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
+    const label = s.page ? `${s.page}ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   fileError: (kind) => {
@@ -202,7 +205,7 @@ const ja: Messages = {
       case 'password':
         return 'パスワードで保護されているため開けません。';
       case 'image':
-        return '開けませんでした。PNG か JPEG に変換してお試しください。';
+        return '開けませんでした。PNGかJPEGに変換してお試しください。';
       case 'format':
         return '対応していない形式です。PDF・画像・テキストファイルが使えます。';
       case 'damaged':

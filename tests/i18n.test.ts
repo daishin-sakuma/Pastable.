@@ -20,10 +20,10 @@ describe('ファイルの行に出す進みぐあい', () => {
 
   it('読み込みと文字認識は、どこまで進んだかを示す。ファイル名は行にあるので添えない', () => {
     expect(ja.progress({ kind: 'reading', name: 'a.pdf' })).toBe('読み込み中…');
-    expect(ja.progress({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('読み込み中…（3 / 10 ページ）');
+    expect(ja.progress({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('読み込み中…（3 / 10ページ）');
     expect(ja.progress({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('文字認識中… 50%');
     expect(ja.progress({ kind: 'ocr', name: 'a.pdf', page: 4, index: 2, count: 5, ratio: 0.5 })).toBe(
-      '4 ページ目を文字認識中…（2 / 5） 50%',
+      '4ページ目を文字認識中…（2 / 5） 50%',
     );
     expect(en.progress({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('Reading… (page 3 of 10)');
     expect(en.progress({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('Recognizing text… 50%');
@@ -33,10 +33,10 @@ describe('ファイルの行に出す進みぐあい', () => {
 describe('結果の件数', () => {
   it('つないだ改行や取り除いた行がないときは、その項目を出さない', () => {
     const none = { paragraphs: 8, chars: 112, joined: 0, removed: 0 };
-    expect(ja.stats(none)).toBe('8 段落 · 112 文字');
+    expect(ja.stats(none)).toBe('8段落 · 112文字');
     expect(en.stats(none)).toBe('8 paragraphs · 112 characters');
     expect(ja.stats({ ...none, joined: 21, removed: 2 })).toBe(
-      '8 段落 · 112 文字 · 改行を 21 か所つなぎました · ヘッダー・ページ番号を 2 行取り除きました',
+      '8段落 · 112文字 · 改行を21か所つなぎました · ヘッダー・ページ番号を2行取り除きました',
     );
     expect(en.stats({ ...none, joined: 1 })).toBe('8 paragraphs · 112 characters · 1 line break joined');
   });
