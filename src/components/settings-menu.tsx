@@ -54,7 +54,7 @@ function Choice<T extends string>({
 }
 
 /**
- * 設定。文章の整え方、画面の言語とテーマ、ライセンスの表示をまとめてある。
+ * 設定。出力の整え方、画面の言語とテーマ、ライセンスの表示をまとめてある。
  * shadcn の Field・Switch・Tabs をそのまま組み合わせている。入・切のものはスイッチで、いくつかから選ぶものはタブで示す。変えた結果はすぐ画面に出る。
  */
 export function SettingsMenu({ options, onChange }: { options: Options; onChange: (next: Options) => void }) {

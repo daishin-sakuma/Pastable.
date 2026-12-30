@@ -197,7 +197,7 @@ function Pastable() {
       {/* 2 列のときは、枠の高さを画面に収め、長い文章や広げた画像はそれぞれの枠の中で動かして見る */}
       <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
         <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
-          {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「元の文章」の枠だけ */}
+          {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「入力」の枠だけ */}
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-10 bg-card p-2" aria-hidden="true" data-testid="drop-overlay">
               <div className="flex size-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-foreground/40 bg-muted/60 text-sm font-medium">

@@ -86,12 +86,12 @@ describe('画面', () => {
     expect(output().value).toBe('');
   });
 
-  it('ファイルをページのどこに重ねても、受け取る場所として示すのは「元の文章」の枠だけ', () => {
+  it('ファイルをページのどこに重ねても、受け取る場所として示すのは「入力」の枠だけ', () => {
     render(<App />);
     const input = screen.getByRole('region', { name: 'Original' });
     const files = { types: ['Files'], files: [] };
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
-    // 右の「整えた文章」の上に重ねる
+    // 右の「出力」の上に重ねる
     fireEvent.dragEnter(output(), { dataTransfer: files });
     const overlay = screen.getByTestId('drop-overlay');
     expect(input.contains(overlay)).toBe(true);
@@ -149,7 +149,7 @@ describe('画面', () => {
     openMenu('Settings');
     fireEvent.mouseDown(screen.getByRole('tab', { name: '日本語' }));
     // 設定は開いたままで、その場で日本語になる
-    expect(screen.getByRole('group', { name: '整え方' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '出力' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '表示' })).toBeTruthy();
     expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
@@ -157,7 +157,7 @@ describe('画面', () => {
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
     fireEvent.click(screen.getByRole('button', { name: 'サンプル' }));
-    expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('なめらかな形に戻します。');
+    expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain('なめらかな形に戻します。');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
       /^3 段落 · \d+ 文字 · 改行を 13 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
     );
