@@ -115,3 +115,21 @@ describe('読み込みが済む前の行', () => {
     expect(screen.getByRole('img', { name: 'Original image: b.png' }).getAttribute('src')).toBe('blob:b');
   });
 });
+
+describe('読めなかったファイルの行', () => {
+  it('名前の下に理由を出す。進みぐあいや情報は出さず、× で外せる', () => {
+    const onRemove = vi.fn();
+    render(
+      <ul>
+        <FileItem name="broken.pdf" kind="pdf" error="Couldn’t read this file. It may be damaged." onRemove={onRemove} />
+      </ul>,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('Couldn’t read this file. It may be damaged.');
+    expect(alert.className).toContain('text-destructive');
+    expect(screen.getByRole('listitem').textContent).toBe('broken.pdf' + alert.textContent);
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove broken.pdf' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+});

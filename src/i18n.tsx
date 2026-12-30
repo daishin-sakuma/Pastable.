@@ -5,9 +5,7 @@ import type { LoadedFile, LoadStatus } from './process';
 export type Lang = 'en' | 'ja';
 
 /** ファイルを読み込めなかった理由。表示するときに、その時点の言語の文面にする。 */
-export type LoadFailure =
-  | { kind: 'unsupported-type' }
-  | { kind: 'password' | 'image' | 'format' | 'damaged'; name: string };
+export type FileError = 'password' | 'image' | 'format' | 'damaged';
 
 const num = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
@@ -100,18 +98,17 @@ const en = {
     const label = s.page ? `Recognizing text on page ${s.page}… (${s.index} of ${s.count})` : 'Recognizing text…';
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
-  failure: (f: LoadFailure) => {
-    switch (f.kind) {
-      case 'unsupported-type':
-        return 'This file type isn’t supported. Use a PDF, an image or a text file.';
+  // ファイルの行の中に出すので、ファイル名は入れない
+  fileError: (kind: FileError): string => {
+    switch (kind) {
       case 'password':
-        return `${f.name} is password-protected and can’t be opened.`;
+        return 'Password-protected, so it can’t be opened.';
       case 'image':
-        return `Couldn’t open ${f.name}. Try converting it to PNG or JPEG.`;
+        return 'Couldn’t open this image. Try converting it to PNG or JPEG.';
       case 'format':
-        return `${f.name} isn’t a supported format. Use a PDF, an image or a text file.`;
+        return 'This format isn’t supported. Use a PDF, an image or a text file.';
       case 'damaged':
-        return `Couldn’t read ${f.name}. The file may be damaged.`;
+        return 'Couldn’t read this file. It may be damaged.';
     }
   },
 };
@@ -200,18 +197,16 @@ const ja: Messages = {
     const label = s.page ? `${s.page} ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
-  failure: (f) => {
-    switch (f.kind) {
-      case 'unsupported-type':
-        return 'この形式には対応していません。PDF・画像・テキストファイルが使えます。';
+  fileError: (kind) => {
+    switch (kind) {
       case 'password':
-        return `${f.name} はパスワードで保護されているため開けません。`;
+        return 'パスワードで保護されているため開けません。';
       case 'image':
-        return `${f.name} を開けませんでした。PNG か JPEG に変換してお試しください。`;
+        return '開けませんでした。PNG か JPEG に変換してお試しください。';
       case 'format':
-        return `${f.name} は対応していない形式です。PDF・画像・テキストファイルが使えます。`;
+        return '対応していない形式です。PDF・画像・テキストファイルが使えます。';
       case 'damaged':
-        return `${f.name} を読み込めませんでした。ファイルが壊れている可能性があります。`;
+        return '読み込めませんでした。ファイルが壊れている可能性があります。';
     }
   },
 };

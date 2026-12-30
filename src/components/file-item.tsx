@@ -1,4 +1,11 @@
-import { Bars2Icon, ChevronDownIcon, DocumentTextIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import {
+  Bars2Icon,
+  ChevronDownIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  PhotoIcon,
+  XMarkIcon,
+} from '@heroicons/react/16/solid';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SortableRow } from '@/components/file-list';
@@ -12,6 +19,7 @@ const OFFSET = 16;
 
 /**
  * 一覧のファイルの 1 行。名前の下に、読み込みが済むまでは進みぐあいを、済んだらページ数などの情報を出す。
+ * 読めなかったファイルは、同じ場所に理由を出す。
  * 画像は、マウスを重ねるとカーソルのそばに小さく表示し、押すとその場に広げて表示する。
  * 一覧に 2 つ以上あるときは、左端のつまみで並べ替えられる。
  * 広げた画像は「入力」の枠の中に出るので、隣の「出力」と見比べながら直せる。
@@ -22,6 +30,7 @@ export function FileItem({
   preview,
   info: badge,
   progress,
+  error,
   sortable,
   onRemove,
 }: {
@@ -33,6 +42,8 @@ export function FileItem({
   info?: string;
   /** 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち） */
   progress?: { text: string; active: boolean };
+  /** 読めなかったとき：その理由。進みぐあいや情報の代わりに出す */
+  error?: string;
   /** 並べ替えできるとき：行を動かすための情報。渡すと、左端につまみが出る */
   sortable?: SortableRow;
   onRemove: () => void;
@@ -117,7 +128,12 @@ export function FileItem({
         </div>
 
         {/* 2 行目。読み込みが済んでも同じ場所に情報を出して、行の高さを変えない */}
-        {progress ? (
+        {error ? (
+          <p className="mx-3 mb-2 flex min-h-4 items-start gap-1.5 text-xs text-destructive" role="alert">
+            <ExclamationTriangleIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            {error}
+          </p>
+        ) : progress ? (
           <p
             className="mx-3 mb-2 flex h-4 items-center gap-1.5 text-xs text-muted-foreground"
             role={progress.active ? 'status' : undefined}

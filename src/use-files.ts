@@ -1,7 +1,10 @@
-/** 読み込むファイルの一覧。渡されたらすぐ一覧に載せ、一覧の上から 1 つずつ順に読み込む。並べ替えもできる。 */
+/**
+ * 読み込むファイルの一覧。渡されたらすぐ一覧に載せ、一覧の上から 1 つずつ順に読み込む。並べ替えもできる。
+ * 読めなかったファイルや対応していない形式のファイルも、理由を付けて一覧に残す。
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
-import type { LoadFailure } from './i18n';
+import type { FileError } from './i18n';
 import { isSupported, kindOf, loadFile } from './process';
 import type { LoadedFile, LoadStatus } from './process';
 
@@ -13,19 +16,20 @@ export interface FileEntry {
   preview?: string;
   /** 読み込みが済んだら入る。入るまでは、順番待ちか読み込み中 */
   loaded?: LoadedFile;
+  /** 読めなかったとき：その理由 */
+  error?: FileError;
 }
 
-function failureOf(err: unknown, name: string): LoadFailure {
-  if (err instanceof PdfPasswordError) return { kind: 'password', name };
-  if (err instanceof UnsupportedFileError) return { kind: err.reason, name };
-  return { kind: 'damaged', name };
+function errorOf(err: unknown): FileError {
+  if (err instanceof PdfPasswordError) return 'password';
+  if (err instanceof UnsupportedFileError) return err.reason;
+  return 'damaged';
 }
 
 export function useFiles(load: typeof loadFile = loadFile) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   // 進みぐあいは細かく変わるので、一覧とは別に持つ（変わるたびに文章を作り直さないため）
   const [statuses, setStatuses] = useState<Record<number, LoadStatus>>({});
-  const [failures, setFailures] = useState<LoadFailure[]>([]);
   /** いま読み込んでいるもの */
   const [activeId, setActiveId] = useState<number | null>(null);
   /** 一覧のいまの並び。次に読み込むものを選ぶのに使う */
@@ -57,10 +61,10 @@ export function useFiles(load: typeof loadFile = loadFile) {
           if (alive.current.has(id)) setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, loaded } : e)));
         } catch (err) {
           console.error(err);
-          if (alive.current.delete(id)) {
-            // 読めなかったものは一覧から外し、理由を知らせる
-            setEntries((prev) => prev.filter((e) => e.id !== id));
-            setFailures((prev) => [...prev, failureOf(err, file.name)]);
+          if (alive.current.has(id)) {
+            // 読めなかったものは、理由を付けて一覧に残す。開けない画像は、プレビューも出さない
+            const error = errorOf(err);
+            setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, error, preview: undefined } : e)));
           }
         }
         setStatuses((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== id)));
@@ -71,26 +75,26 @@ export function useFiles(load: typeof loadFile = loadFile) {
     }
   }, [load]);
 
-  /** ファイルを一覧に足す。読み込めるものが 1 つもなければ false。 */
+  /**
+   * ファイルを一覧に足す。対応していない形式のものも、その旨を付けて一覧に載せる。
+   * 読み込めるものが 1 つもなければ false を返す。
+   */
   const add = useCallback(
     (list: File[]): boolean => {
-      const supported = list.filter(isSupported);
-      if (supported.length === 0) {
-        setFailures([{ kind: 'unsupported-type' }]);
-        return false;
-      }
-      const added = supported.map((file): FileEntry => {
+      let readable = false;
+      const added = list.map((file): FileEntry => {
         const kind = kindOf(file);
         const entry: FileEntry = { id: nextId.current++, name: file.name, kind };
-        if (kind === 'image') entry.preview = URL.createObjectURL(file);
         alive.current.add(entry.id);
+        if (!isSupported(file)) return { ...entry, error: 'format' };
+        readable = true;
+        if (kind === 'image') entry.preview = URL.createObjectURL(file);
         queue.current.push({ id: entry.id, file });
         return entry;
       });
-      setFailures([]);
       setEntries((prev) => [...prev, ...added]);
       void run();
-      return true;
+      return readable;
     },
     [run],
   );
@@ -117,7 +121,6 @@ export function useFiles(load: typeof loadFile = loadFile) {
     queue.current = [];
     setEntries([]);
     setStatuses({});
-    setFailures([]);
   }, []);
 
   // 一覧から外れた画像は、表示用の URL を破棄してメモリを返す
@@ -129,5 +132,5 @@ export function useFiles(load: typeof loadFile = loadFile) {
     order.current = entries.map((e) => e.id);
   }, [entries]);
 
-  return { entries, statuses, failures, activeId, add, remove, move, clear };
+  return { entries, statuses, activeId, add, remove, move, clear };
 }

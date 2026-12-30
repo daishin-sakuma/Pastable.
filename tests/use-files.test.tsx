@@ -71,18 +71,29 @@ describe('ファイルの一覧', () => {
     expect(result.current.entries.map((e) => e.loaded?.name)).toEqual(['a.png', 'b.png']);
   });
 
-  it('読めなかったファイルは一覧から外して理由を知らせ、残りは続けて読み込む', async () => {
+  it('読めなかったファイルは理由を付けて一覧に残し、残りは続けて読み込む', async () => {
     const { jobs, load } = controlledLoader();
     const { result } = renderHook(() => useFiles(load));
     act(() => void result.current.add([file('broken.png', 'image/png'), file('ok.png', 'image/png')]));
     jobs[0].reject(new UnsupportedFileError('image'));
     await flush();
-    expect(result.current.entries.map((e) => e.name)).toEqual(['ok.png']);
-    expect(result.current.failures).toEqual([{ kind: 'image', name: 'broken.png' }]);
+    // 開けない画像は、プレビューも出さない
+    expect(result.current.entries.map((e) => [e.name, e.error, e.preview])).toEqual([
+      ['broken.png', 'image', undefined],
+      ['ok.png', undefined, 'blob:ok.png'],
+    ]);
     expect(revoked).toEqual(['blob:broken.png']);
+    expect(result.current.statuses).toEqual({});
     jobs[1].resolve(done('ok.png'));
     await flush();
-    expect(result.current.entries[0].loaded?.name).toBe('ok.png');
+    expect(result.current.entries.map((e) => [e.name, e.loaded?.name, e.error])).toEqual([
+      ['broken.png', undefined, 'image'],
+      ['ok.png', 'ok.png', undefined],
+    ]);
+    expect(result.current.activeId).toBeNull();
+    // 残した行は、× で外せる
+    act(() => result.current.remove(result.current.entries[0].id));
+    expect(result.current.entries.map((e) => e.name)).toEqual(['ok.png']);
   });
 
   it('順番待ちのファイルを外すと読み込まない。読み込み中に外したものは、結果を捨てる', async () => {
@@ -112,14 +123,29 @@ describe('ファイルの一覧', () => {
     expect(revoked.sort()).toEqual(['blob:a.png', 'blob:b.png']);
   });
 
-  it('読み込めるファイルが 1 つもなければ、一覧には載せずに知らせる', () => {
-    const { load } = controlledLoader();
+  it('対応していない形式のファイルも、その旨を付けて一覧に載せる。読み込みはしない', async () => {
+    const { jobs, load } = controlledLoader();
     const { result } = renderHook(() => useFiles(load));
     let accepted = true;
     act(() => void (accepted = result.current.add([file('movie.mp4', 'video/mp4')])));
+    // 読み込めるものが 1 つもない
     expect(accepted).toBe(false);
-    expect(result.current.entries).toEqual([]);
-    expect(result.current.failures).toEqual([{ kind: 'unsupported-type' }]);
+    expect(result.current.entries.map((e) => [e.name, e.error])).toEqual([['movie.mp4', 'format']]);
+    expect(jobs).toHaveLength(0);
+    expect(result.current.activeId).toBeNull();
+
+    // 読み込めるものと混ぜて渡しても、対応していないものが黙って捨てられることはない
+    act(() => void (accepted = result.current.add([file('a.zip', 'application/zip'), file('ok.png', 'image/png')])));
+    expect(accepted).toBe(true);
+    expect(result.current.entries.map((e) => [e.name, e.error])).toEqual([
+      ['movie.mp4', 'format'],
+      ['a.zip', 'format'],
+      ['ok.png', undefined],
+    ]);
+    expect(jobs.map((j) => j.file.name)).toEqual(['ok.png']);
+    jobs[0].resolve(done('ok.png'));
+    await flush();
+    expect(result.current.entries.map((e) => !!e.loaded)).toEqual([false, false, true]);
   });
 
   it('並べ替えると一覧の順が変わり、待っているものは新しい並びの上から読み込まれる', async () => {

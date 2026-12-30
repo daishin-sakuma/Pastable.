@@ -3,7 +3,6 @@ import {
   ArrowUpTrayIcon,
   CheckIcon,
   ClipboardDocumentIcon,
-  ExclamationTriangleIcon,
   SparklesIcon,
   TrashIcon,
 } from '@heroicons/react/16/solid';
@@ -64,7 +63,7 @@ const textClass =
 function Pastable() {
   const { t } = useI18n();
   const [raw, setRaw] = useState('');
-  const { entries, statuses, failures, activeId, add, remove, move, clear: clearFiles } = useFiles();
+  const { entries, statuses, activeId, add, remove, move, clear: clearFiles } = useFiles();
   const [options, setOptions] = useState<Options>(loadOptions);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
@@ -259,8 +258,9 @@ function Pastable() {
                     preview={entry.preview}
                     info={entry.loaded && t.fileInfo(entry.loaded)}
                     // 読み込んでいるのは 1 つだけ。残りは順番待ち
+                    error={entry.error && t.fileError(entry.error)}
                     progress={
-                      entry.loaded
+                      entry.loaded || entry.error
                         ? undefined
                         : { text: t.progress(statuses[entry.id] ?? null), active: entry.id === activeId }
                     }
@@ -280,15 +280,6 @@ function Pastable() {
               aria-label={t.originalLabel}
               placeholder={t.inputPlaceholder}
             />
-          )}
-          {failures.length > 0 && (
-            <p
-              className="flex items-start gap-2 border-t px-4 py-2.5 text-sm whitespace-pre-line text-destructive"
-              role="alert"
-            >
-              <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {failures.map((f) => t.failure(f)).join('\n')}
-            </p>
           )}
         </section>
 
