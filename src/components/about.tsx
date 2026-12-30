@@ -30,7 +30,7 @@ const featureIcons = [
 /** 見出しを左、中身を右に置く 1 区画。狭い画面では、見出しの下に中身が続く。 */
 function Row({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-x-12 gap-y-6 border-t py-12 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <div className="grid gap-x-12 gap-y-6 border-t py-12 lg:grid-cols-[15rem_minmax(0,1fr)]">
       {/* 和文は、文節の切れ目で折り返す（対応しているブラウザだけ） */}
       <h3 className="font-semibold tracking-tight text-balance [word-break:auto-phrase]">{title}</h3>
       <div className="min-w-0">{children}</div>
@@ -52,23 +52,28 @@ export function About() {
   return (
     <>
       <section className="border-t" aria-labelledby={`${id}-about`}>
-        {/* 何をするものか。左に言葉、右に、入力と出力を見比べる例 */}
-        <div className="grid items-center gap-x-16 gap-y-10 py-16 sm:py-20 lg:grid-cols-2">
-          <div>
-            <Logo className="size-11" />
-            <h2
-              id={`${id}-about`}
-              className="mt-6 text-2xl font-semibold tracking-tight text-balance [word-break:auto-phrase] sm:text-3xl sm:leading-10"
-            >
-              {about.heading}
-            </h2>
-            {about.lead.map((text) => (
-              <p key={text} className="mt-4 text-[15px] leading-7 text-muted-foreground">
-                {text}
-              </p>
-            ))}
+        {/* 何をするものか。見出しは、途中で折り返さないように幅いっぱいに置く。その下は、左に言葉、右に、入力と出力を見比べる例 */}
+        <div className="py-16 sm:py-20">
+          <Logo className="size-11" />
+          <h2
+            id={`${id}-about`}
+            className="mt-6 text-2xl font-semibold tracking-tight text-balance [word-break:auto-phrase] md:text-3xl md:leading-10"
+          >
+            {about.heading}
+          </h2>
+          <div className="mt-8 grid items-start gap-x-16 gap-y-10 lg:grid-cols-2">
+            <div className="space-y-4">
+              {about.lead.map((text) => (
+                <p
+                  key={text}
+                  className="text-[15px] leading-7 text-pretty text-muted-foreground [word-break:auto-phrase]"
+                >
+                  {text}
+                </p>
+              ))}
+            </div>
+            <Demo />
           </div>
-          <Demo />
         </div>
 
         <Row title={about.casesTitle}>
