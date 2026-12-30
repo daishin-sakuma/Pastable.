@@ -251,7 +251,7 @@ function Pastable() {
                     name={entry.name}
                     kind={entry.kind}
                     preview={entry.preview}
-                    badge={entry.loaded && t.fileInfo(entry.loaded)}
+                    info={entry.loaded && t.fileInfo(entry.loaded)}
                     // 読み込んでいるのは、まだ済んでいないもののうち先頭の 1 つ。残りは順番待ち
                     progress={
                       entry.loaded

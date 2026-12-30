@@ -6,7 +6,7 @@ import { FileItem } from '../src/components/file-item';
 
 afterEach(cleanup);
 
-const image = { name: 'card.jpg', kind: 'image', preview: 'blob:card', badge: 'Image · OCR' } as const;
+const image = { name: 'card.jpg', kind: 'image', preview: 'blob:card', info: 'Image · OCR' } as const;
 const mouse = (x: number, y: number) => ({ pointerType: 'mouse', clientX: x, clientY: y });
 const hover = () => screen.queryByTestId('image-hover-preview');
 
@@ -84,7 +84,7 @@ describe('画像の行', () => {
 
 describe('画像でないファイルの行', () => {
   it('名前と種類を出すだけで、広げる操作はない', () => {
-    render(<ul><FileItem name="report.pdf" kind="pdf" badge="3 pages" onRemove={() => {}} /></ul>);
+    render(<ul><FileItem name="report.pdf" kind="pdf" info="3 pages" onRemove={() => {}} /></ul>);
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'report.pdf' })).toBeNull();
     expect(screen.getByText('3 pages')).toBeTruthy();
@@ -98,9 +98,12 @@ describe('読み込みが済む前の行', () => {
     );
     expect(screen.getByRole('status').textContent).toBe('Recognizing text… 40%');
     expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
-    rerender(<ul><FileItem name="scan.pdf" kind="pdf" badge="2 pages · OCR" onRemove={() => {}} /></ul>);
+    rerender(<ul><FileItem name="scan.pdf" kind="pdf" info="2 pages · OCR" onRemove={() => {}} /></ul>);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('2 pages · OCR')).toBeTruthy();
+    // 進みぐあいと同じ場所（名前の下）に出るので、行の高さは変わらない
+    const info = screen.getByText('2 pages · OCR');
+    expect(info.tagName).toBe('P');
+    expect(info.className).toContain('h-4');
   });
 
   it('順番待ちのあいだは、動く印を出さない', () => {

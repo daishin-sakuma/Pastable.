@@ -1,7 +1,6 @@
 import { ChevronDownIcon, DocumentTextIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { Ripple } from '@/components/loading-ui/ripple';
@@ -11,7 +10,7 @@ import type { LoadedFile } from '@/process';
 const OFFSET = 16;
 
 /**
- * 一覧のファイルの 1 行。読み込みが済むまでは、名前の下に進みぐあいを出す。
+ * 一覧のファイルの 1 行。名前の下に、読み込みが済むまでは進みぐあいを、済んだらページ数などの情報を出す。
  * 画像は、マウスを重ねるとカーソルのそばに小さく表示し、押すとその場に広げて表示する。
  * 広げた画像は「元の文章」の枠の中に出るので、隣の「整えた文章」と見比べながら直せる。
  */
@@ -19,7 +18,7 @@ export function FileItem({
   name: fileName,
   kind,
   preview,
-  badge,
+  info: badge,
   progress,
   onRemove,
 }: {
@@ -28,7 +27,7 @@ export function FileItem({
   /** 画像のとき：元の画像の URL */
   preview?: string;
   /** 読み込みが済んだときに出す、ページ数などの情報 */
-  badge?: string;
+  info?: string;
   /** 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち） */
   progress?: { text: string; active: boolean };
   onRemove: () => void;
@@ -77,20 +76,22 @@ export function FileItem({
             {name}
           </div>
         )}
-        {badge && <Badge variant="secondary">{badge}</Badge>}
         <Button variant="ghost" size="icon-sm" aria-label={t.remove(fileName)} onClick={onRemove}>
           <XMarkIcon />
         </Button>
       </div>
 
-      {progress && (
+      {/* 2 行目。読み込みが済んでも同じ場所に情報を出して、行の高さを変えない */}
+      {progress ? (
         <p
-          className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground"
+          className="mx-3 mb-2 flex h-4 items-center gap-1.5 text-xs text-muted-foreground"
           role={progress.active ? 'status' : undefined}
         >
           {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
           {progress.text}
         </p>
+      ) : (
+        badge && <p className="mx-3 mb-2 flex h-4 items-center text-xs text-muted-foreground">{badge}</p>
       )}
 
       {preview && open && (
