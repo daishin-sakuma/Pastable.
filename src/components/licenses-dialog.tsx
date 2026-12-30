@@ -12,9 +12,8 @@ export function LicensesDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-muted-foreground">
-          <ScaleIcon data-icon="inline-start" />
-          {t.licenses}
+        <Button variant="ghost" size="icon" aria-label={t.licenses}>
+          <ScaleIcon />
         </Button>
       </DialogTrigger>
       <DialogContent className="gap-0 p-0 sm:max-w-2xl" closeLabel={t.close}>

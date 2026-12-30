@@ -5,7 +5,6 @@ import {
   ClipboardDocumentIcon,
   DocumentTextIcon,
   ExclamationTriangleIcon,
-  LockClosedIcon,
   PhotoIcon,
   SparklesIcon,
   TrashIcon,
@@ -231,6 +230,7 @@ function Pastable() {
           <OptionsMenu options={options} onChange={setOptions} />
           <LanguageToggle />
           <ModeToggle />
+          <LicensesDialog />
         </div>
       </header>
 
@@ -357,19 +357,6 @@ function Pastable() {
           </p>
         </section>
       </main>
-
-      <footer className="flex flex-col gap-2 text-xs text-muted-foreground">
-        <p className="flex items-start gap-1.5">
-          <LockClosedIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          <span>{t.privacy}</span>
-        </p>
-        <p>{t.note}</p>
-        <div className="-ml-2.5 flex flex-wrap items-center gap-x-1">
-          <LicensesDialog />
-          <span>{t.openSource}</span>
-        </div>
-      </footer>
-
     </div>
   );
 }

@@ -46,11 +46,7 @@ const en = {
   cjkSmart: 'Auto (remove stray ones)',
   cjkRemove: 'Remove all',
   cjkKeep: 'Keep all',
-  privacy:
-    'Your files and text stay in your browser and are never uploaded. The first time you read an image or a scanned PDF, text-recognition data is downloaded (up to about 160 MB for Japanese).',
-  note: 'Line breaks from page layout are joined; paragraph breaks, blank lines, indents and lists are kept. Vertical Japanese text is supported in images and scanned PDFs only. Japanese text recognition uses NDLOCR-Lite by the National Diet Library, Japan.',
   licenses: 'Licenses',
-  openSource: 'Open source under the MIT License.',
   licensesIntro: 'Pastable is open source under the MIT License. It uses the software and fonts listed below.',
   thirdParty: 'Third-party software and fonts',
   fullTextBefore: 'Every bundled package and the full license texts are listed in ',
@@ -141,11 +137,7 @@ const ja: Messages = {
   cjkSmart: '自動（不要なものだけ取り除く）',
   cjkRemove: 'すべて取り除く',
   cjkKeep: 'すべて残す',
-  privacy:
-    'ファイルと文章はブラウザの中で処理し、外部には送信しません。画像やスキャンした PDF を読むときは、初回のみ文字認識用のデータをダウンロードします（日本語は最大約 160MB）。',
-  note: '折り返しによる改行はつなぎ、段落・空行・字下げ・箇条書きはそのまま残します。縦書きは、画像とスキャンした PDF のみ対応しています。日本語の文字認識には、国立国会図書館の NDLOCR-Lite を使っています。',
   licenses: 'ライセンス',
-  openSource: 'MIT ライセンスのオープンソースです。',
   licensesIntro: 'Pastable は MIT ライセンスのオープンソースソフトウェアです。以下のソフトウェアとフォントを使用しています。',
   thirdParty: '使用しているソフトウェアとフォント',
   fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は ',

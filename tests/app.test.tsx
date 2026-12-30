@@ -92,6 +92,13 @@ describe('画面', () => {
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
   });
 
+  it('設定・言語・テーマ・ライセンスは、右上にアイコンのボタンで並ぶ', () => {
+    render(<App />);
+    const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
+    expect(buttons).toEqual(['Settings', 'Language', 'Theme', 'Licenses']);
+    expect(document.querySelector('footer')).toBeNull();
+  });
+
   it('保存されたテーマに従ってダークモードになる', () => {
     localStorage.setItem('pastable:theme', 'dark');
     render(<App />);
