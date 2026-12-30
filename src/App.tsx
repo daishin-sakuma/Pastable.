@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileItem } from '@/components/file-item';
 import { FileList } from '@/components/file-list';
+import { Logo } from '@/components/logo';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -185,7 +186,10 @@ function Pastable() {
     >
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Pastable</h1>
+          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Logo />
+            Pastable
+          </h1>
           <p className="text-sm text-muted-foreground">{t.tagline}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

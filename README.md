@@ -115,6 +115,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `src/App.tsx` — 画面
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
+- `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
 - `src/i18n.tsx` — 画面の文言（英語・日本語）と言語の切り替え
 - `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
 - `src/licenses.ts`・`scripts/build-licenses.mjs` — ライセンス表記
