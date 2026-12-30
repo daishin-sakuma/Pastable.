@@ -1,6 +1,7 @@
-import { ChevronDownIcon, DocumentTextIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { Bars2Icon, ChevronDownIcon, DocumentTextIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { SortableRow } from '@/components/file-list';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { Ripple } from '@/components/loading-ui/ripple';
@@ -12,6 +13,7 @@ const OFFSET = 16;
 /**
  * 一覧のファイルの 1 行。名前の下に、読み込みが済むまでは進みぐあいを、済んだらページ数などの情報を出す。
  * 画像は、マウスを重ねるとカーソルのそばに小さく表示し、押すとその場に広げて表示する。
+ * 一覧に 2 つ以上あるときは、左端のつまみで並べ替えられる。
  * 広げた画像は「入力」の枠の中に出るので、隣の「出力」と見比べながら直せる。
  */
 export function FileItem({
@@ -20,6 +22,7 @@ export function FileItem({
   preview,
   info: badge,
   progress,
+  sortable,
   onRemove,
 }: {
   name: string;
@@ -30,6 +33,8 @@ export function FileItem({
   info?: string;
   /** 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち） */
   progress?: { text: string; active: boolean };
+  /** 並べ替えできるとき：行を動かすための情報。渡すと、左端につまみが出る */
+  sortable?: SortableRow;
   onRemove: () => void;
 }) {
   const { t } = useI18n();
@@ -47,12 +52,30 @@ export function FileItem({
   const name = <span className="min-w-0 truncate text-sm font-medium">{fileName}</span>;
 
   return (
-    <li className="rounded-lg border">
+    <li
+      ref={sortable?.setNodeRef}
+      style={sortable?.style}
+      // 動かしている行は、ほかの行の上に浮かせる
+      className={`rounded-lg border bg-card ${sortable?.dragging ? 'relative z-20 shadow-lg' : ''}`}
+    >
       {/* 画像のときは、名前と 2 行目を合わせた範囲のどこでも、重ねる・押すができる（× だけは別）。flow-root で、2 行目の下の余白もこの範囲に含める */}
       <div
         className={`relative flow-root has-[[data-slot=file-toggle]:hover]:bg-muted/60 ${open ? 'rounded-t-[calc(var(--radius-lg)-1px)]' : 'rounded-[calc(var(--radius-lg)-1px)]'}`}
       >
         <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+          {sortable && (
+            <Button
+              ref={sortable.setHandleRef}
+              variant="ghost"
+              size="icon-sm"
+              // touch-none：指で動かすときに、ページが一緒にスクロールしないようにする
+              className="relative z-10 -mr-1 -ml-1.5 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
+              aria-label={t.reorder(fileName)}
+              {...sortable.handleProps}
+            >
+              <Bars2Icon />
+            </Button>
+          )}
           {preview ? (
             <button
               type="button"
@@ -125,6 +148,7 @@ export function FileItem({
       {preview &&
         pointer &&
         !open &&
+        !sortable?.dragging &&
         createPortal(
           // カーソルの右下に出す。画面の右や下に寄っているときは、反対側に出してはみ出さないようにする
           <div

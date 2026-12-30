@@ -14,6 +14,8 @@ PDF から文章をコピーすると、紙面の幅やページの切り替わ�
 
 入れたファイルは、すぐに「入力」の一覧に並びます。読み込みは 1 つずつ順に進み、それぞれの行に進みぐあいが出て、済んだものから右に文章が足されていきます。途中でファイルを足したり、× で外したりもできます。
 
+ファイルが 2 つ以上あるときは、行の左端のつまみ（＝）をドラッグして並べ替えられます。右の文章も、その順に並び直ります。キーボードでは、つまみにフォーカスしてスペース（または Enter）でつかみ、矢印キーで動かし、もう一度スペースで置きます（Esc で取り消し）。
+
 画像は、ファイル名にマウスを重ねるとカーソルのそばに小さく表示され、押すと「入力」の枠の中に広げて表示されます（広げた画像を押すと拡大）。元の画像と見比べながら、右の文章を直せます。
 
 出力の整え方は、右上の歯車のボタン（設定）の「出力」で変えられます。字下げと空行を残すか、ヘッダーとページ番号を取り除くか、行末で分かれた英単語をつなぐか、日本語の文字間の半角スペースをどう扱うかを選べ、変更はすぐ結果に反映されます。
@@ -109,7 +111,8 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
   - `ndl/` — NDLOCR-Lite。`pipeline.ts` が行の検出と文字認識の手順、`models.ts` がモデルの取得、`worker.ts` が別スレッドでの実行
   - `preprocess.ts` — Tesseract の前処理（白抜き文字の反転、縦書きの判定）
 - `src/App.tsx` — 画面
-- `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、順に読み込む）
+- `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
+- `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/i18n.tsx` — 画面の文言（英語・日本語）と言語の切り替え
 - `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
 - `src/licenses.ts`・`scripts/build-licenses.mjs` — ライセンス表記
@@ -129,7 +132,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 
 | | ライセンス |
 | --- | --- |
-| shadcn/ui、Radix UI、Tailwind CSS、tw-animate-css、cn、Heroicons、Loading UI、React | MIT |
+| shadcn/ui、Radix UI、Tailwind CSS、tw-animate-css、cn、dnd kit、Heroicons、Loading UI、React | MIT |
 | ONNX Runtime Web | MIT |
 | class-variance-authority、PDF.js、Tesseract.js、Tesseract の認識用データ | Apache-2.0 |
 | NDLOCR-Lite のモデル（国立国会図書館。改変せずに、利用時に取得） | CC BY 4.0。レイアウト認識モデルは DINOv3 を蒸留したバックボーンを使っているため、[DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) にも従う |

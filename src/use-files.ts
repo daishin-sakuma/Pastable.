@@ -1,4 +1,4 @@
-/** 読み込むファイルの一覧。渡されたらすぐ一覧に載せ、1 つずつ順に読み込む。 */
+/** 読み込むファイルの一覧。渡されたらすぐ一覧に載せ、一覧の上から 1 つずつ順に読み込む。並べ替えもできる。 */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
 import type { LoadFailure } from './i18n';
@@ -26,6 +26,10 @@ export function useFiles(load: typeof loadFile = loadFile) {
   // 進みぐあいは細かく変わるので、一覧とは別に持つ（変わるたびに文章を作り直さないため）
   const [statuses, setStatuses] = useState<Record<number, LoadStatus>>({});
   const [failures, setFailures] = useState<LoadFailure[]>([]);
+  /** いま読み込んでいるもの */
+  const [activeId, setActiveId] = useState<number | null>(null);
+  /** 一覧のいまの並び。次に読み込むものを選ぶのに使う */
+  const order = useRef<number[]>([]);
   const queue = useRef<{ id: number; file: File }[]>([]);
   /** 一覧に残っているもの。読み込みの途中で外されたら、結果を捨てる */
   const alive = useRef(new Set<number>());
@@ -36,9 +40,16 @@ export function useFiles(load: typeof loadFile = loadFile) {
     if (running.current) return;
     running.current = true;
     try {
-      for (let job = queue.current.shift(); job; job = queue.current.shift()) {
-        const { id, file } = job;
+      while (queue.current.length) {
+        // 一覧でいちばん上にあるものから読み込む（待っているあいだに並べ替えられていたら、その並びに従う）
+        const rank = (id: number) => {
+          const i = order.current.indexOf(id);
+          return i < 0 ? Infinity : i;
+        };
+        const next = queue.current.reduce((best, job, i, jobs) => (rank(job.id) < rank(jobs[best].id) ? i : best), 0);
+        const [{ id, file }] = queue.current.splice(next, 1);
         if (!alive.current.has(id)) continue;
+        setActiveId(id);
         try {
           const loaded = await load(file, (status) => {
             if (alive.current.has(id)) setStatuses((prev) => ({ ...prev, [id]: status }));
@@ -56,6 +67,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
       }
     } finally {
       running.current = false;
+      setActiveId(null);
     }
   }, [load]);
 
@@ -88,6 +100,18 @@ export function useFiles(load: typeof loadFile = loadFile) {
     setEntries((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
+  /** from の行を、to の行の位置へ動かす。 */
+  const move = useCallback((from: number, to: number) => {
+    setEntries((prev) => {
+      const a = prev.findIndex((e) => e.id === from);
+      const b = prev.findIndex((e) => e.id === to);
+      if (a < 0 || b < 0 || a === b) return prev;
+      const next = [...prev];
+      next.splice(b, 0, ...next.splice(a, 1));
+      return next;
+    });
+  }, []);
+
   const clear = useCallback(() => {
     alive.current.clear();
     queue.current = [];
@@ -102,7 +126,8 @@ export function useFiles(load: typeof loadFile = loadFile) {
     const live = new Set(entries.flatMap((e) => (e.preview ? [e.preview] : [])));
     for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
     previews.current = live;
+    order.current = entries.map((e) => e.id);
   }, [entries]);
 
-  return { entries, statuses, failures, add, remove, clear };
+  return { entries, statuses, failures, activeId, add, remove, move, clear };
 }

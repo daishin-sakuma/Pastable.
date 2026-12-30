@@ -52,6 +52,13 @@ export const notices: Notice[] = [
     url: 'https://cva.style',
   },
   {
+    name: 'dnd kit',
+    use: { en: 'Reordering files', ja: 'ファイルの並べ替え' },
+    license: 'MIT',
+    copyright: 'Copyright (c) 2021, Claudéric Demers',
+    url: 'https://dndkit.com',
+  },
+  {
     name: 'Heroicons',
     use: { en: 'Icons', ja: 'アイコン' },
     license: 'MIT',

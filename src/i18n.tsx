@@ -33,6 +33,15 @@ const en = {
   copy: 'Copy',
   copied: 'Copied',
   remove: (name: string) => `Remove ${name}`,
+  reorder: (name: string) => `Reorder ${name}`,
+  reorderHelp:
+    'Press Space or Enter to pick up the file, use the arrow keys to move it, and press Space or Enter again to drop it. Press Escape to cancel.',
+  reorderPicked: (name: string, position: number, total: number) =>
+    `Picked up ${name}. Position ${position} of ${total}.`,
+  reorderMoved: (name: string, position: number, total: number) => `${name} is at position ${position} of ${total}.`,
+  reorderDropped: (name: string, position: number, total: number) =>
+    `Dropped ${name} at position ${position} of ${total}.`,
+  reorderCancelled: (name: string) => `Cancelled. ${name} is back where it was.`,
   originalImage: (name: string) => `Original image: ${name}`,
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
@@ -129,6 +138,13 @@ const ja: Messages = {
   copy: 'コピー',
   copied: 'コピーしました',
   remove: (name) => `${name} を削除`,
+  reorder: (name) => `${name} を並べ替え`,
+  reorderHelp:
+    'スペースか Enter でファイルをつかみ、矢印キーで動かし、もう一度スペースか Enter で置きます。Esc で取り消します。',
+  reorderPicked: (name, position, total) => `${name} をつかみました。${total} 個中 ${position} 番目です。`,
+  reorderMoved: (name, position, total) => `${name} は ${total} 個中 ${position} 番目です。`,
+  reorderDropped: (name, position, total) => `${name} を ${total} 個中 ${position} 番目に置きました。`,
+  reorderCancelled: (name) => `取り消しました。${name} を元の位置に戻しました。`,
   originalImage: (name) => `${name} の元の画像`,
   zoomIn: '拡大',
   zoomOut: '縮小',

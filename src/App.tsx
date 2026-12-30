@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileItem } from '@/components/file-item';
+import { FileList } from '@/components/file-list';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,7 @@ const textClass =
 function Pastable() {
   const { t } = useI18n();
   const [raw, setRaw] = useState('');
-  const { entries, statuses, failures, add, remove, clear: clearFiles } = useFiles();
+  const { entries, statuses, failures, activeId, add, remove, move, clear: clearFiles } = useFiles();
   const [options, setOptions] = useState<Options>(loadOptions);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
@@ -247,27 +248,27 @@ function Pastable() {
 
           {entries.length > 0 ? (
             <div className="flex flex-1 flex-col gap-3 overflow-auto p-3">
-              <ul className="flex flex-col gap-2">
-                {entries.map((entry, i) => (
+              <FileList
+                items={entries}
+                onMove={move}
+                render={(entry, row) => (
                   <FileItem
                     key={entry.id}
                     name={entry.name}
                     kind={entry.kind}
                     preview={entry.preview}
                     info={entry.loaded && t.fileInfo(entry.loaded)}
-                    // 読み込んでいるのは、まだ済んでいないもののうち先頭の 1 つ。残りは順番待ち
+                    // 読み込んでいるのは 1 つだけ。残りは順番待ち
                     progress={
                       entry.loaded
                         ? undefined
-                        : {
-                            text: t.progress(statuses[entry.id] ?? null),
-                            active: entries.findIndex((e) => !e.loaded) === i,
-                          }
+                        : { text: t.progress(statuses[entry.id] ?? null), active: entry.id === activeId }
                     }
+                    sortable={row}
                     onRemove={() => remove(entry.id)}
                   />
-                ))}
-              </ul>
+                )}
+              />
               <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
             </div>
           ) : (

@@ -121,4 +121,52 @@ describe('ファイルの一覧', () => {
     expect(result.current.entries).toEqual([]);
     expect(result.current.failures).toEqual([{ kind: 'unsupported-type' }]);
   });
+
+  it('並べ替えると一覧の順が変わり、待っているものは新しい並びの上から読み込まれる', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png'), file('c.png', 'image/png')]));
+    const [a, b, c] = result.current.entries.map((e) => e.id);
+    // 読み込んでいるのは a
+    expect(result.current.activeId).toBe(a);
+
+    // c を b の位置（2 番目）へ
+    act(() => result.current.move(c, b));
+    expect(result.current.entries.map((e) => e.name)).toEqual(['a.png', 'c.png', 'b.png']);
+    // 読み込んでいる a を一番下へ動かしても、読み込みは続く
+    act(() => result.current.move(a, b));
+    expect(result.current.entries.map((e) => e.name)).toEqual(['c.png', 'b.png', 'a.png']);
+    expect(result.current.activeId).toBe(a);
+
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    // 次は、いまの並びでいちばん上の c
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'c.png']);
+    expect(result.current.activeId).toBe(c);
+    expect(result.current.entries.map((e) => [e.name, !!e.loaded])).toEqual([
+      ['c.png', false],
+      ['b.png', false],
+      ['a.png', true],
+    ]);
+
+    jobs[1].resolve(done('c.png'));
+    await flush();
+    jobs[2].resolve(done('b.png'));
+    await flush();
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'c.png', 'b.png']);
+    expect(result.current.entries.every((e) => e.loaded)).toBe(true);
+    expect(result.current.activeId).toBeNull();
+    expect(revoked).toEqual([]);
+  });
+
+  it('一覧にないものや、同じ行どうしを指定しても、並びは変わらない', () => {
+    const { load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png')]));
+    const before = result.current.entries;
+    const [a] = before.map((e) => e.id);
+    act(() => result.current.move(a, a));
+    act(() => result.current.move(a, 999));
+    expect(result.current.entries).toBe(before);
+  });
 });
