@@ -187,7 +187,6 @@ const en = {
         'Open Settings at the top right. You can turn off joining lines, keep or drop indents and blank lines, and choose how spaces in Japanese text are handled. Changes apply at once.',
       ],
     ] as [question: string, answer: string][],
-    license: 'Open source under the MIT License',
     source: 'Source on GitHub',
   },
   stats: (s: { paragraphs: number; chars: number; joined: number; removed: number }) =>
@@ -399,7 +398,6 @@ const ja: Messages = {
         '右上の設定で、整え方を変えられます。折り返しの改行をつなぐかどうか、字下げや空行を残すかどうか、和文の文字間のスペースをどう扱うかを選べます。変更はすぐ結果に反映されます。',
       ],
     ],
-    license: 'MITライセンスのオープンソースソフトウェア',
     source: 'ソースコード（GitHub）',
   },
   stats: (s) =>
