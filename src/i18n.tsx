@@ -52,8 +52,8 @@ const en = {
   cjkRemove: 'Remove',
   cjkKeep: 'Keep',
   cjkHint: {
-    smart: 'Removes only the spaces left behind by page layout.',
-    remove: 'Removes every space between Japanese characters.',
+    smart: 'Removes only spaces left by page layout.',
+    remove: 'Removes all of these spaces.',
     keep: 'Leaves every space as it is.',
   },
   licenses: 'Licenses',
@@ -149,8 +149,8 @@ const ja: Messages = {
   cjkRemove: '取り除く',
   cjkKeep: '残す',
   cjkHint: {
-    smart: '紙面の都合で入ったスペースだけを取り除きます。',
-    remove: '日本語の文字間のスペースをすべて取り除きます。',
+    smart: '紙面の都合で入ったものだけ取り除きます。',
+    remove: '文字間のスペースをすべて取り除きます。',
     keep: 'スペースをそのまま残します。',
   },
   licenses: 'ライセンス',

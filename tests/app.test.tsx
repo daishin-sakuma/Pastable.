@@ -17,9 +17,9 @@ const closeMenu = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Es
 
 /** 横に並んだ切り替えの、選択肢と選ばれているかどうか。 */
 const choices = (name: string) =>
-  within(screen.getByRole('radiogroup', { name }))
-    .getAllByRole('radio')
-    .map((e) => [e.textContent, e.getAttribute('aria-checked')]);
+  within(screen.getByRole('tablist', { name }))
+    .getAllByRole('tab')
+    .map((e) => [e.textContent, e.getAttribute('aria-selected')]);
 
 const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement;
 
@@ -57,7 +57,7 @@ describe('画面', () => {
     expect(indent().getAttribute('aria-checked')).toBe('false');
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
     // 入・切のものはスイッチ、いくつかから選ぶものは横に並んだ切り替え
-    const cleanup = screen.getByRole('region', { name: 'Cleanup' });
+    const cleanup = screen.getByRole('group', { name: 'Cleanup' });
     expect(within(cleanup).getAllByRole('switch').map((e) => e.getAttribute('aria-labelledby') ?? document.querySelector(`label[for="${e.id}"]`)?.textContent)).toEqual([
       'Keep indents',
       'Keep blank lines',
@@ -69,12 +69,12 @@ describe('画面', () => {
       ['Remove', 'false'],
       ['Keep', 'false'],
     ]);
-    expect(cleanup.textContent).toContain('Removes only the spaces left behind by page layout.');
-    fireEvent.click(screen.getByRole('radio', { name: 'Keep' }));
+    expect(cleanup.textContent).toContain('Removes only spaces left by page layout.');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Keep' }));
     expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep', 'true']);
     expect(cleanup.textContent).toContain('Leaves every space as it is.');
     // 選ばれているものをもう一度押しても、選択は外れない
-    fireEvent.click(screen.getByRole('radio', { name: 'Keep' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Keep' }));
     expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep', 'true']);
     expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({ keepIndent: false, cjkSpaces: 'keep' });
   });
@@ -111,8 +111,8 @@ describe('画面', () => {
     expect(buttons).toEqual(['Settings']);
     expect(document.querySelector('footer')).toBeNull();
     openMenu('Settings');
-    const display = screen.getByRole('region', { name: 'Display' });
-    expect(within(display).getAllByRole('radiogroup').map((g) => within(g).getAllByRole('radio').map((e) => e.textContent))).toEqual([
+    const display = screen.getByRole('group', { name: 'Display' });
+    expect(within(display).getAllByRole('tablist').map((g) => within(g).getAllByRole('tab').map((e) => e.textContent))).toEqual([
       ['English', '日本語'],
       ['Light', 'Dark', 'System'],
     ]);
@@ -124,11 +124,11 @@ describe('画面', () => {
   it('設定からテーマを切り替えられる。選んでもメニューは閉じない', () => {
     render(<App />);
     openMenu('Settings');
-    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(localStorage.getItem('pastable:theme')).toBe('dark');
     expect(choices('Theme')[1]).toEqual(['Dark', 'true']);
-    fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Light' }));
     expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 
@@ -147,10 +147,10 @@ describe('画面', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(document.title).toBe('Pastable — Clean text from PDFs and images');
     openMenu('Settings');
-    fireEvent.click(screen.getByRole('radio', { name: '日本語' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '日本語' }));
     // 設定は開いたままで、その場で日本語になる
-    expect(screen.getByRole('region', { name: '整え方' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: '表示' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '整え方' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '表示' })).toBeTruthy();
     expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
     expect(document.documentElement.lang).toBe('ja');

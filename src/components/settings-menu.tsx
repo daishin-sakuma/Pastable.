@@ -1,24 +1,61 @@
-import { ChevronRightIcon, Cog6ToothIcon, ScaleIcon } from '@heroicons/react/16/solid';
+import { Cog6ToothIcon, ScaleIcon } from '@heroicons/react/16/solid';
 import { useId, useRef, useState } from 'react';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { useTheme } from '@/components/theme-provider';
 import type { Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
+} from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { CjkSpaceMode, Options } from '@/core';
 import { languages, useI18n } from '@/i18n';
 import type { Lang } from '@/i18n';
 
 const toggles = ['keepIndent', 'keepBlankLines', 'stripHeaderFooter', 'dehyphenate'] as const;
 
-const headingClass = 'text-xs font-medium text-muted-foreground';
-const rowClass = 'flex min-h-7 items-center justify-between gap-4';
+/** いくつかの選択肢から 1 つを選ぶ、横に並んだ切り替え（shadcn の Tabs）。 */
+function Choice<T extends string>({
+  value,
+  onValueChange,
+  options,
+  labelledBy,
+  className,
+  children,
+}: {
+  value: T;
+  onValueChange: (value: T) => void;
+  options: readonly { value: T; label: string; lang?: string }[];
+  labelledBy: string;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <Tabs value={value} onValueChange={(next) => onValueChange(next as T)} className={className}>
+      <TabsList className="w-full" aria-labelledby={labelledBy}>
+        {options.map((option) => (
+          <TabsTrigger key={option.value} value={option.value} lang={option.lang}>
+            {option.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {children}
+    </Tabs>
+  );
+}
 
 /**
  * 設定。文章の整え方、画面の言語とテーマ、ライセンスの表示をまとめてある。
- * 入・切のものはスイッチで、いくつかから選ぶものは横に並んだ切り替えで示す。変えた結果はすぐ画面に出る。
+ * shadcn の Field・Switch・Tabs をそのまま組み合わせている。入・切のものはスイッチで、いくつかから選ぶものはタブで示す。変えた結果はすぐ画面に出る。
  */
 export function SettingsMenu({ options, onChange }: { options: Options; onChange: (next: Options) => void }) {
   const { lang, setLang, t } = useI18n();
@@ -41,91 +78,103 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
           sideOffset={8}
           collisionPadding={12}
           // 狭い画面では、画面の端から少し離れたところまでに収める
-          className="w-[22rem] max-w-(--radix-popover-content-available-width) gap-0 rounded-xl p-0 shadow-lg"
+          className="w-88 max-w-(--radix-popover-content-available-width) p-4"
         >
-          <section className="flex flex-col gap-2 p-4" aria-labelledby={`${id}-cleanup`}>
-            <h3 id={`${id}-cleanup`} className={headingClass}>
-              {t.sectionCleanup}
-            </h3>
-            <div className="flex flex-col gap-1">
-              {toggles.map((key) => (
-                <div key={key} className={rowClass}>
-                  <label htmlFor={`${id}-${key}`} className="flex-1">
-                    {t[key]}
-                  </label>
-                  <Switch
-                    id={`${id}-${key}`}
-                    checked={options[key]}
-                    onCheckedChange={(checked) => onChange({ ...options, [key]: checked })}
+          <FieldGroup>
+            <FieldSet>
+              <FieldLegend variant="label" className="mb-3">
+                {t.sectionCleanup}
+              </FieldLegend>
+              <FieldGroup className="gap-3">
+                {toggles.map((key) => (
+                  <Field key={key} orientation="horizontal">
+                    <FieldLabel htmlFor={`${id}-${key}`} className="font-normal">
+                      {t[key]}
+                    </FieldLabel>
+                    <Switch
+                      id={`${id}-${key}`}
+                      checked={options[key]}
+                      onCheckedChange={(checked) => onChange({ ...options, [key]: checked })}
+                    />
+                  </Field>
+                ))}
+                <Field>
+                  <FieldTitle id={`${id}-cjk`} className="font-normal">
+                    {t.cjkSpaces}
+                  </FieldTitle>
+                  <Choice
+                    value={options.cjkSpaces}
+                    onValueChange={(value: CjkSpaceMode) => onChange({ ...options, cjkSpaces: value })}
+                    options={[
+                      { value: 'smart', label: t.cjkSmart },
+                      { value: 'remove', label: t.cjkRemove },
+                      { value: 'keep', label: t.cjkKeep },
+                    ]}
+                    labelledBy={`${id}-cjk`}
+                  >
+                    {(['smart', 'remove', 'keep'] as const).map((mode) => (
+                      <TabsContent key={mode} value={mode}>
+                        {/* 行の長さをそろえる折り返しは、日本語では語の途中で切れるので使わない */}
+                        <FieldDescription className="text-wrap!">{t.cjkHint[mode]}</FieldDescription>
+                      </TabsContent>
+                    ))}
+                  </Choice>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
+
+            <FieldSeparator />
+
+            <FieldSet>
+              <FieldLegend variant="label" className="mb-3">
+                {t.sectionDisplay}
+              </FieldLegend>
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
+                  <FieldTitle id={`${id}-language`} className="flex-auto font-normal">
+                    {t.language}
+                  </FieldTitle>
+                  <Choice
+                    value={lang}
+                    onValueChange={(value: Lang) => setLang(value)}
+                    options={languages.map(({ value, label }) => ({ value, label, lang: value }))}
+                    labelledBy={`${id}-language`}
+                    className="w-48 min-w-0"
                   />
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex flex-col gap-2">
-              <span id={`${id}-cjk`}>{t.cjkSpaces}</span>
-              <SegmentedControl
-                value={options.cjkSpaces}
-                onValueChange={(value: CjkSpaceMode) => onChange({ ...options, cjkSpaces: value })}
-                options={[
-                  { value: 'smart', label: t.cjkSmart },
-                  { value: 'remove', label: t.cjkRemove },
-                  { value: 'keep', label: t.cjkKeep },
-                ]}
-                aria-labelledby={`${id}-cjk`}
-              />
-              <p className="text-xs leading-relaxed text-muted-foreground">{t.cjkHint[options.cjkSpaces]}</p>
-            </div>
-          </section>
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldTitle id={`${id}-theme`} className="flex-auto font-normal">
+                    {t.theme}
+                  </FieldTitle>
+                  <Choice
+                    value={theme}
+                    onValueChange={(value: Theme) => setTheme(value)}
+                    options={[
+                      { value: 'light', label: t.light },
+                      { value: 'dark', label: t.dark },
+                      { value: 'system', label: t.system },
+                    ]}
+                    labelledBy={`${id}-theme`}
+                    className="w-48 min-w-0"
+                  />
+                </Field>
+              </FieldGroup>
+            </FieldSet>
 
-          <section className="flex flex-col gap-2 border-t p-4" aria-labelledby={`${id}-display`}>
-            <h3 id={`${id}-display`} className={headingClass}>
-              {t.sectionDisplay}
-            </h3>
-            {/* 切り替えの幅をそろえて、左端を一直線に並べる */}
-            <div className={rowClass}>
-              <span id={`${id}-language`} className="shrink-0">
-                {t.language}
-              </span>
-              <SegmentedControl
-                value={lang}
-                onValueChange={(value: Lang) => setLang(value)}
-                options={languages.map(({ value, label }) => ({ value, label, lang: value }))}
-                aria-labelledby={`${id}-language`}
-                className="w-48 min-w-0"
-              />
-            </div>
-            <div className={rowClass}>
-              <span id={`${id}-theme`} className="shrink-0">
-                {t.theme}
-              </span>
-              <SegmentedControl
-                value={theme}
-                onValueChange={(value: Theme) => setTheme(value)}
-                options={[
-                  { value: 'light', label: t.light },
-                  { value: 'dark', label: t.dark },
-                  { value: 'system', label: t.system },
-                ]}
-                aria-labelledby={`${id}-theme`}
-                className="w-48 min-w-0"
-              />
-            </div>
-          </section>
+            <FieldSeparator />
 
-          <div className="border-t p-1.5">
-            <button
-              type="button"
-              className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setOpen(false);
                 setLicensesOpen(true);
               }}
             >
-              <ScaleIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span className="flex-1">{t.licenses}</span>
-              <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-            </button>
-          </div>
+              <ScaleIcon data-icon="inline-start" />
+              {t.licenses}
+            </Button>
+          </FieldGroup>
         </PopoverContent>
       </Popover>
       <LicensesDialog open={licensesOpen} onOpenChange={setLicensesOpen} returnFocusTo={trigger} />
