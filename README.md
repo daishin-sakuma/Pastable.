@@ -133,6 +133,8 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 
 元の図柄は `brand/mark.svg`（P の形と、その中の「Pastable.」）です。アイコンは、これをスクワークル（超楕円）の中に置いたものです。
 
+P は、外形の中央ではなく、重心が枠の中心に来る位置に置いています（右へ 34、下へ 14。枠は 1024）。左が直線で右が丸く、右下が欠けた形なので、外形の中央に置くと左上に寄って見えるためです。
+
 - `brand/icon.svg` — アイコン。文字が読める大きさで使うもの
 - `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります
 - `public/favicon.svg` — ファビコン。小さくて文字が読めないので P だけにし、ブラウザの配色に合わせて白黒を反転します。画面の見出しのアイコン（`src/components/logo.tsx`）も同じ形です
