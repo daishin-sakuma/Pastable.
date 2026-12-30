@@ -16,8 +16,8 @@ const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 const en = {
   title: 'Pastable — Clean text from PDFs and images',
   description:
-    'Copy text out of PDFs and images without the stray line breaks and spaces that page layout leaves behind. Paragraphs, blank lines and indents are kept. Everything runs in your browser.',
-  tagline: 'Copy text out of PDFs and images without the stray line breaks and spaces.',
+    'Copy text from PDFs and images without the stray line breaks and spaces left by page layout. Paragraphs, blank lines and indents stay. Everything runs in your browser.',
+  tagline: 'Copy text from PDFs and images without stray line breaks or spaces.',
   theme: 'Theme',
   light: 'Light',
   dark: 'Dark',
@@ -33,36 +33,34 @@ const en = {
   copy: 'Copy',
   copied: 'Copied',
   remove: (name: string) => `Remove ${name}`,
-  inputPlaceholder:
-    'Drop a PDF or an image here, or choose files.\n\nYou can also paste text copied from a PDF, or paste a screenshot with ⌘V / Ctrl+V.',
-  outputPlaceholder: 'The cleaned-up text appears here. You can edit it before copying.',
-  moreFiles: 'Drop more files to add them after these.',
-  dropOverlay: 'Drop files to add them',
+  inputPlaceholder: 'Drop a PDF or image, or choose files.\n\nYou can also paste copied text or a screenshot.',
+  outputPlaceholder: 'Cleaned-up text appears here. You can edit it before copying.',
+  moreFiles: 'Drop or choose more files to add them.',
+  dropOverlay: 'Drop to add',
   options: 'Options',
-  keepIndent: 'Keep paragraph indents',
+  keepIndent: 'Keep indents',
   keepBlankLines: 'Keep blank lines',
   stripHeaderFooter: 'Remove headers and page numbers',
-  dehyphenate: 'Rejoin words hyphenated at line ends',
+  dehyphenate: 'Rejoin words split across lines',
   cjkSpaces: 'Spaces between Japanese characters',
-  cjkSmart: 'Auto (remove layout artifacts)',
+  cjkSmart: 'Auto (remove stray ones)',
   cjkRemove: 'Remove all',
   cjkKeep: 'Keep all',
   privacy:
-    'Files and text are processed entirely in your browser and are never uploaded. Reading images and scanned PDFs downloads text-recognition data the first time (up to about 160 MB for Japanese).',
-  note: 'Line breaks caused by the page layout are joined. Lines that end short of the margin, blank lines, indents and list items are kept. Vertical Japanese text is read from images and scanned PDFs only. Japanese text recognition uses NDLOCR-Lite by the National Diet Library, Japan.',
+    'Your files and text stay in your browser and are never uploaded. The first time you read an image or a scanned PDF, text-recognition data is downloaded (up to about 160 MB for Japanese).',
+  note: 'Line breaks from page layout are joined; paragraph breaks, blank lines, indents and lists are kept. Vertical Japanese text is supported in images and scanned PDFs only. Japanese text recognition uses NDLOCR-Lite by the National Diet Library, Japan.',
   licenses: 'Licenses',
   openSource: 'Open source under the MIT License.',
-  licensesIntro:
-    'Pastable is open-source software released under the MIT License. It is built with the open-source software and fonts listed below.',
+  licensesIntro: 'Pastable is open source under the MIT License. It uses the software and fonts listed below.',
   thirdParty: 'Third-party software and fonts',
-  fullTextBefore: 'The complete list of bundled packages, with the full text of each license, is in ',
+  fullTextBefore: 'Every bundled package and the full license texts are listed in ',
   fullTextAfter: '.',
   close: 'Close',
   stats: (s: { paragraphs: number; chars: number; joined: number; removed: number }) =>
     [
       plural(s.paragraphs, 'paragraph'),
       plural(s.chars, 'character'),
-      `${plural(s.joined, 'line break')} joined`,
+      s.joined ? `${plural(s.joined, 'line break')} joined` : '',
       s.removed ? `${plural(s.removed, 'header or page-number line')} removed` : '',
     ]
       .filter(Boolean)
@@ -80,28 +78,29 @@ const en = {
     if (s.kind === 'reading') {
       return s.total ? `Reading ${s.name}… (page ${s.page} of ${s.total})` : `Reading ${s.name}…`;
     }
+    // 認識用データの準備は、どのファイルを読んでいても同じなので、ファイル名を添えない
+    if (s.preparing) {
+      return s.download === undefined
+        ? 'Preparing text recognition…'
+        : `Downloading text-recognition data… ${percent(s.download)}`;
+    }
     const label = s.page
       ? `Recognizing text on page ${s.page} of ${s.name}… (${s.index} of ${s.count})`
       : `Recognizing text in ${s.name}…`;
-    if (s.preparing) {
-      return s.download === undefined
-        ? `${label} Preparing text-recognition data`
-        : `${label} Downloading text-recognition data ${percent(s.download)}`;
-    }
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f: LoadFailure) => {
     switch (f.kind) {
       case 'unsupported-type':
-        return 'That file type is not supported. Use a PDF, an image (PNG, JPEG, …), or a text file.';
+        return 'This file type isn’t supported. Use a PDF, an image or a text file.';
       case 'password':
         return `${f.name} is password-protected and can’t be opened.`;
       case 'image':
-        return `${f.name} could not be opened as an image. Try converting it to PNG or JPEG.`;
+        return `Couldn’t open ${f.name}. Try converting it to PNG or JPEG.`;
       case 'format':
-        return `${f.name} is not a supported format. Use a PDF, an image, or a text file.`;
+        return `${f.name} isn’t a supported format. Use a PDF, an image or a text file.`;
       case 'damaged':
-        return `${f.name} could not be read. Check that the file isn’t damaged.`;
+        return `Couldn’t read ${f.name}. The file may be damaged.`;
     }
   },
 };
@@ -111,8 +110,8 @@ export type Messages = typeof en;
 const ja: Messages = {
   title: 'Pastable — PDF・画像の文章を貼り付けやすく',
   description:
-    'PDF や画像の文章から、紙面の都合で入った改行や空白を取り除き、そのまま貼り付けられる形に整えます。段落・空行・字下げは残します。処理はすべてブラウザの中で行います。',
-  tagline: 'PDF や画像の文章を、余計な改行や空白のない、そのまま貼り付けられる形に整えます。',
+    'PDF や画像の文章から、紙面の都合で入った改行や空白を取り除きます。段落・空行・字下げはそのまま残ります。処理はすべてブラウザの中で行います。',
+  tagline: 'PDF や画像の文章から、余計な改行や空白を取り除きます。',
   theme: 'テーマ',
   light: 'ライト',
   dark: 'ダーク',
@@ -122,42 +121,41 @@ const ja: Messages = {
   cleaned: '整えた文章',
   originalLabel: '元の文章',
   cleanedLabel: '整えた文章',
-  sample: 'サンプルを入れる',
+  sample: 'サンプルで試す',
   clear: 'クリア',
   choose: 'ファイルを選ぶ',
   copy: 'コピー',
   copied: 'コピーしました',
-  remove: (name) => `${name} を取り除く`,
+  remove: (name) => `${name} を削除`,
   inputPlaceholder:
-    'PDF や画像をここにドロップするか、ファイルを選んでください。\n\nPDF からコピーした文章や、スクリーンショットを貼り付けることもできます（⌘V / Ctrl+V）。',
-  outputPlaceholder: '整えた文章がここに表示されます。コピーする前に手直しもできます。',
-  moreFiles: 'ファイルをドロップすると、この後ろに追加されます。',
+    'PDF や画像をドロップするか、ファイルを選んでください。\n\nコピーした文章やスクリーンショットの貼り付けもできます。',
+  outputPlaceholder: '整えた文章がここに表示されます。そのまま編集もできます。',
+  moreFiles: 'ファイルは続けて追加できます。',
   dropOverlay: 'ドロップして追加',
   options: '設定',
-  keepIndent: '段落頭の字下げを残す',
+  keepIndent: '字下げを残す',
   keepBlankLines: '空行を残す',
-  stripHeaderFooter: 'ヘッダー・ページ番号を取り除く',
-  dehyphenate: '行末のハイフンで切れた英単語をつなぐ',
-  cjkSpaces: '和文の文字間の半角スペース',
-  cjkSmart: '自動（組版によるものだけ取り除く）',
+  stripHeaderFooter: 'ヘッダーとページ番号を取り除く',
+  dehyphenate: '行末で分かれた英単語をつなぐ',
+  cjkSpaces: '日本語の文字間の半角スペース',
+  cjkSmart: '自動（不要なものだけ取り除く）',
   cjkRemove: 'すべて取り除く',
   cjkKeep: 'すべて残す',
   privacy:
-    'ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像やスキャンした PDF を読み取るときは、初回だけ文字認識用のデータをダウンロードします（和文の場合は最大で約 160MB）。',
-  note: '紙面の都合で入った改行はつなぎます。右端に届かずに終わる行・空行・字下げ・箇条書きは残します。縦書きは、画像とスキャンした PDF で読み取れます。和文の文字認識には、国立国会図書館の NDLOCR-Lite を使っています。',
+    'ファイルと文章はブラウザの中で処理し、外部には送信しません。画像やスキャンした PDF を読むときは、初回のみ文字認識用のデータをダウンロードします（日本語は最大約 160MB）。',
+  note: '折り返しによる改行はつなぎ、段落・空行・字下げ・箇条書きはそのまま残します。縦書きは、画像とスキャンした PDF のみ対応しています。日本語の文字認識には、国立国会図書館の NDLOCR-Lite を使っています。',
   licenses: 'ライセンス',
   openSource: 'MIT ライセンスのオープンソースです。',
-  licensesIntro:
-    'Pastable は MIT ライセンスで公開しているオープンソースソフトウェアです。以下のオープンソースソフトウェアと書体を使用しています。',
-  thirdParty: '使用しているソフトウェアと書体',
-  fullTextBefore: '同梱しているすべてのパッケージの一覧と、それぞれのライセンス全文は ',
+  licensesIntro: 'Pastable は MIT ライセンスのオープンソースソフトウェアです。以下のソフトウェアとフォントを使用しています。',
+  thirdParty: '使用しているソフトウェアとフォント',
+  fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は ',
   fullTextAfter: ' にあります。',
   close: '閉じる',
   stats: (s) =>
     [
       `${num(s.paragraphs)} 段落`,
       `${num(s.chars)} 文字`,
-      `改行を ${num(s.joined)} か所つなぎました`,
+      s.joined ? `改行を ${num(s.joined)} か所つなぎました` : '',
       s.removed ? `ヘッダー・ページ番号を ${num(s.removed)} 行取り除きました` : '',
     ]
       .filter(Boolean)
@@ -171,32 +169,30 @@ const ja: Messages = {
     return `${pages} · うち ${num(f.ocrPages)} ページは文字認識`;
   },
   status: (s) => {
-    if (!s) return '読み込んでいます…';
+    if (!s) return '読み込み中…';
     if (s.kind === 'reading') {
-      return s.total
-        ? `${s.name} を読み込んでいます…（${s.page} / ${s.total} ページ）`
-        : `${s.name} を読み込んでいます…`;
+      return s.total ? `${s.name} を読み込み中…（${s.page} / ${s.total} ページ）` : `${s.name} を読み込み中…`;
+    }
+    if (s.preparing) {
+      return s.download === undefined ? '文字認識の準備中…' : `文字認識用のデータをダウンロード中… ${percent(s.download)}`;
     }
     const label = s.page
-      ? `${s.name} の ${s.page} ページ目を文字認識しています…（${s.index} / ${s.count}）`
-      : `${s.name} を文字認識しています…`;
-    if (s.preparing) {
-      return s.download === undefined ? `${label} 認識用データを準備中` : `${label} 認識用データをダウンロード中 ${percent(s.download)}`;
-    }
+      ? `${s.name} の ${s.page} ページ目を文字認識中…（${s.index} / ${s.count}）`
+      : `${s.name} を文字認識中…`;
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f) => {
     switch (f.kind) {
       case 'unsupported-type':
-        return '対応していない形式です。PDF・画像（PNG、JPEG など）・テキストファイルに対応しています。';
+        return 'この形式には対応していません。PDF・画像・テキストファイルが使えます。';
       case 'password':
-        return `${f.name} はパスワードで保護されているため、開けません。`;
+        return `${f.name} はパスワードで保護されているため開けません。`;
       case 'image':
-        return `${f.name} を画像として開けませんでした。PNG か JPEG に変換してお試しください。`;
+        return `${f.name} を開けませんでした。PNG か JPEG に変換してお試しください。`;
       case 'format':
-        return `${f.name} は対応していない形式です。PDF・画像・テキストファイルに対応しています。`;
+        return `${f.name} は対応していない形式です。PDF・画像・テキストファイルが使えます。`;
       case 'damaged':
-        return `${f.name} を読み込めませんでした。ファイルが壊れていないかご確認ください。`;
+        return `${f.name} を読み込めませんでした。ファイルが壊れている可能性があります。`;
     }
   },
 };

@@ -33,7 +33,7 @@ describe('画面', () => {
     const input = screen.getByRole('textbox', { name: 'Original text' }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: '\u3000これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n\u3000次の段落である。' } });
     expect(output().value).toBe('\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Keep paragraph indents' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Keep indents' }));
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
   });
 
@@ -55,7 +55,7 @@ describe('画面', () => {
     expect(input.contains(overlay)).toBe(true);
     expect(overlay.className).toContain('absolute');
     expect(overlay.className).not.toContain('fixed');
-    expect(overlay.textContent).toBe('Drop files to add them');
+    expect(overlay.textContent).toBe('Drop to add');
     fireEvent.dragLeave(output(), { dataTransfer: files });
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
     // 文字列の選択範囲を重ねたときは出さない
@@ -82,12 +82,12 @@ describe('画面', () => {
     expect(document.documentElement.lang).toBe('ja');
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
-    fireEvent.click(screen.getByRole('button', { name: 'サンプルを入れる' }));
+    fireEvent.click(screen.getByRole('button', { name: 'サンプルで試す' }));
     expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('折り返される。');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
       /^3 段落 · \d+ 文字 · 改行を 7 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
     );
-    expect(screen.getByRole('checkbox', { name: '段落頭の字下げを残す' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: '字下げを残す' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'クリア' })).toBeTruthy();
   });
 
@@ -96,7 +96,7 @@ describe('画面', () => {
     render(<App />);
     expect(screen.getByRole('button', { name: 'ファイルを選ぶ' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
-    expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアと書体');
+    expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
     cleanup();
     localStorage.setItem('pastable:lang', 'en');

@@ -32,7 +32,7 @@ export const notices: Notice[] = [
   },
   {
     name: 'tw-animate-css',
-    use: { en: 'Animation utilities', ja: 'アニメーション' },
+    use: { en: 'Animations', ja: 'アニメーション' },
     license: 'MIT',
     copyright: 'Copyright (c) 2025 Wombosvideo',
     url: 'https://github.com/Wombosvideo/tw-animate-css',
@@ -60,14 +60,14 @@ export const notices: Notice[] = [
   },
   {
     name: 'Figtree',
-    use: { en: 'Typeface (Latin), via Fontsource', ja: '書体（欧文）、Fontsource 経由' },
+    use: { en: 'Font for Latin text, via Fontsource', ja: '欧文フォント（Fontsource 経由）' },
     license: 'SIL Open Font License 1.1',
     copyright: 'Copyright 2022 The Figtree Project Authors',
     url: 'https://github.com/erikdkennedy/figtree',
   },
   {
     name: 'Zen Kaku Gothic New',
-    use: { en: 'Typeface (Japanese), via Fontsource', ja: '書体（和文）、Fontsource 経由' },
+    use: { en: 'Font for Japanese text, via Fontsource', ja: '日本語フォント（Fontsource 経由）' },
     license: 'SIL Open Font License 1.1',
     copyright: 'Copyright 2022 The Zen Kaku Gothic Project Authors',
     url: 'https://github.com/googlefonts/zen-kakugothic',
@@ -89,8 +89,8 @@ export const notices: Notice[] = [
   {
     name: 'NDLOCR-Lite',
     use: {
-      en: 'Text recognition (OCR) models for Japanese by the National Diet Library, Japan; downloaded unmodified on first use',
-      ja: '和文の文字認識（OCR）モデル。国立国会図書館が公開しているものを、改変せずに初回利用時にダウンロード',
+      en: 'Japanese text-recognition (OCR) models by the National Diet Library, Japan. Downloaded unmodified on first use',
+      ja: '国立国会図書館による日本語の文字認識（OCR）モデル。改変せずに、初回の利用時にダウンロード',
     },
     license: 'CC BY 4.0',
     copyright: 'National Diet Library, Japan（国立国会図書館）',
@@ -99,8 +99,8 @@ export const notices: Notice[] = [
   {
     name: 'DINOv3',
     use: {
-      en: 'The layout model of NDLOCR-Lite uses a backbone distilled from DINOv3; its use is also subject to the DINOv3 License',
-      ja: 'NDLOCR-Lite のレイアウト認識モデルは、DINOv3 を蒸留したバックボーンを使用。利用にあたっては DINOv3 License にも従う',
+      en: 'NDLOCR-Lite’s layout model uses a backbone distilled from DINOv3, so the DINOv3 License also applies',
+      ja: 'NDLOCR-Lite のレイアウト認識モデルは DINOv3 を蒸留したバックボーンを使っているため、DINOv3 License も適用',
     },
     license: 'DINOv3 License',
     copyright: 'Meta Platforms, Inc.',
@@ -108,28 +108,28 @@ export const notices: Notice[] = [
   },
   {
     name: 'DEIMv2, PARSeq',
-    use: { en: 'Model architectures used by NDLOCR-Lite', ja: 'NDLOCR-Lite が用いているモデルの方式' },
+    use: { en: 'Model architectures used by NDLOCR-Lite', ja: 'NDLOCR-Lite が採用しているモデル構造' },
     license: 'Apache-2.0',
     copyright: 'The DEIMv2 authors; the PARSeq authors',
     url: 'https://github.com/Intellindust-AI-Lab/DEIMv2',
   },
   {
     name: 'ONNX Runtime Web',
-    use: { en: 'Running the recognition models in the browser', ja: '認識モデルのブラウザでの実行' },
+    use: { en: 'Runs the recognition models in the browser', ja: '認識モデルをブラウザで実行' },
     license: 'MIT',
     copyright: 'Copyright (c) Microsoft Corporation',
     url: 'https://onnxruntime.ai',
   },
   {
     name: 'Tesseract.js',
-    use: { en: 'Text recognition (OCR) for Latin-script pages', ja: '欧文の紙面の文字認識（OCR）' },
+    use: { en: 'Text recognition (OCR) for Latin-script text', ja: '欧文の文字認識（OCR）' },
     license: 'Apache-2.0',
     copyright: 'The Tesseract.js authors',
     url: 'https://github.com/naptha/tesseract.js',
   },
   {
     name: 'Tesseract OCR and tessdata',
-    use: { en: 'OCR engine and language data, downloaded on first use', ja: '文字認識エンジンと認識用データ（初回利用時にダウンロード）' },
+    use: { en: 'OCR engine and language data, downloaded on first use', ja: '文字認識エンジンと言語データ（初回の利用時にダウンロード）' },
     license: 'Apache-2.0',
     copyright: 'The Tesseract OCR authors',
     url: 'https://github.com/tesseract-ocr/tesseract',
