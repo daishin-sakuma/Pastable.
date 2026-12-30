@@ -14,11 +14,14 @@ import { Logo } from '@/components/logo';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { Options, ReflowStats } from './core';
 import { I18nProvider, useI18n } from './i18n';
 import type { Lang } from './i18n';
+import { progressOf, shareOf } from './process';
+import type { LoadStatus } from './process';
 import { useFiles } from './use-files';
 
 /**
@@ -57,6 +60,13 @@ function loadOptions(): Options {
   } catch {
     return defaultOptions;
   }
+}
+
+/** いまの工程の名前。読み込み・認識用データの準備・文字認識（PDF ではページごと）で分ける。 */
+function phaseOf(status: LoadStatus | undefined): string {
+  if (!status) return 'waiting';
+  if (status.kind === 'reading') return 'reading';
+  return status.preparing ? 'preparing' : 'ocr';
 }
 
 const paneClass = 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground';
@@ -160,7 +170,16 @@ function Pastable() {
   };
 
   const chars = Array.from(output.replace(/\s/g, '')).length;
+  const peak = useRef<{ id: number | null; share: number }>({ id: null, share: 0 });
   const hasInput = entries.length > 0 || raw !== '';
+  // 全体の進み：済んだファイルの数に、いま読み込んでいるファイルの進んだぶんを足す。読めなかったものも、済んだものに数える
+  const finished = entries.filter((entry) => entry.loaded || entry.error).length;
+  // 同じファイルの中では、進みを後戻りさせない（認識をやり直す紙面があるため）
+  const share = activeId === null ? 0 : shareOf(statuses[activeId]);
+  if (peak.current.id !== activeId) peak.current = { id: activeId, share: 0 };
+  peak.current.share = Math.max(peak.current.share, share);
+  const overall =
+    entries.length > 1 && finished < entries.length ? (finished + peak.current.share) / entries.length : null;
 
   return (
     <div
@@ -219,10 +238,25 @@ function Pastable() {
                 </div>
               </div>
             )}
-            <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
-              <h2 id={`${id}-input`} className="text-sm font-medium">
-                {t.original}
-              </h2>
+            <div className="relative flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+              <div className="flex items-baseline gap-2.5">
+                <h2 id={`${id}-input`} className="text-sm font-medium">
+                  {t.original}
+                </h2>
+                {/* ファイルが 2 つ以上あるとき：済んだ数と、全体の進みを出す（バーは、見出しの下の線に重ねる） */}
+                {overall !== null && (
+                  <span className="text-xs text-muted-foreground tabular-nums" aria-hidden="true">
+                    {finished} / {entries.length}
+                  </span>
+                )}
+              </div>
+              {overall !== null && (
+                <Progress
+                  className="absolute inset-x-0 -bottom-px h-0.5 rounded-none bg-transparent"
+                  value={overall * 100}
+                  aria-label={t.overall(finished, entries.length)}
+                />
+              )}
               <div className="flex flex-wrap justify-end gap-1">
                 {!hasInput && (
                   <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
@@ -272,7 +306,12 @@ function Pastable() {
                       progress={
                         entry.loaded || entry.error
                           ? undefined
-                          : { text: t.progress(statuses[entry.id] ?? null), active: entry.id === activeId }
+                          : {
+                              text: t.progress(statuses[entry.id] ?? null),
+                              active: entry.id === activeId,
+                              value: progressOf(statuses[entry.id]),
+                              phase: phaseOf(statuses[entry.id]),
+                            }
                       }
                       sortable={row}
                       onRemove={() => remove(entry.id)}

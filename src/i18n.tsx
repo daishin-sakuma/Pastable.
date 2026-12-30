@@ -10,7 +10,6 @@ export type FileError = 'password' | 'image' | 'format' | 'damaged';
 
 const num = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
-const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 const en = {
   // 検索結果と共有カードに出る題と説明
@@ -192,18 +191,17 @@ const en = {
     if (f.ocrPages === f.pages.length) return `${pages} · OCR`;
     return `${pages} · ${num(f.ocrPages)} via OCR`;
   },
-  /** ファイルの行に出す進みぐあい。まだ始まっていなければ順番待ち。 */
+  /** ファイルの行に出す進みぐあい。まだ始まっていなければ順番待ち。どこまで進んだかは、隣のバーと数字で示す。 */
   progress: (s: LoadStatus | null) => {
     if (!s) return 'Waiting';
     if (s.kind === 'reading') return s.total ? `Reading… (page ${s.page} of ${s.total})` : 'Reading…';
     if (s.preparing) {
-      return s.download === undefined
-        ? 'Preparing text recognition…'
-        : `Downloading text-recognition data… ${percent(s.download)}`;
+      return s.download === undefined ? 'Preparing text recognition…' : 'Downloading text-recognition data…';
     }
-    const label = s.page ? `Recognizing text on page ${s.page}… (${s.index} of ${s.count})` : 'Recognizing text…';
-    return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
+    return s.page ? `Recognizing text on page ${s.page}… (${s.index} of ${s.count})` : 'Recognizing text…';
   },
+  /** 読み込みが済んだファイルの数（読み上げ用。画面には「3 / 8」の形で出す）。 */
+  overall: (done: number, total: number) => `${num(done)} of ${plural(total, 'file')} done`,
   // ファイルの行の中に出すので、ファイル名は入れない
   fileError: (kind: FileError): string => {
     switch (kind) {
@@ -393,14 +391,10 @@ const ja: Messages = {
   progress: (s) => {
     if (!s) return '待機中';
     if (s.kind === 'reading') return s.total ? `読み込み中…（${s.page} / ${s.total}ページ）` : '読み込み中…';
-    if (s.preparing) {
-      return s.download === undefined
-        ? '文字認識の準備中…'
-        : `文字認識用のデータをダウンロード中… ${percent(s.download)}`;
-    }
-    const label = s.page ? `${s.page}ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
-    return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
+    if (s.preparing) return s.download === undefined ? '文字認識の準備中…' : '文字認識用のデータをダウンロード中…';
+    return s.page ? `${s.page}ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
   },
+  overall: (done, total) => `${num(total)}件中${num(done)}件完了`,
   fileError: (kind) => {
     switch (kind) {
       case 'password':

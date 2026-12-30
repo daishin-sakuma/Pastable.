@@ -94,22 +94,41 @@ describe('画像でないファイルの行', () => {
 describe('読み込みが済む前の行', () => {
   it('読み込んでいるあいだは、名前の下に進みぐあいを出す。済んだら、ページ数などの情報に替わる', () => {
     const { rerender } = render(
-      <ul><FileItem name="scan.pdf" kind="pdf" progress={{ text: 'Recognizing text… 40%', active: true }} onRemove={() => {}} /></ul>,
+      <ul><FileItem name="scan.pdf" kind="pdf" progress={{ text: 'Recognizing text…', active: true, value: 0.4 }} onRemove={() => {}} /></ul>,
     );
-    expect(screen.getByRole('status').textContent).toBe('Recognizing text… 40%');
+    expect(screen.getByRole('status').textContent).toBe('Recognizing text…');
     expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
+    // どこまで進んだかは、バーと数字で出す
+    const bar = screen.getByRole('progressbar', { name: 'Recognizing text…' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    expect((bar.firstElementChild as HTMLElement).style.transform).toBe('translateX(-60%)');
+    expect(screen.getByText('40%')).toBeTruthy();
+    // 進みぐあいは名前の下の 1 行に収める（バーを足しても、行の高さは変わらない）
+    expect(bar.parentElement?.className).toContain('h-4');
     rerender(<ul><FileItem name="scan.pdf" kind="pdf" info="2 pages · OCR" onRemove={() => {}} /></ul>);
     expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
     // 進みぐあいと同じ場所（名前の下）に出るので、行の高さは変わらない
     const info = screen.getByText('2 pages · OCR');
     expect(info.tagName).toBe('P');
     expect(info.className).toContain('h-4');
   });
 
-  it('順番待ちのあいだは、動く印を出さない', () => {
+  it('どこまで進んだかが分からないあいだは、数字を出さず、バーの中を帯が流れ続ける', () => {
+    render(
+      <ul><FileItem name="card.jpg" kind="image" preview="blob:c" progress={{ text: 'Preparing text recognition…', active: true }} onRemove={() => {}} /></ul>,
+    );
+    const bar = screen.getByRole('progressbar', { name: 'Preparing text recognition…' });
+    expect(bar.getAttribute('aria-valuenow')).toBeNull();
+    expect(bar.firstElementChild?.getAttribute('data-state')).toBe('indeterminate');
+    expect(screen.queryByText(/%$/)).toBeNull();
+  });
+
+  it('順番待ちのあいだは、動く印もバーも出さない', () => {
     render(<ul><FileItem name="b.png" kind="image" preview="blob:b" progress={{ text: 'Waiting', active: false }} onRemove={() => {}} /></ul>);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('Waiting').querySelector('svg')).toBeNull();
+    expect(screen.getByText('Waiting').parentElement?.querySelector('svg')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
     // 読み込みが済む前でも、画像は見られる
     fireEvent.click(screen.getByRole('button', { name: 'b.png' }));
     expect(screen.getByRole('img', { name: 'Original image: b.png' }).getAttribute('src')).toBe('blob:b');

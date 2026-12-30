@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import type { SortableRow } from '@/components/file-list';
 import { GripVerticalIcon } from '@/components/icons/grip-vertical';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { useI18n } from '@/i18n';
 import { Ripple } from '@/components/loading-ui/ripple';
 import type { LoadedFile } from '@/process';
@@ -18,7 +19,7 @@ import type { LoadedFile } from '@/process';
 const OFFSET = 16;
 
 /**
- * 一覧のファイルの 1 行。名前の下に、読み込みが済むまでは進みぐあいを、済んだらページ数などの情報を出す。
+ * 一覧のファイルの 1 行。名前の下に、読み込みが済むまでは進みぐあい（言葉とバー）を、済んだらページ数などの情報を出す。
  * 読めなかったファイルは、同じ場所に理由を出す。
  * 画像は、マウスを重ねるとカーソルのそばに小さく表示し、押すとその場に広げて表示する。
  * 一覧に 2 つ以上あるときは、左端のつまみで並べ替えられる。
@@ -40,8 +41,12 @@ export function FileItem({
   preview?: string;
   /** 読み込みが済んだときに出す、ページ数などの情報 */
   info?: string;
-  /** 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち） */
-  progress?: { text: string; active: boolean };
+  /**
+   * 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち）。
+   * value は、どこまで進んだか（0〜1）。分からないあいだは渡さない。
+   * phase は、いまの工程の名前。変わったら、バーを 0 から動かし直す（前の工程の終わりから巻き戻るように見せない）。
+   */
+  progress?: { text: string; active: boolean; value?: number; phase?: string };
   /** 読めなかったとき：その理由。進みぐあいや情報の代わりに出す */
   error?: string;
   /** 並べ替えできるとき：行を動かすための情報。渡すと、左端につまみが出る */
@@ -134,13 +139,28 @@ export function FileItem({
             {error}
           </p>
         ) : progress ? (
-          <p
-            className="mx-3 mb-2 flex h-4 items-center gap-1.5 text-xs text-muted-foreground"
-            role={progress.active ? 'status' : undefined}
-          >
-            {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
-            {progress.text}
-          </p>
+          <div className="mx-3 mb-2 flex h-4 items-center gap-2.5 text-xs text-muted-foreground">
+            <p className="flex min-w-0 items-center gap-1.5" role={progress.active ? 'status' : undefined}>
+              {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
+              <span className="truncate">{progress.text}</span>
+            </p>
+            {/* いま読み込んでいる行だけ、どこまで進んだかをバーと数字で出す。2 行目の中に収めて、行の高さは変えない */}
+            {progress.active && (
+              <>
+                <Progress
+                  key={progress.phase}
+                  className="min-w-10 flex-1"
+                  value={progress.value === undefined ? null : progress.value * 100}
+                  aria-label={progress.text}
+                />
+                {progress.value !== undefined && (
+                  <span className="w-8 shrink-0 text-right tabular-nums" aria-hidden="true">
+                    {Math.round(Math.min(1, Math.max(0, progress.value)) * 100)}%
+                  </span>
+                )}
+              </>
+            )}
+          </div>
         ) : (
           badge && <p className="mx-3 mb-2 flex h-4 items-center text-xs text-muted-foreground">{badge}</p>
         )}

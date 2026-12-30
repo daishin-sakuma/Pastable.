@@ -45,12 +45,50 @@ export type LoadStatus =
       download?: number;
     };
 
+/** 文字認識がどこまで進んだか。何ページも認識する PDF では、済んだページも数に入れる。 */
+function recognized(status: Extract<LoadStatus, { kind: 'ocr' }>): number {
+  return status.count ? ((status.index ?? 1) - 1 + (status.ratio ?? 0)) / status.count : (status.ratio ?? 0);
+}
+
+/**
+ * いまの工程がどこまで進んだか（0〜1）。ファイルの行のバーに出す。分からないあいだは undefined。
+ * 読み込みは済んだページの割合、認識用データの準備はダウンロードの割合、文字認識は認識の割合。
+ */
+export function progressOf(status: LoadStatus | null | undefined): number | undefined {
+  if (!status) return undefined;
+  if (status.kind === 'reading') return status.total ? (status.page ?? 0) / status.total : undefined;
+  if (status.preparing) return status.download;
+  return status.count || status.ratio !== undefined ? recognized(status) : undefined;
+}
+
+/** PDF のうち、ページを読み込む工程が占める割合。残りは、文字認識（あれば）のぶん。 */
+const READING_SHARE = 0.1;
+
+/**
+ * そのファイルの仕事のうち、済んだ割合（0〜1）。全体の進みに数える。工程が替わっても、後戻りしない。
+ * 認識用データのダウンロードは数えない（初めてのときにしか起きず、認識の途中に挟まることもあるため）。
+ */
+export function shareOf(status: LoadStatus | null | undefined): number {
+  if (!status) return 0;
+  if (status.kind === 'reading') return status.total ? (READING_SHARE * (status.page ?? 0)) / status.total : 0;
+  // ページの番号があるのは PDF。PDF の文字認識は、読み込みの後に続く
+  return status.page === undefined ? recognized(status) : READING_SHARE + (1 - READING_SHARE) * recognized(status);
+}
+
 /** 文字認識の進みぐあいを、画面に出す形にして知らせる。 */
-function ocrStatus(base: Extract<LoadStatus, { kind: 'ocr' }>, onStatus: (status: LoadStatus) => void) {
-  return (ratio: number, status: string) => {
-    if (status === 'recognizing text') onStatus({ ...base, ratio });
-    else if (status === 'loading model') onStatus({ ...base, preparing: true, download: ratio });
-    else onStatus({ ...base, preparing: true });
+export function ocrStatus(base: Extract<LoadStatus, { kind: 'ocr' }>, onStatus: (status: LoadStatus) => void) {
+  // 認識の途中で準備に戻っても（足りないデータを取りにいくとき）、そこまでの進みは持っておく
+  let ratio: number | undefined;
+  return (value: number, status: string) => {
+    if (status === 'recognizing text') {
+      ratio = value;
+      onStatus({ ...base, ratio });
+    } else if (status === 'loading model' && value < 1) {
+      onStatus({ ...base, ratio, preparing: true, download: value });
+    } else {
+      // ダウンロードが済んでから認識を始めるまで（データの展開など）は、進みが分からない
+      onStatus({ ...base, ratio, preparing: true });
+    }
   };
 }
 
