@@ -14,14 +14,14 @@ const MOVE = 'translate(34 14)';
 /**
  * Pastable のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じで、スクワークルの中に P を置いてある。
  * 色は画面のテーマに合わせて反転する。元の図柄にある「Pastable.」の文字は、この大きさでは読めないので入れていない。
- * 大きさは、隣に並べる文字の大文字の高さ（Figtree では文字サイズの 0.7 倍）に合わせてある。
+ * 大きさは、隣に並べる文字の文字サイズと同じ（1em）。
  */
 export function Logo({ className = '' }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 1024 1024"
-      className={`size-[0.7em] shrink-0 ${className}`}
+      className={`size-[1em] shrink-0 ${className}`}
       aria-hidden="true"
     >
       <path className="fill-primary" d={SQUIRCLE} />
