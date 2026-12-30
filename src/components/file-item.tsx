@@ -1,5 +1,4 @@
 import {
-  Bars2Icon,
   ChevronDownIcon,
   DocumentTextIcon,
   ExclamationTriangleIcon,
@@ -9,6 +8,7 @@ import {
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SortableRow } from '@/components/file-list';
+import { GripVerticalIcon } from '@/components/icons/grip-vertical';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { Ripple } from '@/components/loading-ui/ripple';
@@ -84,7 +84,7 @@ export function FileItem({
               aria-label={t.reorder(fileName)}
               {...sortable.handleProps}
             >
-              <Bars2Icon />
+              <GripVerticalIcon />
             </Button>
           )}
           {preview ? (

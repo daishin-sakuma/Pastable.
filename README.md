@@ -16,7 +16,7 @@ PDF から文章をコピーすると、紙面の幅やページの切り替わ�
 
 読めなかったファイル（壊れている、パスワードがかかっている、対応していない形式など）も一覧に残り、その行に理由が出ます。ほかのファイルの読み込みはそのまま続きます。
 
-ファイルが 2 つ以上あるときは、行の左端のつまみ（＝）をドラッグして並べ替えられます。右の文章も、その順に並び直ります。キーボードでは、つまみにフォーカスしてスペース（または Enter）でつかみ、矢印キーで動かし、もう一度スペースで置きます（Esc で取り消し）。
+ファイルが 2 つ以上あるときは、行の左端のつまみ（点が 6 つのアイコン）をドラッグして並べ替えられます。右の文章も、その順に並び直ります。キーボードでは、つまみにフォーカスしてスペース（または Enter）でつかみ、矢印キーで動かし、もう一度スペースで置きます（Esc で取り消し）。
 
 画像は、ファイル名にマウスを重ねるとカーソルのそばに小さく表示され、押すと「入力」の枠の中に広げて表示されます（広げた画像を押すと拡大）。元の画像と見比べながら、右の文章を直せます。
 
@@ -124,6 +124,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - コンポーネントは [shadcn/ui](https://ui.shadcn.com)（Radix UI + Tailwind CSS）
 - 読み込み中の表示は [Loading UI](https://www.loading-ui.com) の Ripple（`src/components/loading-ui/`）
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
+- 並べ替えのつまみ（点が 6 つのアイコン）だけは Heroicons にない形なので、同じ寸法と塗り方に合わせて `src/components/icons/grip-vertical.tsx` に描いてあります
 - 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
 
 ## ライセンス
