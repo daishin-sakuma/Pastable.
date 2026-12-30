@@ -147,7 +147,10 @@ export function About() {
       <footer className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 border-t py-10">
         <p className="flex items-center gap-2 font-semibold tracking-tight">
           <Logo className="size-[19px]" />
-          Pastable
+          <span>
+            Pastable{' '}
+            <span className="ml-1 text-xs font-normal tracking-normal text-muted-foreground">by Daishin Sakuma</span>
+          </span>
         </p>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
           {/* このアプリと、使っている部品・アイコン・書体のライセンス表記を開く */}
