@@ -4,41 +4,44 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta
-      name="description"
-      content="Copy text from PDFs and images without the stray line breaks and spaces left by page layout. Paragraphs, blank lines and indents stay. Everything runs in your browser."
-    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="application-name" content="Pastable" />
+    <meta name="apple-mobile-web-app-title" content="Pastable" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Pastable — Clean text from PDFs and images</title>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Pastable" />
-    <meta property="og:title" content="Pastable — Clean text from PDFs and images" />
-    <meta
-      property="og:description"
-      content="Copy text from PDFs and images without the stray line breaks and spaces left by page layout. Everything runs in your browser."
-    />
-    <meta property="og:url" content="https://prorsus.vercel.app/" />
-    <meta property="og:image" content="https://prorsus.vercel.app/og.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="Pastable. Copy text from PDFs and images without stray line breaks or spaces."
-    />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- 題・説明・ほかの言語のページとの対応・共有カード・構造化データは言語ごとに違うので、
+         ビルドのときにここへ書き出す（src/seo.ts と scripts/prerender.mjs）。開発中は、画面が題と説明を入れる。 -->
+    <!--head-->
     <script>
-      // 描画の前にテーマと言語を決める（読み込み時に一瞬ライトで表示されるのを防ぐ）
-      try {
-        var lang = localStorage.getItem('pastable:lang');
+      // 描画の前に言語とテーマを決める（違う言語やライトの画面が一瞬出るのを防ぐ）。言語の決め方は src/i18n.tsx と同じ
+      (function () {
+        var root = document.documentElement;
+        var read = function (key) {
+          try {
+            return localStorage.getItem(key);
+          } catch (e) {
+            return null;
+          }
+        };
+        var fixed = /^\/ja(\/|$)/.test(location.pathname) ? 'ja' : null;
+        var lang = fixed || read('pastable:lang');
         if (lang !== 'en' && lang !== 'ja') lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
-        document.documentElement.lang = lang;
-        var theme = localStorage.getItem('pastable:theme');
-        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark');
+        // / は英語のページ。日本語で表示する人は、日本語のページへ送る（送るまでのあいだ、英語の画面は出さない）
+        if (lang === 'ja' && location.pathname === '/') {
+          root.style.display = 'none';
+          location.replace('/ja/' + location.search + location.hash);
         }
-      } catch (e) {}
+        root.lang = lang;
+        var theme = read('pastable:theme');
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          root.classList.add('dark');
+        }
+      })();
     </script>
   </head>
   <body>

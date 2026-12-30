@@ -1,6 +1,7 @@
 /** 画面の文言（英語・日本語）と、表示する言語の切り替え。 */
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { LoadedFile, LoadStatus } from './process';
+import { pathLang, paths, urlOf } from './urls';
 
 export type Lang = 'en' | 'ja';
 
@@ -12,9 +13,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 const en = {
-  title: 'Pastable — Clean text from PDFs and images',
+  // 検索結果と共有カードに出る題と説明
+  title: 'Pastable — Remove line breaks from copied PDF text',
   description:
-    'Copy text from PDFs and images without the stray line breaks and spaces left by page layout. Paragraphs, blank lines and indents stay. Everything runs in your browser.',
+    'Remove stray line breaks and spaces from text copied out of a PDF. Paragraphs and indents stay. Reads images and scanned PDFs too. Free, runs in your browser.',
   tagline: 'Copy text from PDFs and images without stray line breaks or spaces.',
   theme: 'Theme',
   light: 'Light',
@@ -71,6 +73,67 @@ const en = {
   fullTextBefore: 'Every bundled package and the full license texts are listed in ',
   fullTextAfter: '.',
   close: 'Close',
+  // 道具の下に置く説明。何をするものかを、検索から来た人と検索エンジンに伝える
+  about: {
+    heading: 'Remove the line breaks a PDF adds to copied text',
+    lead: [
+      'When you copy text out of a PDF, every line of the page comes along as a line break. Sentences arrive chopped into pieces, with stray spaces and page numbers mixed in.',
+      'Pastable tells the breaks that came from the page layout apart from the ones the writer intended. It joins the first kind and keeps the second, so the text pastes as clean paragraphs.',
+    ],
+    featuresTitle: 'What it does',
+    features: [
+      [
+        'Joins wrapped lines',
+        'Line breaks left by the width of the page are joined. Paragraph breaks, blank lines and indents stay where the writer put them.',
+      ],
+      [
+        'Removes headers and page numbers',
+        'Lines repeated on every page are left out, and sentences that run across a page break are joined.',
+      ],
+      [
+        'Mends split words and spacing',
+        'Words split by a hyphen at the end of a line are put back together, and stray spaces inside Japanese text are removed.',
+      ],
+      [
+        'Reads images and scanned PDFs',
+        'Text in photos, screenshots and scanned pages is recognized with OCR, including vertical Japanese.',
+      ],
+      ['Combines several files', 'Add as many PDFs and images as you like and drag them into order. The text follows.'],
+      ['Stays on your device', 'Files and text are processed inside your browser and are never sent to a server.'],
+    ] as [title: string, body: string][],
+    stepsTitle: 'How to use it',
+    steps: [
+      'Drop a PDF or an image, or paste the text you copied. Screenshots can be pasted straight in with ⌘V (Ctrl+V).',
+      'The cleaned-up text appears on the right. You can edit it there.',
+      'Press Copy and paste it wherever you need it.',
+    ],
+    faqTitle: 'Questions',
+    faq: [
+      [
+        'Are my files uploaded anywhere?',
+        'No. Reading files and recognizing text both happen inside your browser. Your files and text are never sent to a server.',
+      ],
+      ['Is it free?', 'Yes. Pastable is free, needs no account, and is open source under the MIT License.'],
+      [
+        'Which files can it read?',
+        'PDFs, images (PNG, JPEG, GIF, WebP and BMP) and text files. Scanned PDFs with no text layer are read with OCR. Password-protected PDFs can’t be opened.',
+      ],
+      [
+        'Does it read Japanese and vertical text?',
+        'Yes. Japanese is recognized with NDLOCR-Lite, the model published by the National Diet Library of Japan, in both horizontal and vertical layouts.',
+      ],
+      [
+        'Why does the first image take a while?',
+        'The first time, your browser downloads the text-recognition data (up to about 160 MB for Japanese). It is stored in the browser, so later images start right away.',
+      ],
+      [
+        'What if lines are joined or kept in the wrong place?',
+        'Open Settings at the top right. You can turn off joining lines, keep or drop indents and blank lines, and choose how spaces in Japanese text are handled. Changes apply at once.',
+      ],
+    ] as [question: string, answer: string][],
+    license: 'Open source under the MIT License',
+    source: 'Source on GitHub',
+  },
   stats: (s: { paragraphs: number; chars: number; joined: number; removed: number }) =>
     [
       plural(s.paragraphs, 'paragraph'),
@@ -118,9 +181,9 @@ const en = {
 export type Messages = typeof en;
 
 const ja: Messages = {
-  title: 'Pastable — PDF・画像の文章を貼り付けやすく',
+  title: 'Pastable — PDFコピペの余計な改行を消す整形ツール',
   description:
-    'PDFや画像の文章から、紙面の都合で入った改行や空白を取り除きます。段落・空行・字下げはそのまま残ります。処理はすべてブラウザの中で行います。',
+    'PDFからコピーした文章の余計な改行や空白を取り除き、段落や字下げは残したまま、貼り付けやすい形に整えます。画像やスキャンしたPDFの文字認識（OCR）、縦書きにも対応。無料・登録不要で、ファイルはブラウザの外に送信されません。',
   tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
   theme: 'テーマ',
   light: 'ライト',
@@ -176,6 +239,66 @@ const ja: Messages = {
   fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は',
   fullTextAfter: 'にあります。',
   close: '閉じる',
+  about: {
+    heading: 'PDFのコピペで入る余計な改行を、きれいに取り除く',
+    lead: [
+      'PDFの文章をコピーするとき、紙面の都合で挿入された行の折り返しが「改行」として解釈されてしまうことがあります。そのため、ただ行が変わっただけなのに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
+      'Pastableは、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
+    ],
+    featuresTitle: 'できること',
+    features: [
+      [
+        '折り返しの改行をつなぐ',
+        '紙面の幅で折り返しただけの改行をつなぎます。段落の切れ目、空行、字下げはそのまま残ります。',
+      ],
+      ['ヘッダーとページ番号を取り除く', '各ページに繰り返し出る行を取り除き、ページをまたいで続く文をつなぎます。'],
+      [
+        '余計な空白を取り除く',
+        '和文の文字のあいだに入り込んだ半角スペースを取り除き、行末のハイフンで分かれた英単語をつなぎます。',
+      ],
+      [
+        '画像の文字を読み取る',
+        '写真やスクリーンショット、スキャンしたPDFの文字を、文字認識（OCR）で読み取ります。縦書きにも対応しています。',
+      ],
+      [
+        '複数のファイルをまとめる',
+        'PDFや画像をいくつでも追加して、ドラッグで並べ替えられます。文章もその順に並びます。',
+      ],
+      ['ブラウザの中で処理する', 'ファイルも文章も、ブラウザの中だけで処理します。サーバーには送信されません。'],
+    ],
+    stepsTitle: '使い方',
+    steps: [
+      'PDFや画像をドロップするか、コピーした文章を貼り付けます。スクリーンショットは⌘V（Ctrl+V）でそのまま貼り付けられます。',
+      '右の「出力」に、整えた文章が表示されます。その場で手直しもできます。',
+      '「コピー」を押して、貼り付けたい場所へ持っていきます。',
+    ],
+    faqTitle: 'よくある質問',
+    faq: [
+      [
+        'ファイルや文章は、どこかに送信されますか？',
+        'いいえ。ファイルの読み込みも文字認識も、すべてブラウザの中で行います。ファイルや文章がサーバーに送信されることはありません。',
+      ],
+      ['無料で使えますか？', 'はい。無料で、登録も要りません。MITライセンスのオープンソースソフトウェアです。'],
+      [
+        'どんなファイルを読み込めますか？',
+        'PDF、画像（PNG・JPEG・GIF・WebP・BMP）、テキストファイルです。文字の情報をもたないスキャンしたPDFは、文字認識で読み取ります。パスワードで保護されたPDFは開けません。',
+      ],
+      [
+        '縦書きの文章も読めますか？',
+        'はい。和文の文字認識には、国立国会図書館が公開しているNDLOCR-Liteを使っており、横書きと縦書きの両方を読み取れます。',
+      ],
+      [
+        'はじめて画像を読み込むとき、時間がかかるのはなぜですか？',
+        '初回だけ、文字認識用のデータ（和文の場合は最大で約160MB）をダウンロードするためです。データはブラウザに保存されるので、2回目からはすぐに始まります。',
+      ],
+      [
+        '改行のつなぎ方が思ったとおりにならないときは？',
+        '右上の設定で、整え方を変えられます。折り返しの改行をつなぐかどうか、字下げや空行を残すかどうか、和文の文字間のスペースをどう扱うかを選べます。変更はすぐ結果に反映されます。',
+      ],
+    ],
+    license: 'MITライセンスのオープンソースソフトウェア',
+    source: 'ソースコード（GitHub）',
+  },
   stats: (s) =>
     [
       `${num(s.paragraphs)}段落`,
@@ -228,8 +351,14 @@ export const languages: { value: Lang; label: string }[] = [
 
 const STORAGE_KEY = 'pastable:lang';
 
-/** 前に選んだ言語があればそれを、なければブラウザの言語設定に合わせる（日本語以外は英語）。 */
-function initialLang(): Lang {
+/**
+ * 最初に表示する言語。アドレスが言語を決めていれば（/ja/）それに従う。
+ * / では、前に選んだ言語があればそれを、なければブラウザの言語設定に合わせる（日本語以外は英語）。
+ * index.html の先頭のスクリプトも、同じ決め方をしている。
+ */
+export function initialLang(): Lang {
+  const fixed = typeof location === 'undefined' ? null : pathLang(location.pathname);
+  if (fixed) return fixed;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'en' || saved === 'ja') return saved;
@@ -246,15 +375,24 @@ const I18nContext = createContext<{ lang: Lang; setLang: (lang: Lang) => void; t
   t: en,
 });
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initialLang);
+export function I18nProvider({ initial, children }: { initial?: Lang; children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(() => initial ?? initialLang());
   const t = messages[lang];
 
-  // ページの言語・タイトル・説明も、選んだ言語に合わせる
+  // ページの言語・タイトル・説明・アドレスも、選んだ言語に合わせる
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = t.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', urlOf(lang));
+    // アドレスは書き換えるだけで、読み込み直さない（入力した内容を残すため）
+    try {
+      const { pathname, search, hash } = location;
+      const known = pathname === paths.en || pathLang(pathname) !== null;
+      if (known && pathname !== paths[lang]) history.replaceState(history.state, '', paths[lang] + search + hash);
+    } catch {
+      // 書き換えられなくても、表示は切り替わる
+    }
   }, [lang, t]);
 
   const setLang = (next: Lang) => {

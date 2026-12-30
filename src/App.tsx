@@ -7,6 +7,7 @@ import {
   TrashIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { About } from '@/components/about';
 import { FileItem } from '@/components/file-item';
 import { FileList } from '@/components/file-list';
 import { Logo } from '@/components/logo';
@@ -17,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { Options, ReflowStats } from './core';
 import { I18nProvider, useI18n } from './i18n';
+import type { Lang } from './i18n';
 import { useFiles } from './use-files';
 
 /**
@@ -162,7 +164,7 @@ function Pastable() {
 
   return (
     <div
-      className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6 md:h-svh"
+      className="mx-auto w-full max-w-6xl px-4 sm:px-6"
       onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
@@ -184,166 +186,171 @@ function Pastable() {
         addFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <header className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          {/* アイコンは 21px（文字サイズ 18px より少し大きい）。文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、0.5px 下げてそろえる */}
-          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <Logo className="size-[21px] translate-y-[0.5px]" />
-            Pastable
-          </h1>
-          <p className="text-sm text-muted-foreground">{t.tagline}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <SettingsMenu options={options} onChange={setOptions} />
-        </div>
-      </header>
+      {/* 最初の画面は、道具だけで埋める。説明は、その下へスクロールすると出てくる */}
+      <div className="flex min-h-svh flex-col gap-4 py-5 md:h-svh">
+        <header className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            {/* アイコンは 21px（文字サイズ 18px より少し大きい）。文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、0.5px 下げてそろえる */}
+            <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Logo className="size-[21px] translate-y-[0.5px]" />
+              Pastable
+            </h1>
+            <p className="text-sm text-muted-foreground">{t.tagline}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <SettingsMenu options={options} onChange={setOptions} />
+          </div>
+        </header>
 
-      {/* 2 列のときは、枠の高さを画面に収め、長い文章や広げた画像はそれぞれの枠の中で動かして見る */}
-      <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
-        <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
-          {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「入力」の枠だけ */}
-          {dragging && (
-            <div
-              className="pointer-events-none absolute inset-0 z-10 bg-card p-2"
-              aria-hidden="true"
-              data-testid="drop-overlay"
-            >
-              <div className="flex size-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-foreground/40 bg-muted/60 text-sm font-medium">
-                <ArrowDownTrayIcon className="size-6" />
-                {t.dropOverlay}
+        {/* 2 列のときは、枠の高さを画面に収め、長い文章や広げた画像はそれぞれの枠の中で動かして見る */}
+        <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
+          <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
+            {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「入力」の枠だけ */}
+            {dragging && (
+              <div
+                className="pointer-events-none absolute inset-0 z-10 bg-card p-2"
+                aria-hidden="true"
+                data-testid="drop-overlay"
+              >
+                <div className="flex size-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-foreground/40 bg-muted/60 text-sm font-medium">
+                  <ArrowDownTrayIcon className="size-6" />
+                  {t.dropOverlay}
+                </div>
+              </div>
+            )}
+            <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+              <h2 id={`${id}-input`} className="text-sm font-medium">
+                {t.original}
+              </h2>
+              <div className="flex flex-wrap justify-end gap-1">
+                {!hasInput && (
+                  <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
+                    <SparklesIcon data-icon="inline-start" />
+                    {t.sample}
+                  </Button>
+                )}
+                {hasInput && (
+                  <Button variant="ghost" size="sm" onClick={clear}>
+                    <TrashIcon data-icon="inline-start" />
+                    {t.clear}
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+                  <ArrowUpTrayIcon data-icon="inline-start" />
+                  {t.choose}
+                </Button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  hidden
+                  multiple
+                  accept=".pdf,.txt,.md,image/*,application/pdf,text/plain"
+                  onChange={(e) => {
+                    const list = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    if (list.length) addFiles(list);
+                  }}
+                />
               </div>
             </div>
-          )}
-          <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
-            <h2 id={`${id}-input`} className="text-sm font-medium">
-              {t.original}
-            </h2>
-            <div className="flex flex-wrap justify-end gap-1">
-              {!hasInput && (
-                <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
-                  <SparklesIcon data-icon="inline-start" />
-                  {t.sample}
-                </Button>
-              )}
-              {hasInput && (
-                <Button variant="ghost" size="sm" onClick={clear}>
-                  <TrashIcon data-icon="inline-start" />
-                  {t.clear}
-                </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-                <ArrowUpTrayIcon data-icon="inline-start" />
-                {t.choose}
-              </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                hidden
-                multiple
-                accept=".pdf,.txt,.md,image/*,application/pdf,text/plain"
-                onChange={(e) => {
-                  const list = Array.from(e.target.files ?? []);
-                  e.target.value = '';
-                  if (list.length) addFiles(list);
-                }}
-              />
-            </div>
-          </div>
 
-          {entries.length > 0 ? (
-            <div className="flex flex-1 flex-col gap-3 overflow-auto p-3">
-              <FileList
-                items={entries}
-                onMove={move}
-                render={(entry, row) => (
-                  <FileItem
-                    key={entry.id}
-                    name={entry.name}
-                    kind={entry.kind}
-                    preview={entry.preview}
-                    info={entry.loaded && t.fileInfo(entry.loaded)}
-                    // 読み込んでいるのは 1 つだけ。残りは順番待ち
-                    error={entry.error && t.fileError(entry.error)}
-                    progress={
-                      entry.loaded || entry.error
-                        ? undefined
-                        : { text: t.progress(statuses[entry.id] ?? null), active: entry.id === activeId }
-                    }
-                    sortable={row}
-                    onRemove={() => remove(entry.id)}
-                  />
-                )}
+            {entries.length > 0 ? (
+              <div className="flex flex-1 flex-col gap-3 overflow-auto p-3">
+                <FileList
+                  items={entries}
+                  onMove={move}
+                  render={(entry, row) => (
+                    <FileItem
+                      key={entry.id}
+                      name={entry.name}
+                      kind={entry.kind}
+                      preview={entry.preview}
+                      info={entry.loaded && t.fileInfo(entry.loaded)}
+                      // 読み込んでいるのは 1 つだけ。残りは順番待ち
+                      error={entry.error && t.fileError(entry.error)}
+                      progress={
+                        entry.loaded || entry.error
+                          ? undefined
+                          : { text: t.progress(statuses[entry.id] ?? null), active: entry.id === activeId }
+                      }
+                      sortable={row}
+                      onRemove={() => remove(entry.id)}
+                    />
+                  )}
+                />
+                <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
+              </div>
+            ) : (
+              <Textarea
+                className={textClass}
+                value={raw}
+                onChange={(e) => setRaw(e.target.value)}
+                spellCheck={false}
+                aria-label={t.originalLabel}
+                placeholder={t.inputPlaceholder}
               />
-              <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
-            </div>
-          ) : (
-            <Textarea
-              className={textClass}
-              value={raw}
-              onChange={(e) => setRaw(e.target.value)}
-              spellCheck={false}
-              aria-label={t.originalLabel}
-              placeholder={t.inputPlaceholder}
-            />
-          )}
-        </section>
+            )}
+          </section>
 
-        <section className={paneClass} aria-labelledby={`${id}-output`}>
-          <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
-            <h2 id={`${id}-output`} className="text-sm font-medium">
-              {t.cleaned}
-            </h2>
-            <div className="flex min-w-0 items-center gap-2.5">
-              {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
-              <span role="status" className="truncate text-xs font-medium">
-                {copied && <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>}
-              </span>
-              {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={copy}
-                disabled={!output}
-                data-copied={copied || undefined}
-                className="data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
-              >
-                <span
-                  className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                >
-                  <ClipboardDocumentIcon
-                    className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
-                  />
-                  <CheckIcon
-                    className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
-                  />
+          <section className={paneClass} aria-labelledby={`${id}-output`}>
+            <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+              <h2 id={`${id}-output`} className="text-sm font-medium">
+                {t.cleaned}
+              </h2>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
+                <span role="status" className="truncate text-xs font-medium">
+                  {copied && <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>}
                 </span>
-                {t.copy}
-              </Button>
+                {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={copy}
+                  disabled={!output}
+                  data-copied={copied || undefined}
+                  className="data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
+                >
+                  <span
+                    className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  >
+                    <ClipboardDocumentIcon
+                      className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
+                    />
+                    <CheckIcon
+                      className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
+                    />
+                  </span>
+                  {t.copy}
+                </Button>
+              </div>
             </div>
-          </div>
-          <Textarea
-            ref={outputRef}
-            className={textClass}
-            value={output}
-            onChange={(e) => setEdited(e.target.value)}
-            spellCheck={false}
-            aria-label={t.cleanedLabel}
-            placeholder={t.outputPlaceholder}
-          />
-          <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
-            {output && t.stats({ ...result.stats, chars })}
-          </p>
-        </section>
-      </main>
+            <Textarea
+              ref={outputRef}
+              className={textClass}
+              value={output}
+              onChange={(e) => setEdited(e.target.value)}
+              spellCheck={false}
+              aria-label={t.cleanedLabel}
+              placeholder={t.outputPlaceholder}
+            />
+            <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+              {output && t.stats({ ...result.stats, chars })}
+            </p>
+          </section>
+        </main>
+      </div>
+      <About />
     </div>
   );
 }
 
-export default function App() {
+/** lang は、ビルドのときに言語ごとの HTML を書き出すために渡す。画面では、アドレスや前の選択から決まる。 */
+export default function App({ lang }: { lang?: Lang }) {
   return (
-    <I18nProvider>
+    <I18nProvider initial={lang}>
       <ThemeProvider>
         <Pastable />
       </ThemeProvider>

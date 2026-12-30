@@ -1,14 +1,25 @@
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App';
+import { initialLang } from './i18n';
 import './index.css';
 
 // 和文の書体定義は大きい（文字の範囲ごとに 100 以上に分割されている）ので、最初の表示のあとで読み込む。
 // 書体のファイルそのものは、画面に出てきた文字の範囲の分だけ取得される。
 void import('./fonts-ja.css');
 
-createRoot(document.getElementById('root')!).render(
+const container = document.getElementById('root')!;
+const app = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+
+// ビルドのときに書き出した HTML が、表示する言語のものなら、そのまま引き継ぐ。
+// 違う言語のもの（/ を日本語で表示するときなど）や、開発中で中身がないときは、作り直す。
+if (container.dataset.lang === initialLang()) {
+  hydrateRoot(container, app);
+} else {
+  container.replaceChildren();
+  createRoot(container).render(app);
+}

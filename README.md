@@ -2,6 +2,8 @@
 
 PDF や画像の文章を、余計な改行や空白のない、そのまま貼り付けられる形に整えるウェブアプリです。
 
+https://prorsus.vercel.app （日本語のページは https://prorsus.vercel.app/ja/ ）
+
 PDF から文章をコピーすると、紙面の幅やページの切り替わりの都合で入った改行・空白がそのまま付いてきます。Pastable は、紙面の都合の改行だけをつなぎ、書き手が意図した段落・改行・空行・字下げは残します。
 
 ## 使い方
@@ -32,7 +34,7 @@ PDF から文章をコピーすると、紙面の幅やページの切り替わ�
 | 画像から読んだ記号を全角にする | 入 | 画像とスキャンした PDF から読んだ和文の `( ) : ; ! ? ~ "` を、全角の「（ ）：；！？〜“ ”」にする |
 | 日本語の文字間の半角スペース | 自動 | 紙面の都合で入ったスペースだけを取り除く・すべて取り除く・すべて残す、から選ぶ |
 
-画面は日本語と英語に対応しています。最初はブラウザの言語設定に合わせて表示し、同じ設定のメニューでいつでも切り替えられます。テーマ（ライト・ダーク・端末の設定に合わせる）と、ライセンスの一覧も、このメニューにあります。
+画面は日本語と英語に対応しています。ページは言語ごとに分かれていて、`/` が英語、`/ja/` が日本語です。`/` を開くと、前に選んだ言語（なければブラウザの言語設定）に合わせ、日本語なら `/ja/` へ移ります。同じ設定のメニューでいつでも切り替えられ、切り替えてもページは読み込み直さないので、入力した内容は残ります。テーマ（ライト・ダーク・端末の設定に合わせる）と、ライセンスの一覧も、このメニューにあります。
 
 ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。画像とスキャンした PDF の文字認識もブラウザの中で行います。初回だけ認識用のデータをダウンロードします（和文の場合は最大で約 160MB。2 回目からはブラウザに保存したものを使います）。
 
@@ -126,6 +128,8 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
   - `ndl/` — NDLOCR-Lite。`pipeline.ts` が行の検出と文字認識の手順、`models.ts` がモデルの取得、`worker.ts` が別スレッドでの実行
   - `preprocess.ts` — Tesseract の前処理（白抜き文字の反転、縦書きの判定）
 - `src/App.tsx` — 画面
+- `src/components/about.tsx` — 道具の下に置く説明（できること・使い方・よくある質問）
+- `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
@@ -141,6 +145,25 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
 - 並べ替えのつまみ（点が 6 つのアイコン）だけは Heroicons にない形なので、同じ寸法と塗り方に合わせて `src/components/icons/grip-vertical.tsx` に描いてあります
 - 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
+
+### 検索エンジン向けの対応
+
+画面は JavaScript で描くので、そのままだと HTML の中身は空で、検索エンジンや共有カードの取得には何のページかが伝わりません。そこで、ビルドの最後（`scripts/prerender.mjs`）に、最初の画面を HTML にして書き出しています。
+
+| 出力 | 中身 |
+| --- | --- |
+| `dist/index.html` | 英語のページ。どの言語にも当てはまらない人にも見せる（`hreflang="x-default"`） |
+| `dist/ja/index.html` | 日本語のページ |
+| `dist/sitemap.xml` | 2 つのページと、その対応（`hreflang`）。更新日はビルドした日 |
+| `dist/robots.txt` | すべてのページの巡回を認め、サイトマップの場所を知らせる |
+
+- それぞれのページの `<head>` に、その言語の題・説明・正規の URL（`canonical`）・ほかの言語のページとの対応・共有カード（OG）・構造化データ（サイト名、アプリの種類と機能、よくある質問）を入れます。中身は `src/seo.ts` が作ります
+- 題と説明の文言は `src/i18n.tsx` の `title`・`description`、説明の文章は同じファイルの `about` にあります。構造化データの「よくある質問」は、画面に出しているものをそのまま使います（画面にない評価や件数は入れません）
+- 読み込んだあと、画面は書き出した HTML をそのまま引き継ぎます（`src/main.tsx`）。書き出した HTML と画面の最初の描画が食い違わないように、最初の描画では保存した設定に左右されるものを出さないでください
+- 本番の URL は `src/urls.ts` の `ORIGIN` に書いてあります。URL が変わったら、ここを書き換えます
+- `vercel.json` で、`/ja` を `/ja/` にそろえ、名前に内容のハッシュが入るファイル（`/assets/`）を長く保存させています
+
+Google や Bing に登録を促すには、[Google Search Console](https://search.google.com/search-console) と [Bing Webmaster Tools](https://www.bing.com/webmasters) に URL を登録し、サイトマップ（`/sitemap.xml`）を送信します。所有の確認に HTML のタグを使うときは、`index.html` の `<head>` に足してください。
 
 ### バージョン
 
@@ -168,11 +191,11 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 P は、外形の中央から少し右下にずらして置いています（右へ 17、下へ 7。枠は 1024）。左が直線で右が丸く、右下が欠けた形なので、外形の中央に置くと左上に寄って見えるためです。重心を枠の中心に合わせると右へ 34、下へ 14 になりますが、それでは右に寄りすぎて見えるので、その半分にしています。
 
 - `brand/icon.svg` — アイコン。文字が読める大きさで使うもの
-- `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります
+- `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります。`og.html?lang=ja` で開くと、日本語のページ用の見た目になります
 - `public/favicon.svg` — ファビコン。小さくて文字が読めないので P だけにし、ブラウザの配色に合わせて白黒を反転します。画面の見出しのアイコン（`src/components/logo.tsx`）も同じ形です
 - `public/favicon.ico` — SVG のファビコンを使えないブラウザ用（16・32・48px）
 - `public/apple-touch-icon.png` — iOS のホーム画面用（180px）。iOS が自分でスクワークルに切り抜くので、角まで塗った正方形にしてあります
-- `public/og.png` — OG 画像。`index.html` の `og:image` と `og:url` は本番の URL を直接書いているので、URL が変わったら書き換えてください
+- `public/og.png`・`public/og-ja.png` — OG 画像（英語のページ用・日本語のページ用）
 
 PNG と ICO は、上の SVG・HTML をブラウザで描いて書き出したものです。図柄を変えたら作り直してください。
 

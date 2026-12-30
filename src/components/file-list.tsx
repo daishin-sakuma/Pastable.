@@ -109,6 +109,9 @@ export function FileList<T extends { id: number; name: string }>({
       sensors={sensors}
       collisionDetection={collision}
       modifiers={[withinList]}
+      // 行を端まで持っていったときに動かすのは、一覧の枠の中だけ。ページ全体は動かさない
+      // （道具の下に説明が続いているので、動かすと道具が画面の外へ出てしまう）
+      autoScroll={{ canScroll: (element) => element !== document.scrollingElement }}
       onDragEnd={({ active, over }) => {
         if (over && active.id !== over.id) onMove(Number(active.id), Number(over.id));
       }}

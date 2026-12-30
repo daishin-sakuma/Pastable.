@@ -5,10 +5,14 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
+/** ページのアドレスを変える（言語ごとにページが分かれているので、どのページを開いたかで表示が変わる）。 */
+const visit = (path: string) => window.history.replaceState(null, '', path);
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
   document.documentElement.classList.remove('dark');
+  visit('/');
 });
 
 /** 右上のボタンから設定を開く。 */
@@ -156,7 +160,8 @@ describe('画面', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
     expect(buttons).toEqual(['Settings']);
-    expect(document.querySelector('footer')).toBeNull();
+    // ページのいちばん下には、ソースコードとほかの言語のページへのリンクだけがある（設定を変えるものは置かない）
+    expect(document.querySelectorAll('footer button, footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
     openMenu('Settings');
     const display = screen.getByRole('group', { name: 'Display' });
     expect(
@@ -200,7 +205,8 @@ describe('画面', () => {
   it('言語を日本語に切り替えると、画面の文言・ページの言語・タイトルが日本語になる', () => {
     render(<App />);
     expect(document.documentElement.lang).toBe('en');
-    expect(document.title).toBe('Pastable — Clean text from PDFs and images');
+    expect(document.title).toBe('Pastable — Remove line breaks from copied PDF text');
+    expect(location.pathname).toBe('/');
     openMenu('Settings');
     fireEvent.mouseDown(screen.getByRole('tab', { name: '日本語' }));
     // 設定は開いたままで、その場で日本語になる
@@ -209,7 +215,9 @@ describe('画面', () => {
     expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
     expect(document.documentElement.lang).toBe('ja');
-    expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
+    expect(document.title).toBe('Pastable — PDFコピペの余計な改行を消す整形ツール');
+    // アドレスも日本語のページのものになる（読み込み直さないので、入力した内容は残る）
+    expect(location.pathname).toBe('/ja/');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
     fireEvent.click(screen.getByRole('button', { name: 'サンプル' }));
     expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain(
@@ -233,9 +241,68 @@ describe('画面', () => {
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
     cleanup();
+    // / を開き直す（日本語で表示していたので、アドレスは /ja/ になっている）
+    visit('/');
     localStorage.setItem('pastable:lang', 'en');
     render(<App />);
     expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
+  });
+
+  it('日本語のページ（/ja/）は、前に選んだ言語やブラウザの設定にかかわらず日本語で表示する', () => {
+    localStorage.setItem('pastable:lang', 'en');
+    visit('/ja/');
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'ファイルを追加' })).toBeTruthy();
+    expect(location.pathname).toBe('/ja/');
+    // 選び直すまで、前の選択は書き換えない
+    expect(localStorage.getItem('pastable:lang')).toBe('en');
+    // 英語に切り替えると、英語のページのアドレスになる
+    openMenu('設定');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'English' }));
+    closeMenu();
+    expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
+    expect(location.pathname).toBe('/');
+  });
+
+  it('/ を日本語で表示するときは、アドレスを日本語のページのものにする', () => {
+    localStorage.setItem('pastable:lang', 'ja');
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'ファイルを追加' })).toBeTruthy();
+    expect(location.pathname).toBe('/ja/');
+  });
+
+  it('道具の下に、何をするものかの説明・使い方・よくある質問が出る', () => {
+    render(<App />);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Remove the line breaks a PDF adds to copied text' }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((e) => e.textContent)).toEqual([
+      'What it does',
+      'How to use it',
+      'Questions',
+    ]);
+    expect(screen.getByRole('heading', { level: 4, name: 'Are my files uploaded anywhere?' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Source on GitHub' }).getAttribute('href')).toBe(
+      'https://github.com/daishin-sakuma/pastable',
+    );
+  });
+
+  it('下のリンクからも言語を切り替えられ、入力した内容は残る', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
+    const link = screen.getByRole('link', { name: '日本語' });
+    // リンク先は日本語のページ（検索エンジンがたどれる）。押したときは読み込み直さずに切り替える
+    expect(link.getAttribute('href')).toBe('/ja/');
+    fireEvent.click(link);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'PDFのコピペで入る余計な改行を、きれいに取り除く' }),
+    ).toBeTruthy();
+    expect(location.pathname).toBe('/ja/');
+    expect(localStorage.getItem('pastable:lang')).toBe('ja');
+    expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain(
+      'なめらかな形に戻します。',
+    );
+    expect(screen.getByRole('link', { name: 'English' }).getAttribute('href')).toBe('/');
   });
 
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {

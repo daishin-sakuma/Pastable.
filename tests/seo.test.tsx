@@ -1,0 +1,151 @@
+/** 検索エンジンと共有カードに向けた出力：言語ごとの URL、<head> のタグ、構造化データ、サイトマップ、書き出す HTML。 */
+import { describe, expect, it } from 'vitest';
+import { files, pages } from '../src/entry-server';
+import { messages } from '../src/i18n';
+import { headTags, robots, sitemap, structuredData } from '../src/seo';
+import { pathLang, paths, urlOf } from '../src/urls';
+
+/** タグを取り除いた、画面に出る文字。 */
+const textOf = (html: string) =>
+  html
+    .replace(/<svg.*?<\/svg>/gs, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+
+describe('言語ごとの URL', () => {
+  it('/ は英語、/ja/ は日本語のページ', () => {
+    expect(paths).toEqual({ en: '/', ja: '/ja/' });
+    expect(urlOf('en')).toBe('https://prorsus.vercel.app/');
+    expect(urlOf('ja')).toBe('https://prorsus.vercel.app/ja/');
+  });
+
+  it('アドレスが /ja/ のときだけ、アドレスから言語が決まる', () => {
+    expect(pathLang('/ja/')).toBe('ja');
+    expect(pathLang('/ja')).toBe('ja');
+    // / は、前に選んだ言語やブラウザの設定に合わせる
+    expect(pathLang('/')).toBeNull();
+    expect(pathLang('/japan/')).toBeNull();
+  });
+});
+
+describe('<head> のタグ', () => {
+  it('題・説明・正規の URL・ほかの言語のページとの対応を、言語ごとに入れる', () => {
+    const ja = headTags('ja', '1.2.3');
+    expect(ja).toContain('<title>Pastable — PDFコピペの余計な改行を消す整形ツール</title>');
+    expect(ja).toContain(`<meta name="description" content="${messages.ja.description}" />`);
+    expect(ja).toContain('<link rel="canonical" href="https://prorsus.vercel.app/ja/" />');
+    expect(ja).toContain('<link rel="alternate" hreflang="en" href="https://prorsus.vercel.app/" />');
+    expect(ja).toContain('<link rel="alternate" hreflang="ja" href="https://prorsus.vercel.app/ja/" />');
+    // どの言語にも当てはまらない人には、英語のページを見せる
+    expect(ja).toContain('<link rel="alternate" hreflang="x-default" href="https://prorsus.vercel.app/" />');
+
+    const en = headTags('en', '1.2.3');
+    expect(en).toContain('<title>Pastable — Remove line breaks from copied PDF text</title>');
+    expect(en).toContain('<link rel="canonical" href="https://prorsus.vercel.app/" />');
+    // 対応の書き方は、どちらのページでも同じ（互いに指し合う）
+    expect(en.match(/<link rel="alternate"[^>]+>/g)).toEqual(ja.match(/<link rel="alternate"[^>]+>/g));
+  });
+
+  it('共有カードの題・説明・画像も、そのページの言語のものにする', () => {
+    const ja = headTags('ja', '1.2.3');
+    expect(ja).toContain('<meta property="og:url" content="https://prorsus.vercel.app/ja/" />');
+    expect(ja).toContain('<meta property="og:locale" content="ja_JP" />');
+    expect(ja).toContain('<meta property="og:locale:alternate" content="en_US" />');
+    expect(ja).toContain('<meta property="og:image" content="https://prorsus.vercel.app/og-ja.png" />');
+    expect(ja).toContain(`<meta property="og:title" content="${messages.ja.title}" />`);
+    const en = headTags('en', '1.2.3');
+    expect(en).toContain('<meta property="og:locale" content="en_US" />');
+    expect(en).toContain('<meta property="og:image" content="https://prorsus.vercel.app/og.png" />');
+    expect(en).toContain('<meta name="twitter:image" content="https://prorsus.vercel.app/og.png" />');
+  });
+
+  it('題と説明は、検索結果で途中までしか出ない長さにしない', () => {
+    // 目安：題は英語で 60 字、日本語で 30 字ほど。説明は英語で 160 字、日本語で 120 字ほど
+    expect(messages.en.title.length).toBeLessThanOrEqual(60);
+    expect(messages.en.description.length).toBeLessThanOrEqual(160);
+    expect(messages.ja.title.length).toBeLessThanOrEqual(34);
+    expect(messages.ja.description.length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe('構造化データ', () => {
+  it('サイト・アプリ・よくある質問を伝える', () => {
+    const graph = structuredData('ja', '1.2.3')['@graph'];
+    expect(graph.map((node) => node['@type'])).toEqual(['WebSite', 'WebApplication', 'FAQPage']);
+    const [site, app, faq] = graph;
+    expect(site).toMatchObject({ name: 'Pastable', url: 'https://prorsus.vercel.app/' });
+    expect(app).toMatchObject({
+      url: 'https://prorsus.vercel.app/ja/',
+      inLanguage: 'ja',
+      softwareVersion: '1.2.3',
+      isAccessibleForFree: true,
+      offers: { price: '0' },
+    });
+    // 画面に出していない評価や件数は入れない
+    expect(JSON.stringify(graph)).not.toMatch(/aggregateRating|review/i);
+    // 質問と答えは、画面に出しているものと同じ
+    expect((faq as { mainEntity: { name: string; acceptedAnswer: { text: string } }[] }).mainEntity).toEqual(
+      messages.ja.about.faq.map(([name, text]) => ({
+        '@type': 'Question',
+        name,
+        acceptedAnswer: { '@type': 'Answer', text },
+      })),
+    );
+  });
+
+  it('JSON として読める形で <head> に入る', () => {
+    const json = headTags('en', '1.2.3').match(/<script type="application\/ld\+json">(.*)<\/script>/s)?.[1] ?? '';
+    expect(json).not.toContain('<');
+    expect(JSON.parse(json)['@graph']).toHaveLength(3);
+  });
+});
+
+describe('サイトマップと robots.txt', () => {
+  it('言語ごとのページと、その対応を載せる', () => {
+    const xml = sitemap(new Date('2026-12-30T12:00:00Z'));
+    expect(xml.match(/<loc>[^<]+<\/loc>/g)).toEqual([
+      '<loc>https://prorsus.vercel.app/</loc>',
+      '<loc>https://prorsus.vercel.app/ja/</loc>',
+    ]);
+    expect(xml.match(/<lastmod>2026-12-30<\/lastmod>/g)).toHaveLength(2);
+    expect(xml.match(/hreflang="ja" href="https:\/\/prorsus\.vercel\.app\/ja\/"/g)).toHaveLength(2);
+    expect(xml.match(/hreflang="x-default"/g)).toHaveLength(2);
+  });
+
+  it('すべてのページの巡回を認め、サイトマップの場所を知らせる', () => {
+    expect(robots).toBe('User-agent: *\nAllow: /\n\nSitemap: https://prorsus.vercel.app/sitemap.xml\n');
+    expect(Object.keys(files(new Date()))).toEqual(['sitemap.xml', 'robots.txt']);
+  });
+});
+
+describe('書き出す HTML', () => {
+  const [en, ja] = pages();
+
+  it('言語ごとに、最初の画面と説明の文章が HTML に入る', () => {
+    expect([en.lang, en.path, ja.lang, ja.path]).toEqual(['en', '/', 'ja', '/ja/']);
+    const english = textOf(en.body);
+    expect(english).toContain('Pastable Copy text from PDFs and images without stray line breaks or spaces.');
+    expect(english).toContain('Remove the line breaks a PDF adds to copied text');
+    expect(english).toContain('Are my files uploaded anywhere?');
+    const japanese = textOf(ja.body);
+    expect(japanese).toContain('Pastable PDFや画像の文章から、余計な改行や空白を取り除きます。');
+    expect(japanese).toContain('PDFのコピペで入る余計な改行を、きれいに取り除く');
+    expect(japanese).toContain('縦書きの文章も読めますか？');
+    // 別の言語の文章は混ざらない
+    expect(japanese).not.toContain('Are my files uploaded anywhere?');
+    expect(english).not.toContain('よくある質問');
+  });
+
+  it('見出しは、ページの題（h1）が 1 つ、その下に入力・出力・説明（h2）が並ぶ', () => {
+    for (const page of [en, ja]) {
+      expect(page.body.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(page.body.match(/<h2[ >]/g)).toHaveLength(3);
+      expect(page.body.match(/<h3[ >]/g)).toHaveLength(3);
+    }
+  });
+
+  it('ほかの言語のページへ、たどれるリンクがある', () => {
+    expect(en.body).toMatch(/<a [^>]*href="\/ja\/"[^>]*hrefLang="ja"[^>]*>日本語<\/a>/i);
+    expect(ja.body).toMatch(/<a [^>]*href="\/"[^>]*hrefLang="en"[^>]*>English<\/a>/i);
+  });
+});
