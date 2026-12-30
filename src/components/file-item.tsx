@@ -48,51 +48,64 @@ export function FileItem({
 
   return (
     <li className="rounded-lg border">
-      <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
-        {preview ? (
-          <button
-            type="button"
-            className="-my-1 -ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-            aria-expanded={open}
-            aria-controls={id}
-            onClick={() => {
-              setOpen(!open);
-              setPointer(null);
-            }}
-            onPointerEnter={track}
-            onPointerMove={track}
-            onPointerLeave={() => setPointer(null)}
+      {/* 画像のときは、名前と 2 行目を合わせた範囲のどこでも、重ねる・押すができる（× だけは別）。flow-root で、2 行目の下の余白もこの範囲に含める */}
+      <div
+        className={`relative flow-root has-[[data-slot=file-toggle]:hover]:bg-muted/60 ${open ? 'rounded-t-[calc(var(--radius-lg)-1px)]' : 'rounded-[calc(var(--radius-lg)-1px)]'}`}
+      >
+        <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+          {preview ? (
+            <button
+              type="button"
+              data-slot="file-toggle"
+              // 見えない面をカード全体に広げて、そこで操作を受ける
+              className={`flex min-w-0 flex-1 items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset ${open ? 'after:rounded-t-[calc(var(--radius-lg)-1px)]' : 'after:rounded-[calc(var(--radius-lg)-1px)]'}`}
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => {
+                setOpen(!open);
+                setPointer(null);
+              }}
+              onPointerEnter={track}
+              onPointerMove={track}
+              onPointerLeave={() => setPointer(null)}
+            >
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {name}
+              <ChevronDownIcon
+                className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {name}
+            </div>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="relative z-10"
+            aria-label={t.remove(fileName)}
+            onClick={onRemove}
           >
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            {name}
-            <ChevronDownIcon
-              className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
-        ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            {name}
-          </div>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label={t.remove(fileName)} onClick={onRemove}>
-          <XMarkIcon />
-        </Button>
-      </div>
+            <XMarkIcon />
+          </Button>
+        </div>
 
-      {/* 2 行目。読み込みが済んでも同じ場所に情報を出して、行の高さを変えない */}
-      {progress ? (
-        <p
-          className="mx-3 mb-2 flex h-4 items-center gap-1.5 text-xs text-muted-foreground"
-          role={progress.active ? 'status' : undefined}
-        >
-          {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
-          {progress.text}
-        </p>
-      ) : (
-        badge && <p className="mx-3 mb-2 flex h-4 items-center text-xs text-muted-foreground">{badge}</p>
-      )}
+        {/* 2 行目。読み込みが済んでも同じ場所に情報を出して、行の高さを変えない */}
+        {progress ? (
+          <p
+            className="mx-3 mb-2 flex h-4 items-center gap-1.5 text-xs text-muted-foreground"
+            role={progress.active ? 'status' : undefined}
+          >
+            {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
+            {progress.text}
+          </p>
+        ) : (
+          badge && <p className="mx-3 mb-2 flex h-4 items-center text-xs text-muted-foreground">{badge}</p>
+        )}
+      </div>
 
       {preview && open && (
         // 拡大したときは、この枠の中で縦横に動かして見る
