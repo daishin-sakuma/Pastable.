@@ -37,7 +37,7 @@ const en = {
   outputPlaceholder: 'Cleaned-up text appears here. You can edit it before copying.',
   moreFiles: 'Drop or choose more files to add them.',
   dropOverlay: 'Drop to add',
-  options: 'Options',
+  options: 'Settings',
   keepIndent: 'Keep indents',
   keepBlankLines: 'Keep blank lines',
   stripHeaderFooter: 'Remove headers and page numbers',

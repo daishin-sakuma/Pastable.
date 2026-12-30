@@ -10,7 +10,12 @@ afterEach(() => {
   document.documentElement.classList.remove('dark');
 });
 
-const output = () => screen.getByRole('textbox', { name: 'Cleaned-up text' }) as HTMLTextAreaElement;
+/** 右上のボタンからメニューを開く。 */
+const openMenu = (name: string) =>
+  fireEvent.pointerDown(screen.getByRole('button', { name }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+
+// メニューを開いているあいだは、ほかの部分が支援技術から隠れるので、隠れた要素も探す
+const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement;
 
 describe('画面', () => {
   it('サンプルを入れると、改行をつないだ文章が表示される', () => {
@@ -37,8 +42,28 @@ describe('画面', () => {
     const input = screen.getByRole('textbox', { name: 'Original text' }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: '\u3000これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n\u3000次の段落である。' } });
     expect(output().value).toBe('\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Keep indents' }));
+    // 設定は右上のメニューにまとめてある。選んでもメニューは閉じず、続けて変えられる
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    openMenu('Settings');
+    const indent = () => screen.getByRole('menuitemcheckbox', { name: 'Keep indents' });
+    expect(indent().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(indent());
+    expect(indent().getAttribute('aria-checked')).toBe('false');
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
+      'Keep indents',
+      'Keep blank lines',
+      'Remove headers and page numbers',
+      'Rejoin words split across lines',
+    ]);
+    expect(screen.getAllByRole('menuitemradio').map((e) => [e.textContent, e.getAttribute('aria-checked')])).toEqual([
+      ['Auto (remove stray ones)', 'true'],
+      ['Remove all', 'false'],
+      ['Keep all', 'false'],
+    ]);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Keep all' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Keep all' }).getAttribute('aria-checked')).toBe('true');
+    expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({ keepIndent: false, cjkSpaces: 'keep' });
   });
 
   it('クリアすると空に戻る', () => {
@@ -91,7 +116,9 @@ describe('画面', () => {
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
       /^3 段落 · \d+ 文字 · 改行を 13 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
     );
-    expect(screen.getByRole('checkbox', { name: '字下げを残す' })).toBeTruthy();
+    openMenu('設定');
+    expect(screen.getByRole('menuitemcheckbox', { name: '字下げを残す' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'クリア' })).toBeTruthy();
   });
 

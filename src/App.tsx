@@ -16,15 +16,13 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LanguageToggle } from '@/components/language-toggle';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { ModeToggle } from '@/components/mode-toggle';
+import { OptionsMenu } from '@/components/options-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
-import type { CjkSpaceMode, Options, ReflowStats } from './core';
+import type { Options, ReflowStats } from './core';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
 import { I18nProvider, useI18n } from './i18n';
 import type { LoadFailure } from './i18n';
@@ -196,11 +194,9 @@ function Pastable() {
     window.setTimeout(() => setCopied(false), 1800);
   };
 
-  const set = <K extends keyof Options>(key: K, value: Options[K]) => setOptions((o) => ({ ...o, [key]: value }));
   const chars = Array.from(output.replace(/\s/g, '')).length;
   const hasInput = files.length > 0 || raw !== '';
 
-  const toggles = ['keepIndent', 'keepBlankLines', 'stripHeaderFooter', 'dehyphenate'] as const;
 
   return (
     <div
@@ -232,6 +228,7 @@ function Pastable() {
           <p className="text-sm text-muted-foreground">{t.tagline}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <OptionsMenu options={options} onChange={setOptions} />
           <LanguageToggle />
           <ModeToggle />
         </div>
@@ -360,32 +357,6 @@ function Pastable() {
           </p>
         </section>
       </main>
-
-      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3" aria-label={t.options}>
-        {toggles.map((key) => (
-          <div key={key} className="flex items-center gap-2">
-            <Checkbox id={`${id}-${key}`} checked={options[key]} onCheckedChange={(v) => set(key, v === true)} />
-            <Label htmlFor={`${id}-${key}`} className="font-normal">
-              {t[key]}
-            </Label>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-2">
-          <Label htmlFor={`${id}-cjk`} className="font-normal">
-            {t.cjkSpaces}
-          </Label>
-          <Select value={options.cjkSpaces} onValueChange={(v) => set('cjkSpaces', v as CjkSpaceMode)}>
-            <SelectTrigger id={`${id}-cjk`} size="sm" className="min-w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="smart">{t.cjkSmart}</SelectItem>
-              <SelectItem value="remove">{t.cjkRemove}</SelectItem>
-              <SelectItem value="keep">{t.cjkKeep}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </section>
 
       <footer className="flex flex-col gap-2 text-xs text-muted-foreground">
         <p className="flex items-start gap-1.5">
