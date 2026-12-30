@@ -32,6 +32,15 @@ describe('ロゴとアイコン', () => {
     expect(readFileSync('brand/og.html', 'utf8').replace(/\s+/g, ' ')).toContain(wordmark.slice(0, 80));
   });
 
+  it('図柄の大きさと位置は、画面のロゴ・ファビコン・アイコン・OG 画像でそろっている', () => {
+    const places = (svg: string) => [...svg.matchAll(/transform="([^"]+)"/g)].map((m) => m[1]);
+    const logo = places(renderToStaticMarkup(<Logo />));
+    expect(logo).toHaveLength(2);
+    for (const file of ['public/favicon.svg', 'brand/icon.svg', 'brand/og.html']) {
+      expect(places(readFileSync(file, 'utf8')), file).toEqual(logo);
+    }
+  });
+
   it('書き出した HTML に出るロゴは、どれも文字入り', () => {
     for (const { body } of pages()) {
       const logos = [...body.matchAll(/<svg[^>]*viewBox="0 0 1024 1024".*?<\/svg>/gs)].map((m) => m[0]);
