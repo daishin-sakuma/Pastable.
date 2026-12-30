@@ -16,7 +16,7 @@ const en = {
   // 検索結果と共有カードに出る題と説明
   title: 'Pastable — Remove line breaks from copied PDF text',
   description:
-    'Remove stray line breaks and spaces from text copied out of a PDF. Paragraphs and indents stay. Reads images and scanned PDFs too. Free, runs in your browser.',
+    'Remove stray line breaks and spaces from text copied out of a PDF, keeping paragraphs and indents. Reads images and scans too. Free, in your browser.',
   tagline: 'Copy text from PDFs and images without stray line breaks or spaces.',
   theme: 'Theme',
   light: 'Light',
@@ -82,6 +82,25 @@ const en = {
       'When you copy text out of a PDF, every line of the page comes along as a line break. Sentences arrive chopped into pieces, with stray spaces and page numbers mixed in.',
       'Pastable tells the breaks that came from the page layout apart from the ones the writer intended. It joins the first kind and keeps the second, so the text pastes as clean paragraphs.',
     ],
+    casesTitle: 'When it helps',
+    cases: [
+      [
+        'Before pasting into a translator or an AI assistant',
+        'Sentences broken mid-line confuse translation tools and chat assistants. Joining the lines first lets them read each sentence whole.',
+      ],
+      [
+        'Quoting from papers and reports',
+        'Copy passages from a paper or a report into your notes with the paragraphs intact. Two-column pages are put back into reading order.',
+      ],
+      [
+        'Turning scans and photos into text',
+        'Scanned documents, screenshots and photos of a page become text you can edit.',
+      ],
+      [
+        'Moving text into notes or email',
+        'Page numbers and running headers are left out, so there is less to tidy up after pasting.',
+      ],
+    ] as [title: string, body: string][],
     featuresTitle: 'What it does',
     features: [
       [
@@ -109,6 +128,26 @@ const en = {
       'The cleaned-up text appears on the right. You can edit it there.',
       'Press Copy and paste it wherever you need it.',
     ],
+    rulesTitle: 'How it decides which breaks to join',
+    rulesIntro:
+      'A PDF records where every character sits, so Pastable can see where each line ends and how far away the next one starts. It decides from that.',
+    rules: [
+      [
+        'A line runs to the right edge of the page and wraps',
+        'Joined. English gets a single space; Japanese gets none.',
+      ],
+      ['A line stops short of the right edge', 'Kept, as a break the writer intended.'],
+      ['The gap between two lines is wider than the rest', 'Kept as a blank line.'],
+      ['The next line starts with an indent', 'Starts a new paragraph.'],
+      [
+        'A line starts with a bullet or a number',
+        'Each item stays separate. Only the wrapping inside an item is joined.',
+      ],
+      [
+        'A sentence continues across a page or a column',
+        'Joined, with the page number and header in between left out.',
+      ],
+    ] as [layout: string, handling: string][],
     faqTitle: 'Questions',
     faq: [
       [
@@ -185,7 +224,7 @@ export type Messages = typeof en;
 const ja: Messages = {
   title: 'Pastable — PDFコピペの余計な改行を消す整形ツール',
   description:
-    'PDFからコピーした文章の余計な改行や空白を取り除き、段落や字下げは残したまま、貼り付けやすい形に整えます。画像やスキャンしたPDFの文字認識（OCR）、縦書きにも対応。無料・登録不要で、ファイルはブラウザの外に送信されません。',
+    'PDFからコピーした文章の余計な改行や空白を取り除き、貼り付けやすく整える無料の整形ツール。画像やスキャンしたPDFの文字認識、縦書きにも対応。登録不要で、ファイルは送信されません。',
   tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
   theme: 'テーマ',
   light: 'ライト',
@@ -247,6 +286,25 @@ const ja: Messages = {
       'PDFの文章をコピーするとき、紙面の都合で挿入された行の折り返しが「改行」として解釈されてしまうことがあります。そのため、ただ行が変わっただけなのに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
       'Pastableは、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
     ],
+    casesTitle: 'こんなときに',
+    cases: [
+      [
+        '翻訳ツールや生成AIに貼り付けるとき',
+        '行の途中で文が切れていると、訳文や回答も不自然になります。先に改行をつないでおくと、文のまとまりが正しく伝わります。',
+      ],
+      [
+        '論文や資料から引用するとき',
+        '論文や報告書からコピーした文章を、段落の形を保ったままメモやレポートに貼り付けられます。二段組の紙面も、読む順に並べ直します。',
+      ],
+      [
+        'スキャンした書類や写真を文字にするとき',
+        '紙の書類のスキャン、スクリーンショット、写真に写った文章を、編集できる文字に変えられます。',
+      ],
+      [
+        'メモやメールに書き写すとき',
+        'ページ番号やヘッダーが混ざらないので、貼り付けたあとの手直しが少なくて済みます。',
+      ],
+    ],
     featuresTitle: 'できること',
     features: [
       [
@@ -274,13 +332,27 @@ const ja: Messages = {
       '右の「出力」に、整えた文章が表示されます。その場で手直しもできます。',
       '「コピー」を押して、貼り付けたい場所へ持っていきます。',
     ],
+    rulesTitle: '改行をつなぐか残すかの決め方',
+    rulesIntro:
+      'PDFは文字の位置を持っているので、行がどこで終わり、次の行とどれだけ離れているかが分かります。Pastableは、これを手がかりに判断します。',
+    rules: [
+      ['行が紙面の右端まで届いて折り返している', 'つなぎます。和文はそのまま、英文はスペースを1つ入れます。'],
+      ['行が右端に届かずに終わっている', '書き手が入れた改行とみて、残します。'],
+      ['行間がほかより広く空いている', '空行として残します。'],
+      ['次の行が字下げで始まっている', '新しい段落にします。'],
+      ['箇条書きの記号や番号で始まっている', '項目ごとに分け、項目の中の折り返しだけをつなぎます。'],
+      ['ページや段の切り替わりで文が続いている', 'つなぎます。あいだのページ番号やヘッダーは取り除きます。'],
+    ],
     faqTitle: 'よくある質問',
     faq: [
       [
         'ファイルや文章は、どこかに送信されますか？',
         'いいえ。ファイルの読み込みも文字認識も、すべてブラウザの中で行います。ファイルや文章がサーバーに送信されることはありません。',
       ],
-      ['無料で使えますか？', 'はい。無料で、登録も要りません。MITライセンスのオープンソースソフトウェアです。'],
+      [
+        '無料で使えますか？',
+        'はい。Pastableは無料の整形ツールで、登録も要りません。MITライセンスのオープンソースソフトウェアです。',
+      ],
       [
         'どんなファイルを読み込めますか？',
         'PDF、画像（PNG・JPEG・GIF・WebP・BMP）、テキストファイルです。文字の情報をもたないスキャンしたPDFは、文字認識で読み取ります。パスワードで保護されたPDFは開けません。',

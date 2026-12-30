@@ -189,14 +189,15 @@ function Pastable() {
       {/* 最初の画面は、道具だけで埋める。説明は、その下へスクロールすると出てくる */}
       <div className="flex min-h-svh flex-col gap-4 py-5 md:h-svh">
         <header className="flex items-start justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
+          {/* ページの題は、名前と、何をするものかの 1 文を合わせたもの（名前だけでは、何のページかが伝わらない） */}
+          <h1 className="flex flex-col gap-0.5">
             {/* アイコンは 21px（文字サイズ 18px より少し大きい）。文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、0.5px 下げてそろえる */}
-            <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
               <Logo className="size-[21px] translate-y-[0.5px]" />
               Pastable
-            </h1>
-            <p className="text-sm text-muted-foreground">{t.tagline}</p>
-          </div>
+            </span>{' '}
+            <span className="text-sm font-normal text-muted-foreground">{t.tagline}</span>
+          </h1>
           <div className="flex shrink-0 items-center gap-1">
             <SettingsMenu options={options} onChange={setOptions} />
           </div>

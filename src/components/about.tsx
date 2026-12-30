@@ -29,6 +29,16 @@ export function About() {
           ))}
         </div>
 
+        <h3 className="mt-14 font-semibold tracking-tight">{about.casesTitle}</h3>
+        <ul className="mt-5 grid gap-x-10 gap-y-7 sm:grid-cols-2">
+          {about.cases.map(([title, body]) => (
+            <li key={title}>
+              <h4 className="text-sm font-medium">{title}</h4>
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{body}</p>
+            </li>
+          ))}
+        </ul>
+
         <h3 className="mt-14 font-semibold tracking-tight">{about.featuresTitle}</h3>
         <ul className="mt-5 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
           {about.features.map(([title, body]) => (
@@ -53,6 +63,18 @@ export function About() {
             </li>
           ))}
         </ol>
+
+        <h3 className="mt-14 font-semibold tracking-tight">{about.rulesTitle}</h3>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{about.rulesIntro}</p>
+        {/* 紙面のようす → その扱い、の対応 */}
+        <dl className="mt-5 divide-y border-y text-sm">
+          {about.rules.map(([layout, handling]) => (
+            <div key={layout} className="grid gap-x-10 gap-y-1 py-3 md:grid-cols-2">
+              <dt className="font-medium">{layout}</dt>
+              <dd className="leading-6 text-muted-foreground">{handling}</dd>
+            </div>
+          ))}
+        </dl>
 
         <h3 className="mt-14 font-semibold tracking-tight">{about.faqTitle}</h3>
         <div className="mt-5 grid gap-x-10 gap-y-7 md:grid-cols-2">

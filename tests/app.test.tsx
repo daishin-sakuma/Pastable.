@@ -280,8 +280,10 @@ describe('画面', () => {
       screen.getByRole('heading', { level: 2, name: 'Remove the line breaks a PDF adds to copied text' }),
     ).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3 }).map((e) => e.textContent)).toEqual([
+      'When it helps',
       'What it does',
       'How to use it',
+      'How it decides which breaks to join',
       'Questions',
     ]);
     expect(screen.getByRole('heading', { level: 4, name: 'Are my files uploaded anywhere?' })).toBeTruthy();

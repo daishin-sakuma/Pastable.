@@ -61,11 +61,11 @@ describe('<head> のタグ', () => {
   });
 
   it('題と説明は、検索結果で途中までしか出ない長さにしない', () => {
-    // 目安：題は英語で 60 字、日本語で 30 字ほど。説明は英語で 160 字、日本語で 120 字ほど
+    // 目安：題は英語で 60 字、日本語で 30 字ほど。説明は英語で 150 字、日本語で 90 字ほど（幅にして 1000px ほど）
     expect(messages.en.title.length).toBeLessThanOrEqual(60);
-    expect(messages.en.description.length).toBeLessThanOrEqual(160);
+    expect(messages.en.description.length).toBeLessThanOrEqual(150);
     expect(messages.ja.title.length).toBeLessThanOrEqual(34);
-    expect(messages.ja.description.length).toBeLessThanOrEqual(120);
+    expect(messages.ja.description.length).toBeLessThanOrEqual(95);
   });
 });
 
@@ -74,6 +74,39 @@ describe('所有の確認', () => {
     // 言語ごとのページは index.html をもとに書き出すので、ここにあれば両方に入る。外すと確認が取り消される
     const head = readFileSync('index.html', 'utf8').split('</head>')[0];
     expect(head).toMatch(/<meta name="google-site-verification" content="[\w-]{20,}" \/>/);
+  });
+});
+
+describe('アイコンとウェブアプリマニフェスト', () => {
+  const head = readFileSync('index.html', 'utf8').split('</head>')[0];
+
+  it('ファビコンは PNG・SVG・ICO を、ホーム画面用のアイコンとマニフェストとあわせて指定する', () => {
+    expect(head).toContain('<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />');
+    expect(head).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />');
+    expect(head).toContain('<link rel="icon" href="/favicon.ico" sizes="32x32" />');
+    expect(head).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+    expect(head).toContain('<meta name="apple-mobile-web-app-title" content="Pastable" />');
+    expect(head).toContain('<link rel="manifest" href="/site.webmanifest" />');
+  });
+
+  it('マニフェストに、名前と、192px・512px のアイコンがある（ファイルの大きさも合っている）', () => {
+    const manifest = JSON.parse(readFileSync('public/site.webmanifest', 'utf8')) as {
+      name: string;
+      short_name: string;
+      start_url: string;
+      icons: { src: string; sizes: string; purpose: string }[];
+    };
+    expect(manifest).toMatchObject({ name: 'Pastable', short_name: 'Pastable', start_url: '/' });
+    expect(manifest.icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual([
+      '192x192 any',
+      '512x512 any',
+      '512x512 maskable',
+    ]);
+    for (const icon of [...manifest.icons, { src: '/favicon-96x96.png', sizes: '96x96' }]) {
+      // PNG の幅と高さは、先頭から 16 バイト目と 20 バイト目に入っている
+      const png = readFileSync(`public${icon.src}`);
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes);
+    }
   });
 });
 
@@ -149,8 +182,21 @@ describe('書き出す HTML', () => {
     for (const page of [en, ja]) {
       expect(page.body.match(/<h1[ >]/g)).toHaveLength(1);
       expect(page.body.match(/<h2[ >]/g)).toHaveLength(3);
-      expect(page.body.match(/<h3[ >]/g)).toHaveLength(3);
+      expect(page.body.match(/<h3[ >]/g)).toHaveLength(5);
     }
+  });
+
+  it('ページの題（h1）は、名前だけでなく、何をするものかの 1 文を含む', () => {
+    const heading = (html: string) => textOf(html.match(/<h1[ >].*?<\/h1>/s)?.[0] ?? '').trim();
+    expect(heading(en.body)).toBe('Pastable Copy text from PDFs and images without stray line breaks or spaces.');
+    expect(heading(ja.body)).toBe('Pastable PDFや画像の文章から、余計な改行や空白を取り除きます。');
+  });
+
+  it('題に使った言葉は、本文にも出てくる', () => {
+    const english = textOf(en.body).toLowerCase();
+    for (const word of ['pastable', 'remove', 'line breaks', 'copied', 'pdf', 'text']) expect(english).toContain(word);
+    const japanese = textOf(ja.body);
+    for (const word of ['Pastable', 'PDF', 'コピペ', '余計な改行', '整形ツール']) expect(japanese).toContain(word);
   });
 
   it('ほかの言語のページへ、たどれるリンクがある', () => {
