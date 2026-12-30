@@ -1,3 +1,5 @@
+import { cn } from 'cn';
+
 /** 輪郭のスクワークル（超楕円）。1024 × 1024 の枠いっぱい */
 const SQUIRCLE = 'M0 512C0 0 0 0 512 0s512 0 512 512 0 512-512 512S0 1024 0 512Z';
 
@@ -14,14 +16,14 @@ const MOVE = 'translate(17 7)';
 /**
  * Pastable のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じで、スクワークルの中に P を置いてある。
  * 色は画面のテーマに合わせて反転する。元の図柄にある「Pastable.」の文字は、この大きさでは読めないので入れていない。
- * 大きさは、隣に並べる文字の文字サイズと同じ（1em）。
+ * 大きさは、指定しなければ隣に並べる文字の文字サイズと同じ（1em）。
  */
-export function Logo({ className = '' }: { className?: string }) {
+export function Logo({ className }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 1024 1024"
-      className={`size-[1em] shrink-0 ${className}`}
+      className={cn('size-[1em] shrink-0', className)}
       aria-hidden="true"
     >
       <path className="fill-primary" d={SQUIRCLE} />
