@@ -54,6 +54,18 @@ export function LicensesDialog({
               >
                 {licenseText.trim()}
               </pre>
+              <p className="text-xs text-muted-foreground">
+                {t.brandBefore}
+                <a
+                  href={`${REPOSITORY}/blob/main/TRADEMARKS.md`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  {t.brandLink}
+                </a>
+                {t.brandAfter}
+              </p>
             </section>
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">{t.thirdParty}</h3>

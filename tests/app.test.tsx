@@ -322,6 +322,9 @@ describe('画面', () => {
     const dialog = screen.getByRole('dialog', { name: 'Licenses' });
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
+    // 名称とロゴは MIT の対象外であることと、その詳細へのリンク
+    expect(text).toContain('The Pastable name, logo and icon are not covered by the MIT License.');
+    expect(within(dialog).getByRole('link', { name: 'name and logo policy' }).getAttribute('href')).toMatch(/\/TRADEMARKS\.md$/);
     // 「オープンソースソフトウェアです」のそばに、ソースコードへのリンクがある
     expect(text).toContain('Pastable is open source under the MIT License. The source code is on GitHub.');
     const source = within(dialog).getByRole('link', { name: 'GitHub' });

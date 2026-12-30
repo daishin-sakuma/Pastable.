@@ -207,7 +207,9 @@ PNG と ICO は、上の SVG・HTML をブラウザで描いて書き出した�
 
 ## ライセンス
 
-[MIT License](./LICENSE)
+[MIT License](./LICENSE)（ソースコードとドキュメント）
+
+「Pastable」の名称、ロゴ、アイコンは MIT License の対象外です。独自の版を公開するときは、自分の名称とロゴに置き換えてください。詳しくは [TRADEMARKS.md](./TRADEMARKS.md) を参照してください。
 
 使用しているソフトウェアと書体のライセンス表記は、アプリの画面下の「ライセンス」（Licenses）から見られます。同梱しているすべてのパッケージのライセンス全文は、ビルド時に `third-party-licenses.txt` にまとめて配信します。
 
