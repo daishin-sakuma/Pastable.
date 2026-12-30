@@ -188,15 +188,15 @@ Google や Bing に登録を促すには、[Google Search Console](https://searc
 
 ### ロゴとアイコン
 
-元の図柄は `brand/mark.svg`（P の形と、その中の「Pastable.」）です。アイコンは、これをスクワークル（超楕円）の中に置いたものです。
+元の図柄は `brand/mark.svg`（P の形と、その中の「Pastable.」）です。アイコンは、これをスクワークル（超楕円）の中に置いたものです。「Pastable.」の文字は図柄の一部なので、小さく出すところ（ファビコン、画面の見出し）でも省きません。
 
 P は、外形の中央から少し右下にずらして置いています（右へ 17、下へ 7。枠は 1024）。左が直線で右が丸く、右下が欠けた形なので、外形の中央に置くと左上に寄って見えるためです。重心を枠の中心に合わせると右へ 34、下へ 14 になりますが、それでは右に寄りすぎて見えるので、その半分にしています。
 
-- `brand/icon.svg` — アイコン。文字が読める大きさで使うもの
+- `brand/icon.svg` — アイコン（PNG・ICO の元）
 - `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります。`og.html?lang=ja` で開くと、日本語のページ用の見た目になります
-- `public/favicon.svg` — ファビコン。小さくて文字が読めないので P だけにし、ブラウザの配色に合わせて白黒を反転します。画面の見出しのアイコン（`src/components/logo.tsx`）も同じ形です
-- `public/favicon-96x96.png` — SVG のファビコンを使えないブラウザと、検索結果に出るアイコン用（96px）
-- `public/favicon.ico` — 古いブラウザ用（16・32・48px）
+- `public/favicon.svg` — ファビコン。`brand/icon.svg` と同じ図柄で、ブラウザの配色に合わせて白黒を反転します。画面に出すロゴ（`src/components/logo.tsx`）も同じ形です
+- `public/favicon-96x96.png` — SVG のファビコンを使えないブラウザと、検索結果に出るアイコン用（96px。`brand/icon.svg` と同じ）
+- `public/favicon.ico` — 古いブラウザ用（16・32・48px。`brand/icon.svg` と同じ）
 - `public/apple-touch-icon.png` — iOS のホーム画面用（180px）。iOS が自分でスクワークルに切り抜くので、角まで塗った正方形にしてあります
 - `public/site.webmanifest` — ウェブアプリマニフェスト（ホーム画面に追加したときの名前とアイコン）
 - `public/icon-192.png`・`public/icon-512.png` — マニフェスト用のアイコン（`brand/icon.svg` と同じ）
