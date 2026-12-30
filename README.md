@@ -112,6 +112,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 ### デザイン
 
 - コンポーネントは [shadcn/ui](https://ui.shadcn.com)（Radix UI + Tailwind CSS）
+- 読み込み中の表示は [Loading UI](https://www.loading-ui.com) の Ripple（`src/components/loading-ui/`）
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
 - 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
 
@@ -123,7 +124,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 
 | | ライセンス |
 | --- | --- |
-| shadcn/ui、Radix UI、Tailwind CSS、tw-animate-css、cn、Heroicons、React | MIT |
+| shadcn/ui、Radix UI、Tailwind CSS、tw-animate-css、cn、Heroicons、Loading UI、React | MIT |
 | ONNX Runtime Web | MIT |
 | class-variance-authority、PDF.js、Tesseract.js、Tesseract の認識用データ | Apache-2.0 |
 | NDLOCR-Lite のモデル（国立国会図書館。改変せずに、利用時に取得） | CC BY 4.0。レイアウト認識モデルは DINOv3 を蒸留したバックボーンを使っているため、[DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) にも従う |

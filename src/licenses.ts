@@ -59,6 +59,13 @@ export const notices: Notice[] = [
     url: 'https://heroicons.com',
   },
   {
+    name: 'Loading UI',
+    use: { en: 'Loading indicator (Ripple)', ja: '読み込み中の表示（Ripple）' },
+    license: 'MIT',
+    copyright: 'Copyright (c) 2026 Bartosz Zagrodzki',
+    url: 'https://www.loading-ui.com',
+  },
+  {
     name: 'Figtree',
     use: { en: 'Font for Latin text, via Fontsource', ja: '欧文フォント（Fontsource 経由）' },
     license: 'SIL Open Font License 1.1',

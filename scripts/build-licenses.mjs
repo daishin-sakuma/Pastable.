@@ -11,6 +11,16 @@ const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
 // 開発依存だが、生成した CSS やコンポーネントのコードが配布物に入るもの
 const BUILD_TIME = ['tailwindcss', 'shadcn'];
 
+// パッケージとしてではなく、コードを写して使っているもの
+const COPIED = [
+  {
+    name: 'Loading UI (Ripple)',
+    license: 'MIT',
+    source: 'https://github.com/turbostarter/loading-ui',
+    file: 'src/components/loading-ui/LICENSE.md',
+  },
+];
+
 // パッケージ直下以外にライセンスファイルを持つもの（pdf.js が同梱する対応表・書体・デコーダ）
 const EXTRA_DIRS = { 'pdfjs-dist': ['cmaps', 'standard_fonts', 'wasm', 'iccs'] };
 
@@ -51,6 +61,20 @@ for (const name of [...names].sort((a, b) => a.localeCompare(b))) {
   );
 }
 
+for (const item of COPIED) {
+  sections.push(
+    [
+      '='.repeat(78),
+      `${item.name} (copied into the source)`,
+      `License: ${item.license}`,
+      `Source: ${item.source}`,
+      '='.repeat(78),
+      '',
+      readFileSync(join(root, item.file), 'utf8').trim(),
+    ].join('\n'),
+  );
+}
+
 const header = `Third-party notices for Pastable
 
 Pastable itself is released under the MIT License (see /LICENSE in the source
@@ -82,4 +106,4 @@ jsDelivr CDN:
 const out = join(root, 'public');
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'third-party-licenses.txt'), `${header}\n${sections.join('\n\n\n')}\n`);
-console.log(`ライセンス一覧を public/third-party-licenses.txt に書き出しました（${sections.length} パッケージ）`);
+console.log(`ライセンス一覧を public/third-party-licenses.txt に書き出しました（${sections.length} 件）`);

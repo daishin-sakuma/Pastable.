@@ -1,6 +1,5 @@
 import {
   ArrowDownTrayIcon,
-  ArrowPathIcon,
   ArrowUpTrayIcon,
   CheckIcon,
   ClipboardDocumentIcon,
@@ -15,6 +14,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LanguageToggle } from '@/components/language-toggle';
 import { LicensesDialog } from '@/components/licenses-dialog';
+import { Ripple } from '@/components/loading-ui/ripple';
 import { ModeToggle } from '@/components/mode-toggle';
 import { OptionsMenu } from '@/components/options-menu';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -308,7 +308,7 @@ function Pastable() {
               )}
               {busy ? (
                 <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
-                  <ArrowPathIcon className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                  <Ripple className="size-5 shrink-0" aria-hidden="true" />
                   {t.status(status)}
                 </p>
               ) : (

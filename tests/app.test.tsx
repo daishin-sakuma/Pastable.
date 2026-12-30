@@ -142,7 +142,7 @@ describe('画面', () => {
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
     expect(text).toContain('Permission is hereby granted, free of charge');
-    for (const name of ['shadcn/ui', 'Radix UI', 'Tailwind CSS', 'Heroicons', 'Figtree', 'Zen Kaku Gothic New', 'PDF.js', 'Tesseract.js']) {
+    for (const name of ['shadcn/ui', 'Radix UI', 'Tailwind CSS', 'Heroicons', 'Loading UI', 'Figtree', 'Zen Kaku Gothic New', 'PDF.js', 'Tesseract.js']) {
       expect(text).toContain(name);
     }
     expect(text).toContain('SIL Open Font License 1.1');
