@@ -3,8 +3,8 @@
 @import "shadcn/tailwind.css";
 
 /* 書体は自前で配信する（外部のフォント配信サービスへは接続しない）。
-   欧文は Figtree。和文の Zen Kaku Gothic New は fonts-ja.css にあり、画面の表示を待たせないよう後から読み込む。 */
-@import "@fontsource-variable/figtree";
+   欧文は Figtree（fonts-latin.css）。和文の Zen Kaku Gothic New は fonts-ja.css にあり、画面の表示を待たせないよう後から読み込む。 */
+@import "./fonts-latin.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -57,7 +57,8 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
+  /* 角の丸みのもと。shadcn の既定（0.625rem）だと丸みが強く見えるので、控えめにしている */
+  --radius: 0.375rem;
 }
 
 .dark {
