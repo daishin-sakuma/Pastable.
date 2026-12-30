@@ -185,7 +185,7 @@ describe('画面', () => {
   it('前に選んだ言語で表示し、英語にも戻せる', () => {
     localStorage.setItem('pastable:lang', 'ja');
     render(<App />);
-    expect(screen.getByRole('button', { name: 'ファイルを選ぶ' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ファイルを追加' })).toBeTruthy();
     openMenu('設定');
     fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
@@ -193,7 +193,7 @@ describe('画面', () => {
     cleanup();
     localStorage.setItem('pastable:lang', 'en');
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
   });
 
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {
