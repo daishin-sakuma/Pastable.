@@ -3,21 +3,18 @@ import {
   ArrowUpTrayIcon,
   CheckIcon,
   ClipboardDocumentIcon,
-  DocumentTextIcon,
   ExclamationTriangleIcon,
-  PhotoIcon,
   SparklesIcon,
   TrashIcon,
-  XMarkIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { FileItem } from '@/components/file-item';
 import { LanguageToggle } from '@/components/language-toggle';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { Ripple } from '@/components/loading-ui/ripple';
 import { ModeToggle } from '@/components/mode-toggle';
 import { OptionsMenu } from '@/components/options-menu';
 import { ThemeProvider } from '@/components/theme-provider';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
@@ -113,6 +110,14 @@ function Pastable() {
     return { text: texts.join('\n\n'), stats };
   }, [files, raw, options]);
 
+  // 一覧から外れた画像は、表示用の URL を破棄してメモリを返す
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const live = new Set(files.flatMap((f) => (f.preview ? [f.preview] : [])));
+    for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
+    previews.current = live;
+  }, [files]);
+
   // 入力や設定が変わったら、手で直した内容は捨てて作り直す
   useEffect(() => setEdited(null), [result]);
 
@@ -140,7 +145,11 @@ function Pastable() {
         else failed.push({ kind: 'damaged', name: file.name });
       }
     }
-    if (jobId.current !== job) return;
+    if (jobId.current !== job) {
+      // 読み込んでいるあいだにクリアされた。表示用の画像の URL を残さない
+      for (const f of loaded) if (f.preview) URL.revokeObjectURL(f.preview);
+      return;
+    }
     setFiles((prev) => [...prev, ...loaded]);
     setFailures(failed);
     setStatus(null);
@@ -199,7 +208,7 @@ function Pastable() {
 
   return (
     <div
-      className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6"
+      className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6 md:h-svh"
       onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
@@ -234,7 +243,8 @@ function Pastable() {
         </div>
       </header>
 
-      <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2">
+      {/* 2 列のときは、枠の高さを画面に収め、長い文章や広げた画像はそれぞれの枠の中で動かして見る */}
+      <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
         <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
           {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「元の文章」の枠だけ */}
           {dragging && (
@@ -286,23 +296,11 @@ function Pastable() {
               {files.length > 0 && (
                 <ul className="flex flex-col gap-2">
                   {files.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3">
-                      {f.kind === 'image' ? (
-                        <PhotoIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      ) : (
-                        <DocumentTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
-                      <Badge variant="secondary">{t.fileInfo(f)}</Badge>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t.remove(f.name)}
-                        onClick={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
-                      >
-                        <XMarkIcon />
-                      </Button>
-                    </li>
+                    <FileItem
+                      key={f.preview ?? `${f.name}-${i}`}
+                      file={f}
+                      onRemove={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
+                    />
                   ))}
                 </ul>
               )}
