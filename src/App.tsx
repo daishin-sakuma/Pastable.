@@ -186,7 +186,8 @@ function Pastable() {
     >
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          {/* アイコンは文字と同じ高さ。下端をベースラインに、上端を大文字の上端にそろえる */}
+          <h1 className="flex items-baseline gap-1.5 text-lg font-semibold tracking-tight">
             <Logo />
             Pastable
           </h1>
