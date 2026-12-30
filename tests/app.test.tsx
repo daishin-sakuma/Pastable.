@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** 画面のスモークテスト：文章を入れると整えた結果が表示され、設定・テーマ・言語の切り替え・ライセンス表示が働く。 */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
 
@@ -10,12 +10,16 @@ afterEach(() => {
   document.documentElement.classList.remove('dark');
 });
 
-/** 右上のボタンからメニューを開く。 */
-const openMenu = (name: string) =>
-  fireEvent.pointerDown(screen.getByRole('button', { name }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+/** 右上のボタンから設定を開く。 */
+const openMenu = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
-// メニューを開いているあいだは、ほかの部分が支援技術から隠れるので、隠れた要素も探す
-const closeMenu = () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+const closeMenu = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+/** 横に並んだ切り替えの、選択肢と選ばれているかどうか。 */
+const choices = (name: string) =>
+  within(screen.getByRole('radiogroup', { name }))
+    .getAllByRole('radio')
+    .map((e) => [e.textContent, e.getAttribute('aria-checked')]);
 
 const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement;
 
@@ -44,28 +48,34 @@ describe('画面', () => {
     const input = screen.getByRole('textbox', { name: 'Original text' }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: '\u3000これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n\u3000次の段落である。' } });
     expect(output().value).toBe('\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。');
-    // 設定は右上のメニューにまとめてある。選んでもメニューは閉じず、続けて変えられる
-    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    // 設定は右上のボタンから開く。変えても閉じず、続けて変えられる
+    expect(screen.queryByRole('switch')).toBeNull();
     openMenu('Settings');
-    const indent = () => screen.getByRole('menuitemcheckbox', { name: 'Keep indents' });
+    const indent = () => screen.getByRole('switch', { name: 'Keep indents' });
     expect(indent().getAttribute('aria-checked')).toBe('true');
     fireEvent.click(indent());
     expect(indent().getAttribute('aria-checked')).toBe('false');
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
+    // 入・切のものはスイッチ、いくつかから選ぶものは横に並んだ切り替え
+    const cleanup = screen.getByRole('region', { name: 'Cleanup' });
+    expect(within(cleanup).getAllByRole('switch').map((e) => e.getAttribute('aria-labelledby') ?? document.querySelector(`label[for="${e.id}"]`)?.textContent)).toEqual([
       'Keep indents',
       'Keep blank lines',
       'Remove headers and page numbers',
       'Rejoin words split across lines',
     ]);
-    // 同じメニューに並ぶ言語とテーマの選択肢を除いた、先頭の 3 つ
-    expect(screen.getAllByRole('menuitemradio').slice(0, 3).map((e) => [e.textContent, e.getAttribute('aria-checked')])).toEqual([
-      ['Auto (remove stray ones)', 'true'],
+    expect(choices('Spaces between Japanese characters')).toEqual([
+      ['Auto', 'true'],
       ['Remove all', 'false'],
       ['Keep all', 'false'],
     ]);
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Keep all' }));
-    expect(screen.getByRole('menuitemradio', { name: 'Keep all' }).getAttribute('aria-checked')).toBe('true');
+    expect(cleanup.textContent).toContain('Removes only the spaces left behind by page layout.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep all' }));
+    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep all', 'true']);
+    expect(cleanup.textContent).toContain('Leaves every space as it is.');
+    // 選ばれているものをもう一度押しても、選択は外れない
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep all' }));
+    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep all', 'true']);
     expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({ keepIndent: false, cjkSpaces: 'keep' });
   });
 
@@ -101,27 +111,24 @@ describe('画面', () => {
     expect(buttons).toEqual(['Settings']);
     expect(document.querySelector('footer')).toBeNull();
     openMenu('Settings');
-    expect(screen.getAllByRole('menuitemradio').map((e) => e.textContent)).toEqual([
-      'Auto (remove stray ones)',
-      'Remove all',
-      'Keep all',
-      'English',
-      '日本語',
-      'Light',
-      'Dark',
-      'System',
+    const display = screen.getByRole('region', { name: 'Display' });
+    expect(within(display).getAllByRole('radiogroup').map((g) => within(g).getAllByRole('radio').map((e) => e.textContent))).toEqual([
+      ['English', '日本語'],
+      ['Light', 'Dark', 'System'],
     ]);
-    expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Licenses']);
+    expect(choices('Language')[0]).toEqual(['English', 'true']);
+    expect(choices('Theme')[2]).toEqual(['System', 'true']);
+    expect(screen.getByRole('button', { name: 'Licenses' })).toBeTruthy();
   });
 
   it('設定からテーマを切り替えられる。選んでもメニューは閉じない', () => {
     render(<App />);
     openMenu('Settings');
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(localStorage.getItem('pastable:theme')).toBe('dark');
-    expect(screen.getByRole('menuitemradio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+    expect(choices('Theme')[1]).toEqual(['Dark', 'true']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 
@@ -140,9 +147,11 @@ describe('画面', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(document.title).toBe('Pastable — Clean text from PDFs and images');
     openMenu('Settings');
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '日本語' }));
-    // メニューは開いたままで、その場で日本語になる
-    expect(screen.getByRole('menuitem', { name: 'ライセンス' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '日本語' }));
+    // 設定は開いたままで、その場で日本語になる
+    expect(screen.getByRole('region', { name: '整え方' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '表示' })).toBeTruthy();
+    expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
     expect(document.documentElement.lang).toBe('ja');
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
@@ -153,7 +162,7 @@ describe('画面', () => {
       /^3 段落 · \d+ 文字 · 改行を 13 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
     );
     openMenu('設定');
-    expect(screen.getByRole('menuitemcheckbox', { name: '字下げを残す' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '字下げを残す' })).toBeTruthy();
     closeMenu();
     expect(screen.getByRole('button', { name: 'クリア' })).toBeTruthy();
   });
@@ -163,7 +172,7 @@ describe('画面', () => {
     render(<App />);
     expect(screen.getByRole('button', { name: 'ファイルを選ぶ' })).toBeTruthy();
     openMenu('設定');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'ライセンス' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
     cleanup();
@@ -175,7 +184,7 @@ describe('画面', () => {
   it('ライセンスの一覧に、このアプリと使用している部品・アイコン・書体の表記が出る', () => {
     render(<App />);
     openMenu('Settings');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Licenses' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Licenses' }));
     const dialog = screen.getByRole('dialog');
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
