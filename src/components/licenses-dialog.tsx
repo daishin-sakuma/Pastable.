@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/i18n';
 import { notices } from '@/licenses';
+import { REPOSITORY } from '@/urls';
 
 /** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。設定のメニューから開く。 */
 export function LicensesDialog({
@@ -30,13 +31,27 @@ export function LicensesDialog({
       >
         <DialogHeader className="border-b p-5 pr-12">
           <DialogTitle>{t.licenses}</DialogTitle>
-          <DialogDescription>{t.licensesIntro}</DialogDescription>
+          <DialogDescription>
+            {t.licensesIntroBefore}
+            <a
+              href={REPOSITORY}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              GitHub
+            </a>
+            {t.licensesIntroAfter}
+          </DialogDescription>
         </DialogHeader>
         <div className="max-h-[65vh] overflow-y-auto">
           <div className="flex flex-col gap-6 p-5">
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Pastable</h3>
-              <pre lang="en" className="rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
+              <pre
+                lang="en"
+                className="rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground"
+              >
                 {licenseText.trim()}
               </pre>
             </section>

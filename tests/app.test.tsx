@@ -238,6 +238,9 @@ describe('画面', () => {
     expect(screen.getByRole('button', { name: 'ファイルを追加' })).toBeTruthy();
     openMenu('設定');
     fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'PastableはMITライセンスのオープンソースソフトウェアです。ソースコードはGitHubで公開しています。',
+    );
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
     cleanup();
@@ -312,6 +315,11 @@ describe('画面', () => {
     const dialog = screen.getByRole('dialog');
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
+    // 「オープンソースソフトウェアです」のそばに、ソースコードへのリンクがある
+    expect(text).toContain('Pastable is open source under the MIT License. The source code is on GitHub.');
+    const source = within(dialog).getByRole('link', { name: 'GitHub' });
+    expect(source.getAttribute('href')).toBe('https://github.com/daishin-sakuma/pastable');
+    expect(source.getAttribute('target')).toBe('_blank');
     expect(text).toContain('Permission is hereby granted, free of charge');
     for (const name of [
       'shadcn/ui',

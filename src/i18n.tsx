@@ -68,7 +68,9 @@ const en = {
     keep: 'Leaves every space as it is.',
   },
   licenses: 'Licenses',
-  licensesIntro: 'Pastable is open source under the MIT License. It uses the software and fonts listed below.',
+  // 途中の「GitHub」が、ソースコードへのリンクになる
+  licensesIntroBefore: 'Pastable is open source under the MIT License. The source code is on ',
+  licensesIntroAfter: '. It uses the software and fonts listed below.',
   thirdParty: 'Third-party software and fonts',
   fullTextBefore: 'Every bundled package and the full license texts are listed in ',
   fullTextAfter: '.',
@@ -233,8 +235,8 @@ const ja: Messages = {
     keep: 'スペースをそのまま残します。',
   },
   licenses: 'ライセンス',
-  licensesIntro:
-    'PastableはMITライセンスのオープンソースソフトウェアです。以下のソフトウェアとフォントを使用しています。',
+  licensesIntroBefore: 'PastableはMITライセンスのオープンソースソフトウェアです。ソースコードは',
+  licensesIntroAfter: 'で公開しています。以下のソフトウェアとフォントを使用しています。',
   thirdParty: '使用しているソフトウェアとフォント',
   fullTextBefore: 'すべてのパッケージの一覧とライセンスの全文は',
   fullTextAfter: 'にあります。',
