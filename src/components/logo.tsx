@@ -1,16 +1,24 @@
-import { ClipboardDocumentCheckIcon } from '@heroicons/react/16/solid';
+/** 輪郭のスクワークル（超楕円）。1024 × 1024 の枠いっぱい */
+const SQUIRCLE = 'M0 512C0 0 0 0 512 0s512 0 512 512 0 512-512 512S0 1024 0 512Z';
+
+/** 図柄の P。brand/mark.svg と同じ輪郭 */
+const P =
+  'M545.227,172.882H187.495c-4.796,0-8.684,3.888-8.684,8.684v660.868c0,4.796,3.888,8.684,8.684,8.684h351.827c4.796,0,8.684-3.888,8.684-8.684v-55.663c0-4.717,3.766-8.545,8.481-8.675,151.347-4.164,274.939-119.433,292.138-267.171C870.251,325.168,732.239,172.882,545.227,172.882Z';
 
 /**
- * Pastable のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じ図柄で、
- * 濃い角丸の四角に、チェックの付いたクリップボードを抜いてある。色は画面のテーマに合わせて反転する。
+ * Pastable のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じで、スクワークルの中に P を置いてある。
+ * 色は画面のテーマに合わせて反転する。元の図柄にある「Pastable.」の文字は、この大きさでは読めないので入れていない。
  */
 export function Logo({ className = '' }: { className?: string }) {
   return (
-    <span
-      className={`grid size-6 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground ${className}`}
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 1024 1024"
+      className={`size-6 shrink-0 ${className}`}
       aria-hidden="true"
     >
-      <ClipboardDocumentCheckIcon className="size-4" />
-    </span>
+      <path className="fill-primary" d={SQUIRCLE} />
+      <path className="fill-primary-foreground" d={P} />
+    </svg>
   );
 }

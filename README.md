@@ -116,6 +116,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
+- `brand/` — ロゴの元データ（下の「ロゴとアイコン」を参照）
 - `src/i18n.tsx` — 画面の文言（英語・日本語）と言語の切り替え
 - `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
 - `src/licenses.ts`・`scripts/build-licenses.mjs` — ライセンス表記
@@ -127,6 +128,19 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
 - 並べ替えのつまみ（点が 6 つのアイコン）だけは Heroicons にない形なので、同じ寸法と塗り方に合わせて `src/components/icons/grip-vertical.tsx` に描いてあります
 - 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
+
+### ロゴとアイコン
+
+元の図柄は `brand/mark.svg`（P の形と、その中の「Pastable.」）です。アイコンは、これをスクワークル（超楕円）の中に置いたものです。
+
+- `brand/icon.svg` — アイコン。文字が読める大きさで使うもの
+- `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります
+- `public/favicon.svg` — ファビコン。小さくて文字が読めないので P だけにし、ブラウザの配色に合わせて白黒を反転します。画面の見出しのアイコン（`src/components/logo.tsx`）も同じ形です
+- `public/favicon.ico` — SVG のファビコンを使えないブラウザ用（16・32・48px）
+- `public/apple-touch-icon.png` — iOS のホーム画面用（180px）。iOS が自分でスクワークルに切り抜くので、角まで塗った正方形にしてあります
+- `public/og.png` — OG 画像。`index.html` の `og:image` と `og:url` は本番の URL を直接書いているので、URL が変わったら書き換えてください
+
+PNG と ICO は、上の SVG・HTML をブラウザで描いて書き出したものです。図柄を変えたら作り直してください。
 
 ## ライセンス
 
