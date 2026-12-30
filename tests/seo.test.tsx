@@ -1,4 +1,5 @@
 /** 検索エンジンと共有カードに向けた出力：言語ごとの URL、<head> のタグ、構造化データ、サイトマップ、書き出す HTML。 */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { files, pages } from '../src/entry-server';
 import { messages } from '../src/i18n';
@@ -65,6 +66,14 @@ describe('<head> のタグ', () => {
     expect(messages.en.description.length).toBeLessThanOrEqual(160);
     expect(messages.ja.title.length).toBeLessThanOrEqual(34);
     expect(messages.ja.description.length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe('所有の確認', () => {
+  it('Google Search Console の確認用のタグが、どのページの <head> にも入る', () => {
+    // 言語ごとのページは index.html をもとに書き出すので、ここにあれば両方に入る。外すと確認が取り消される
+    const head = readFileSync('index.html', 'utf8').split('</head>')[0];
+    expect(head).toMatch(/<meta name="google-site-verification" content="[\w-]{20,}" \/>/);
   });
 });
 

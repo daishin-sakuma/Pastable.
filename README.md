@@ -163,7 +163,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - 本番の URL は `src/urls.ts` の `ORIGIN` に書いてあります。URL が変わったら、ここを書き換えます
 - `vercel.json` で、`/ja` を `/ja/` にそろえ、名前に内容のハッシュが入るファイル（`/assets/`）を長く保存させています
 
-Google や Bing に登録を促すには、[Google Search Console](https://search.google.com/search-console) と [Bing Webmaster Tools](https://www.bing.com/webmasters) に URL を登録し、サイトマップ（`/sitemap.xml`）を送信します。所有の確認に HTML のタグを使うときは、`index.html` の `<head>` に足してください。
+Google や Bing に登録を促すには、[Google Search Console](https://search.google.com/search-console) と [Bing Webmaster Tools](https://www.bing.com/webmasters) に URL を登録し、サイトマップ（`/sitemap.xml`）を送信します。Google Search Console の所有の確認には、`index.html` の `<head>` にある `google-site-verification` のタグを使っています（外すと確認が取り消されます）。
 
 ### バージョン
 
