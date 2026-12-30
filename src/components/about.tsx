@@ -1,6 +1,5 @@
 import {
   ArrowTopRightOnSquareIcon,
-  ArrowTurnDownLeftIcon,
   BackspaceIcon,
   Bars3BottomLeftIcon,
   DocumentMinusIcon,
@@ -9,6 +8,7 @@ import {
   ViewfinderCircleIcon,
 } from '@heroicons/react/16/solid';
 import { useId, useRef, useState } from 'react';
+import { Demo } from '@/components/demo';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { Logo } from '@/components/logo';
 import { languages, useI18n } from '@/i18n';
@@ -39,42 +39,6 @@ function Row({ title, children }: { title: string; children: React.ReactNode }) 
 }
 
 /**
- * 整形の例。PDF からコピーしたままの文章（入力）と、整えたあとの文章（出力）を上下に並べ、あいだにロゴを置く。
- * 出力は、入力を実際に整形した結果と同じ（テストで確かめている）。
- */
-function Demo() {
-  const { t } = useI18n();
-  const { label, before, after } = t.about.demo;
-  const caption = 'text-xs font-medium text-muted-foreground';
-  return (
-    <figure className="rounded-xl border bg-card" aria-label={label}>
-      <div className="p-5 sm:p-6">
-        <p className={caption}>{t.original}</p>
-        <p className="mt-3 text-sm leading-7">
-          {before.map((line, index) => (
-            <span key={index} className="flex min-h-7 items-center gap-1.5 whitespace-pre">
-              {/* ページ番号（数字と記号だけの行）は、取り除かれるものとして薄く出す */}
-              <span className={/\p{L}/u.test(line) ? undefined : 'text-muted-foreground'}>{line}</span>
-              {/* 行の終わりごとに入っている改行 */}
-              {index < before.length - 1 && (
-                <ArrowTurnDownLeftIcon className="size-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-              )}
-            </span>
-          ))}
-        </p>
-      </div>
-      <div className="relative border-t">
-        <Logo className="absolute top-0 left-1/2 size-9 -translate-x-1/2 -translate-y-1/2 rounded-[30%] ring-4 ring-card" />
-      </div>
-      <div className="p-5 pt-7 sm:p-6 sm:pt-8">
-        <p className={caption}>{t.cleaned}</p>
-        <p className="mt-3 text-sm leading-7 whitespace-pre-wrap">{after}</p>
-      </div>
-    </figure>
-  );
-}
-
-/**
  * 道具の下に置く説明：何をするものか、できること、使い方、よくある質問。いちばん下に、ライセンスなどへのリンクを置く。
  * 最初の画面は道具だけで埋まるので、下へスクロールすると出てくる。
  * 検索から来た人と検索エンジンに、このページが何のページかを文章で伝える。
@@ -88,7 +52,7 @@ export function About() {
   return (
     <>
       <section className="border-t" aria-labelledby={`${id}-about`}>
-        {/* 何をするものか。左に言葉、右に例 */}
+        {/* 何をするものか。左に言葉、右に、入力と出力を見比べる例 */}
         <div className="grid items-center gap-x-16 gap-y-10 py-16 sm:py-20 lg:grid-cols-2">
           <div>
             <Logo className="size-11" />

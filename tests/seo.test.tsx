@@ -26,7 +26,7 @@ describe('説明のセクションの例', () => {
     }
   });
 
-  it('例は図として出し、入力と出力のあいだにロゴを置く', () => {
+  it('例は図として出し、入力と出力の境目にロゴを置く。書き出した HTML では、境目はまんなか', () => {
     for (const { lang, body } of pages()) {
       const { demo } = messages[lang].about;
       const figure = body.match(/<figure[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/figure>/s);
@@ -34,12 +34,17 @@ describe('説明のセクションの例', () => {
       expect(figure?.[2]).toContain(demo.before[0]);
       expect(figure?.[2]).toContain(demo.after.split('\n')[0]);
       // 入力 → ロゴ → 出力 の順
-      const [input, logo, output] = [messages[lang].original, 'viewBox="0 0 1024 1024"', messages[lang].cleaned].map(
-        (mark) => figure?.[2].indexOf(mark) ?? -1,
-      );
+      const [input, logo, output] = [
+        `>${messages[lang].original}<`,
+        'viewBox="0 0 1024 1024"',
+        `>${messages[lang].cleaned}<`,
+      ].map((mark) => figure?.[2].indexOf(mark) ?? -1);
       expect(input).toBeGreaterThanOrEqual(0);
       expect(logo).toBeGreaterThan(input);
       expect(output).toBeGreaterThan(logo);
+      expect(figure?.[2]).toContain('role="slider"');
+      expect(figure?.[2]).toContain(`aria-label="${demo.slider}"`);
+      expect(figure?.[2]).toContain('aria-valuenow="50"');
     }
   });
 });

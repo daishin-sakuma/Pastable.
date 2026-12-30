@@ -128,7 +128,8 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
   - `ndl/` — NDLOCR-Lite。`pipeline.ts` が行の検出と文字認識の手順、`models.ts` がモデルの取得、`worker.ts` が別スレッドでの実行
   - `preprocess.ts` — Tesseract の前処理（白抜き文字の反転、縦書きの判定）
 - `src/App.tsx` — 画面
-- `src/components/about.tsx` — 道具の下に置く説明（整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
+- `src/components/about.tsx` — 道具の下に置く説明（整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）
+- `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは押した場所へ動いてそのまま引け、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
 - `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）

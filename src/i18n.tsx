@@ -83,6 +83,7 @@ const en = {
     ],
     demo: {
       label: 'Example: text copied from a PDF, before and after cleaning up',
+      slider: 'Divider between the original and the cleaned-up text',
       before: [
         'Text in a PDF is wrapped to fit the',
         'page. Copy it, and every line ends',
@@ -301,6 +302,7 @@ const ja: Messages = {
     ],
     demo: {
       label: '整形の例：PDFからコピーした文章と、整えたあとの文章',
+      slider: '入力と出力の境目',
       before: [
         'PDFの文章は、紙面の幅に合わ',
         'せて折り返されています。その',
