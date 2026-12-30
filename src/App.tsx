@@ -31,21 +31,32 @@ import type { LoadFailure } from './i18n';
 import { isSupported, loadFile } from './process';
 import type { LoadedFile, LoadStatus } from './process';
 
-// 和文と欧文の両方で、折り返し・字下げ・ページ番号・行末ハイフンの扱いが分かる見本
+/**
+ * サンプル。紙面の 1 行の長さで折り返し、途中にページの切れ目（ページ番号）をはさんだ文章。
+ * 和文の折り返し、字下げ、ページをまたぐ文、意図した空行、行末のハイフンで分かれた英単語を含む。
+ */
 const SAMPLE = [
-  '　文書を紙面に収めるとき、行は版面の幅に合わせて折り返さ',
-  'れる。この折り返しは読み手のためのものであり、書き手が意',
-  '図した改行ではない。ところが、PDFから文章をコピーすると、',
-  '折り返しの位置に改行や空白が残ってしまうことが多い。',
-  '　段落の切れ目は、行が右端に届かずに終わっているかどう',
-  'かで見分けられる。字下げや空行のように、書き手が意図し',
-  'て入れたものは、貼り付けた先にもそのまま残る。',
+  '　紙面に組まれた文章は、行の幅に合わせて折り返される。',
+  '折り返しは読み手の目を助けるためのもので、書き手が打っ',
+  'た改行ではない。ところがPDFから文章をコピーすると、行',
+  'の変わり目ごとに改行や空白がまぎれ込み、ひと続きの文が',
+  '細切れになってしまう。',
+  '　Pastableは、紙面の都合で生まれた改行だけを見分けて、',
+  '文をもとの姿につなぎ直す。段落の変わり目や字下げ、空行',
+  'のように、書き手が意図して入れたものは、そのまま残す。',
+  'ページ番号やヘッダーのように、紙の上でしか意味を持たな',
   '',
   '- 12 -',
   '',
-  'When a document is laid out on a page, each line is bro-',
-  'ken to fit the width of the text block. These breaks exist',
-  'for the reader and carry no meaning of their own.',
+  'いものは取り除く。文がページをまたいでいても、切れ目は',
+  '残らない。',
+  '',
+  'When text is set on a page, each line breaks where the',
+  'column ends. Those breaks help the eye; the writer',
+  'never put them there. Pastable joins the lines again,',
+  'mends words split by a hyphen, and leaves out page num-',
+  'bers and running headers. Every paragraph, indent and',
+  'blank line the writer intended stays in place.',
 ].join('\n');
 
 const OPTIONS_KEY = 'pastable:options';
