@@ -36,7 +36,7 @@ const en = {
   originalImage: (name: string) => `Original image: ${name}`,
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
-  inputPlaceholder: 'Drop a PDF or image, or choose files.\n\nYou can also paste copied text or a screenshot.',
+  inputPlaceholder: 'Drop a PDF or image, or paste text.',
   outputPlaceholder: 'Cleaned-up text appears here. You can edit it before copying.',
   moreFiles: 'Drop or choose more files to add them.',
   dropOverlay: 'Drop to add',
@@ -132,8 +132,7 @@ const ja: Messages = {
   originalImage: (name) => `${name} の元の画像`,
   zoomIn: '拡大',
   zoomOut: '縮小',
-  inputPlaceholder:
-    'PDF や画像をドロップするか、ファイルを選んでください。\n\nコピーした文章やスクリーンショットの貼り付けもできます。',
+  inputPlaceholder: 'PDF や画像をドロップするか、文章を貼り付けてください。',
   outputPlaceholder: '結果がここに表示されます。そのまま編集もできます。',
   moreFiles: 'ファイルは続けて追加できます。',
   dropOverlay: 'ドロップして追加',
