@@ -21,7 +21,14 @@ import type { CjkSpaceMode, Options } from '@/core';
 import { languages, useI18n } from '@/i18n';
 import type { Lang } from '@/i18n';
 
-const toggles = ['keepIndent', 'keepBlankLines', 'stripHeaderFooter', 'dehyphenate'] as const;
+const toggles = [
+  'joinLines',
+  'keepIndent',
+  'keepBlankLines',
+  'stripHeaderFooter',
+  'dehyphenate',
+  'wideSymbols',
+] as const;
 
 /** いくつかの選択肢から 1 つを選ぶ、横に並んだ切り替え（shadcn の Tabs）。 */
 function Choice<T extends string>({

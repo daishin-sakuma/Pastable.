@@ -211,9 +211,38 @@ function fixCjkSpaces(line: Line, options: Options, source: SourceKind): string 
  */
 export function fixOcrText(text: string): string {
   return text
+    .replace(/～/g, '〜')
     .replace(/^[ー一]\s*(?=[0-9０-９])/, '〜')
     .replace(/(?<=[0-9０-９][年月日時分]?)\s*[ー一]\s*(?=[0-9０-９])/g, '〜')
     .replace(/([0-9０-９]+)([年月日時分])へ(?=[0-9０-９]+\2)/g, '$1$2〜');
+}
+
+const JA = '\\u3005-\\u3007\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff';
+const AFTER_JA = new RegExp(`(?<=[${JA}）」』】〕])([:;]) ?|(?<=[${JA}）」』】〕])([!?])`, 'g');
+const WIDE: Record<string, string> = { ':': '：', ';': '；', '!': '！', '?': '？' };
+
+/**
+ * 和文の中の括弧や記号を、全角にする。
+ * 文字認識は全角と半角を見分けられず、( ) : ! ? ~ " を半角で返す。和文ではふつう全角で書くので、全角に直す。
+ * 英字に続く括弧で、中身も英数字だけのもの（f(x) など）は、そのままにする。
+ */
+export function widenSymbols(text: string): string {
+  if (!isMostlyCJK(text)) return text;
+  let out = text
+    // そのままにする括弧は、いったん別の字に置き換えておく
+    .replace(/([A-Za-z])\(([\x21-\x27\x2a-\x7e]*)\)/g, '$1\ue000$2\ue001')
+    .replace(/ ?\( ?/g, '（')
+    .replace(/ ?\) ?/g, '）')
+    .replace(/\ue000/g, '(')
+    .replace(/\ue001/g, ')')
+    .replace(/ ?[~〜] ?/g, '〜')
+    .replace(AFTER_JA, (_, colon: string | undefined, mark: string | undefined) => WIDE[colon ?? mark!]);
+  // 引用符は、開きと閉じが対になっているときだけ直す
+  if ((out.match(/"/g) ?? []).length % 2 === 0) {
+    let open = false;
+    out = out.replace(/"/g, () => ((open = !open) ? '“' : '”'));
+  }
+  return out;
 }
 
 /** 行頭・行末の空白を取り、行頭の空白は字下げの量として位置に反映する。 */
@@ -239,7 +268,19 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     const key = `${l.page}:${l.col}`;
     let g = groups.get(key);
     if (!g) {
-      g = { key, lines: [], right: 0, left: 0, minX0: 0, maxX1: 0, pitch: NaN, page: l.page, col: l.col, centered: false, unwrapped: false };
+      g = {
+        key,
+        lines: [],
+        right: 0,
+        left: 0,
+        minX0: 0,
+        maxX1: 0,
+        pitch: NaN,
+        page: l.page,
+        col: l.col,
+        centered: false,
+        unwrapped: false,
+      };
       groups.set(key, g);
     }
     const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, centered: false, group: g };
@@ -286,7 +327,9 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
       .filter((c) => c.left <= g.minX0 + em && c.right >= g.maxX1 - em)
       .sort(
         (a, b) =>
-          Math.abs(a.page - g.page) + (a.col === g.col ? 0 : 0.5) - (Math.abs(b.page - g.page) + (b.col === g.col ? 0 : 0.5)),
+          Math.abs(a.page - g.page) +
+          (a.col === g.col ? 0 : 0.5) -
+          (Math.abs(b.page - g.page) + (b.col === g.col ? 0 : 0.5)),
       );
     if (candidates.length) {
       g.right = candidates[0].right;
@@ -363,20 +406,26 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
 
 /**
  * 行ごとに改行して組まれた和文かどうか。
- * 紙面の幅で折り返した文章なら、長い行がいくつも同じ右端まで届く。句読点も使われる。
- * 句読点がひとつもなく、右端のそろった長い行もなければ、行の終わりはどれも書き手が決めた改行。
+ * 紙面の幅で折り返した文章なら、長い行がいくつも同じ右端まで届く。文の終わりには句点が打たれる。
+ * 句点がひとつもなく、右端のそろった長い行もなければ、行の終わりはどれも書き手が決めた改行。
  */
 function isUnwrapped(g: Group): boolean {
   if (g.lines.length < 3) return false;
   const text = g.lines.map((l) => l.text).join('');
-  if (!isMostlyCJK(text) || /[、。，．]/.test(text)) return false;
+  if (!isMostlyCJK(text) || /[。．]/.test(text)) return false;
   const width = Math.max(...g.lines.map((l) => l.x1)) - Math.min(...g.lines.map((l) => l.x0));
   // 短い行は、右寄せで右端に届いていることがある（「敬白」「以上」など）。折り返しの手がかりにしない。
   const long = g.lines.filter((l) => l.x1 - l.x0 >= 0.4 * width);
-  if (long.length === 0) return true;
+  const punctuated = /[、，]/.test(text);
+  if (long.length === 0) return !punctuated;
   const right = Math.max(...long.map((l) => l.x1));
   const em = median(long.map((l) => l.size));
-  return long.filter((l) => l.x1 >= right - 0.5 * em).length < 2;
+  if (long.filter((l) => l.x1 >= right - 0.5 * em).length >= 2) return false;
+  if (!punctuated) return true;
+  // 読点は使っているのに句点がない文章（「〜です」で行を終える挨拶状など）。
+  // 文の区切りでもないところで、右端のずっと手前で終わる行がいくつもあれば、行ごとに改行して書かれている。
+  const early = g.lines.slice(0, -1).filter((l) => right - l.x1 >= 3 * em && !endsClause(l.text));
+  return early.length >= 2;
 }
 
 /** 行 a が版面の右端に届かずに終わっているか（＝意図した改行か）。 */
@@ -457,6 +506,10 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
     if (para.lines.length === 1 && !endsClause(a.text)) return null;
     return 'line';
   }
+  if (indent < -0.3 && para.lines.length === 1 && markerKind(a.text)) {
+    // 箇条書きの項目の続きは、印より左からは始まらない。印より左から始まる行は、箇条書きのあとの本文。
+    return 'line';
+  }
   if (indent < -0.5 && para.lines.length >= 2) {
     // ぶら下げの続き行から左へ戻った：新しい項目・段落
     return 'line';
@@ -502,6 +555,8 @@ function joinText(a: string, b: string, options: Options): string {
 function indentPrefix(para: Paragraph, options: Options): string {
   if (!options.keepIndent) return '';
   const first = para.lines[0];
+  // 箇条書きは、印が段落の始まりを示している。本文より右から始まっていても、字下げは付けない。
+  if (markerKind(first.text) === 'bullet') return '';
   // 中央揃えの行の左の空きは、字下げではない
   if (first.centered && first.group.centered) return '';
   if (!isMostlyCJK(para.lines.map((l) => l.text).join(''))) return '';
@@ -521,7 +576,9 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
   const paragraphs: Paragraph[] = [{ lines: [lines[0]], before: null }];
   for (let i = 1; i < lines.length; i++) {
     const para = paragraphs[paragraphs.length - 1];
-    const br = decide(para, lines[i - 1], lines[i], source);
+    const decided = decide(para, lines[i - 1], lines[i], source);
+    // つながない設定では、つなぐはずだった行のあいだに改行を残す
+    const br = options.joinLines ? decided : (decided ?? 'line');
     if (br === null) {
       para.lines.push(lines[i]);
       stats.joined++;
@@ -549,6 +606,7 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
     for (const l of para.lines) body = joinText(body, l.text, options);
     const br = para.before === 'auto' ? autoBreak : para.before;
     if (br !== null) text += br === 'blank' && options.keepBlankLines ? '\n\n' : '\n';
+    if (options.wideSymbols && para.lines[0].ocr) body = widenSymbols(body);
     text += indentPrefix(para, options) + body;
   }
   stats.paragraphs = paragraphs.length;

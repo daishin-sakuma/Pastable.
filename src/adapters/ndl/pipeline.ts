@@ -179,11 +179,30 @@ function lineInput(image: unknown, box: Box, surface: Surface): Float32Array {
   return input;
 }
 
+/** 読み取った 1 字と、その確からしさ（0〜1） */
+export interface Char {
+  ch: string;
+  p: number;
+}
+
+interface Reading {
+  /** 読むのに使ったモデル */
+  tier: Tier;
+  text: string;
+  /** 各文字の確からしさの平均 */
+  confidence: number;
+  chars: Char[];
+}
+
 /** 認識モデルの出力を文字列にする。確からしさは、各文字の確からしさの平均。 */
-export function decode(logits: ArrayLike<number>, steps: number, vocab: number, charset: string[]) {
-  let text = '';
+export function decode(
+  logits: ArrayLike<number>,
+  steps: number,
+  vocab: number,
+  charset: string[],
+): Omit<Reading, 'tier'> {
+  const read: Char[] = [];
   let sum = 0;
-  let n = 0;
   for (let s = 0; s < steps; s++) {
     const at = s * vocab;
     let best = 0;
@@ -191,17 +210,18 @@ export function decode(logits: ArrayLike<number>, steps: number, vocab: number, 
     if (best === 0) break;
     let total = 0;
     for (let v = 0; v < vocab; v++) total += Math.exp(logits[at + v] - logits[at + best]);
-    text += charset[best - 1] ?? '';
+    for (const ch of charset[best - 1] ?? '') read.push({ ch, p: 1 / total });
     sum += 1 / total;
-    n++;
   }
+  const n = read.length;
   // 句読点の前後に入った半角の空白は取り除く（NDLOCR-Lite と同じ）
-  text = text.replace(/ ?([、。]) ?/g, '$1');
-  return { text, confidence: n ? sum / n : 0 };
+  const stop = (c: Char | undefined) => c?.ch === '、' || c?.ch === '。';
+  const chars = read.filter((c, i) => !(c.ch === ' ' && (stop(read[i - 1]) || stop(read[i + 1]))));
+  return { text: chars.map((c) => c.ch).join(''), confidence: n ? sum / n : 0, chars };
 }
 
 interface Reader {
-  read(box: Box, tier: Tier): Promise<{ text: string; confidence: number }>;
+  read(box: Box, tier: Tier): Promise<Reading>;
 }
 
 function createReader(image: unknown, engine: Engine, createSurface: CreateSurface): Reader {
@@ -210,38 +230,60 @@ function createReader(image: unknown, engine: Engine, createSurface: CreateSurfa
     let surface = surfaces.get(tier);
     if (!surface) surfaces.set(tier, (surface = createSurface(REC_WIDTH[tier], REC_HEIGHT)));
     const out = await engine.read(tier, lineInput(image, box, surface));
-    return decode(out.logits, out.steps, out.vocab, engine.charset);
+    return { tier, ...decode(out.logits, out.steps, out.vocab, engine.charset) };
   };
-  const length = (text: string) => Array.from(text).length;
   return {
     /** 短い行は小さいモデルで読み、字数が上限に近ければ、より長い行のためのモデルで読み直す。 */
     async read(box, tier) {
       let result = await once(box, tier);
-      if (tier === 30 && length(result.text) >= 25) result = await once(box, (tier = 50));
-      if (tier === 50 && length(result.text) >= 45) result = await once(box, (tier = 100));
-      if (tier === 100 && length(result.text) >= 98 && !isVertical(box)) {
+      if (tier === 30 && result.chars.length >= 25) result = await once(box, (tier = 50));
+      if (tier === 50 && result.chars.length >= 45) result = await once(box, (tier = 100));
+      if (tier === 100 && result.chars.length >= 98 && !isVertical(box)) {
         // 100 字に収まらない行は、半分に分けて読む
         const mid = Math.round((box.x0 + box.x1) / 2);
         const left = await once({ ...box, x1: mid }, 100);
         const right = await once({ ...box, x0: mid }, 100);
-        result = { text: left.text + right.text, confidence: Math.min(left.confidence, right.confidence) };
+        result = {
+          tier,
+          text: left.text + right.text,
+          confidence: Math.min(left.confidence, right.confidence),
+          chars: [...left.chars, ...right.chars],
+        };
       }
       return result;
     },
   };
 }
 
-/**
- * 行の中の大きな空き（1 字ぶんほどの、何も書かれていないところ）を探す。
- * 返すのは、行の進む向きに沿った [始まり, 終わり) の並び（行の箱の端からの距離）。
- */
-export function findGaps(data: ArrayLike<number>, width: number, height: number, vertical: boolean): [number, number][] {
+/** 行の画像を、行の進む向きに沿って見たときの、字のある・なし */
+export interface Profile {
+  /** 位置ごとの、字があるかどうか */
+  filled: Uint8Array;
+  /** 字のある範囲（最初と最後の位置） */
+  first: number;
+  last: number;
+  /** 行の太さ（横書きなら高さ、縦書きなら幅）。ほぼ 1 字ぶんの大きさ。 */
+  thickness: number;
+  /** 字のある範囲の中の、何も書かれていない区間 [始まり, 終わり) */
+  blanks: [number, number][];
+  /** ふつうの字間（何も書かれていない区間の長さの中央値） */
+  typical: number;
+  /** 地の明るさと、文字との明るさの差 */
+  ground: number;
+  contrast: number;
+}
+
+const luminance = (data: ArrayLike<number>, i: number) =>
+  Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
+
+/** 行の画像から、字のある位置と、字のあいだの空きを調べる。地と文字の区別がつかない画像では null。 */
+export function inkProfile(data: ArrayLike<number>, width: number, height: number, vertical: boolean): Profile | null {
   const length = vertical ? height : width;
   const thickness = vertical ? width : height;
   const lum = new Uint8Array(width * height);
   const histogram = new Uint32Array(256);
   for (let i = 0; i < lum.length; i++) {
-    lum[i] = Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
+    lum[i] = luminance(data, i);
     histogram[lum[i]]++;
   }
   // 地の明るさ（まんなかの値）と、そこからいちばん離れた文字の明るさ
@@ -255,7 +297,7 @@ export function findGaps(data: ArrayLike<number>, width: number, height: number,
   };
   const ground = at(0.5);
   const contrast = Math.max(ground - at(0.02), at(0.98) - ground);
-  if (contrast < 40) return [];
+  if (contrast < 40) return null;
   const threshold = contrast * 0.5;
   const filled = new Uint8Array(length);
   for (let y = 0; y < height; y++) {
@@ -267,82 +309,413 @@ export function findGaps(data: ArrayLike<number>, width: number, height: number,
   let last = length - 1;
   while (first <= last && !filled[first]) first++;
   while (last >= first && !filled[last]) last--;
-  const gaps: [number, number][] = [];
+  if (first > last) return null;
+  const blanks: [number, number][] = [];
   for (let i = first; i <= last; i++) {
     if (filled[i]) continue;
     let j = i;
     while (j <= last && !filled[j]) j++;
-    if (j - i >= 0.9 * thickness) gaps.push([i, j]);
+    blanks.push([i, j]);
     i = j;
   }
-  return gaps;
+  const lengths = blanks.map(([from, to]) => to - from).sort((a, b) => a - b);
+  return { filled, first, last, thickness, blanks, typical: lengths[lengths.length >> 1] ?? 0, ground, contrast };
 }
 
-const squash = (text: string) => text.replace(/\s+/g, '');
+/**
+ * 行の中の大きな空き（1 字ぶんほどの、何も書かれていないところ）を探す。
+ * 返すのは、行の進む向きに沿った [始まり, 終わり) の並び（行の箱の端からの距離）。
+ */
+export function findGaps(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+  vertical: boolean,
+): [number, number][] {
+  const profile = inkProfile(data, width, height, vertical);
+  return profile ? profile.blanks.filter(([from, to]) => to - from >= WIDE * profile.thickness) : [];
+}
+
+/** これ以上の空きは、まわりの字に関係なく、空白とみなす（行の太さに対する比） */
+const WIDE = 0.9;
+/** これ以上の空きは、前後の字しだいで空白とみなす */
+const NARROW = 0.55;
+/** 分けて読み直すときの、1 度に読む字数の目安 */
+const PIECE = 18;
+/** これより確からしさの低い字があれば、その行を分けて読み直す */
+const DOUBT = 0.95;
+
 /** 縦書きで、上下に大きな余白をもつ字。隣との空きが広くても、空白があるとは限らない。 */
 const FLAT = new Set(['一', '二', '三', 'ニ', 'ミ', 'へ', 'ヘ', 'つ', 'っ', 'ツ', 'ッ']);
+/** 横書きで、左右に大きな余白をもつ字 */
+const SLIM = new Set(['く', 'し', 'り', 'う', 'ト', 'ノ', 'リ', 'イ', 'ソ', 'レ', 'ン', '卜', '了', '小', '川']);
+/** 細い線 1 本だけの字。小さな画像では薄く写り、何も書かれていないように見えることがある。 */
+const THIN = { horizontal: new Set(Array.from('一ー―—－-')), vertical: new Set(Array.from('ー｜|1lI')) };
+/** 小さく書く仮名。まわりに余白がある。 */
+const SMALL = new Set(Array.from('ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー'));
 const isWordChar = (ch: string | undefined) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+const isHan = (ch: string | undefined) => !!ch && /\p{Script=Han}/u.test(ch);
 
 /**
- * 行の中に大きな空きがあれば、空きで区切ったそれぞれを読み直して、空きを文章に反映する。
- * 区切って読んだ結果が、行をまとめて読んだ結果と食い違うときは、空きを反映しない（読み違いを増やさないため）。
+ * 字のあいだの空きを、空白として文章に残すかどうか。
+ * 1 字ぶんに近い空きは空白。それより狭い空き（半角ぶんほど）は、仮名のまわりの余白と見分けがつかないので、
+ * 漢字に接しているときだけ空白とみなす（漢字は字の枠いっぱいに書かれるので、隣との空きは狭い）。
  */
-async function withGaps(
+export function isSpace(
+  gap: number,
+  thickness: number,
+  before: string | undefined,
+  after: string | undefined,
+  vertical: boolean,
+) {
+  // 句読点や括弧は、字の枠の片側にしか形がない。その隣の空きは、空白ではなく字の一部。
+  if (!isWordChar(before) || !isWordChar(after)) return false;
+  if (vertical && (FLAT.has(before!) || FLAT.has(after!))) return false;
+  // 薄く写った字は、空きの一部として測られている。その字のぶんを引く。
+  const thin = vertical ? THIN.vertical : THIN.horizontal;
+  gap -= ((thin.has(before!) ? 1 : 0) + (thin.has(after!) ? 1 : 0)) * thickness;
+  if (gap >= WIDE * thickness) return true;
+  if (gap < NARROW * thickness) return false;
+  if (!isCJK(before) || !isCJK(after) || !(isHan(before) || isHan(after))) return false;
+  if (SMALL.has(before!) || SMALL.has(after!)) return false;
+  return vertical || !(SLIM.has(before!) || SLIM.has(after!));
+}
+
+/** 2 つの読み取り結果の、字の対応を取る。返すのは、食い違っている区間（a と b それぞれの [始まり, 終わり)）。 */
+export function differences(a: string[], b: string[]): { a: [number, number]; b: [number, number] }[] {
+  const n = a.length;
+  const m = b.length;
+  const cost = new Uint16Array((n + 1) * (m + 1));
+  const at = (i: number, j: number) => i * (m + 1) + j;
+  for (let i = 0; i <= n; i++) cost[at(i, 0)] = i;
+  for (let j = 0; j <= m; j++) cost[at(0, j)] = j;
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      cost[at(i, j)] = Math.min(
+        cost[at(i - 1, j - 1)] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        cost[at(i - 1, j)] + 1,
+        cost[at(i, j - 1)] + 1,
+      );
+    }
+  }
+  const found: { a: [number, number]; b: [number, number] }[] = [];
+  let i = n;
+  let j = m;
+  let open: { a: [number, number]; b: [number, number] } | null = null;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && cost[at(i, j)] === cost[at(i - 1, j - 1)]) {
+      open = null;
+      i--;
+      j--;
+      continue;
+    }
+    if (!open) found.unshift((open = { a: [i, i], b: [j, j] }));
+    if (i > 0 && j > 0 && cost[at(i, j)] === cost[at(i - 1, j - 1)] + 1) {
+      i--;
+      j--;
+    } else if (i > 0 && cost[at(i, j)] === cost[at(i - 1, j)] + 1) i--;
+    else j--;
+    open.a[0] = i;
+    open.b[0] = j;
+  }
+  return found;
+}
+
+interface Cut {
+  /** 空きの範囲（行の箱の端からの距離） */
+  from: number;
+  to: number;
+  /** 空白かもしれない広い空き。そうでなければ、長い行を分けて読むための区切り。 */
+  gap: boolean;
+}
+
+/**
+ * 行をどこで分けて読むかを決める。
+ * chars は、行をまとめて読んだ結果。split は、長い行を字のあいだで分けて読み直すかどうか。
+ */
+function planCuts(profile: Profile, chars: string[], split: boolean, vertical: boolean): Cut[] {
+  const { blanks, thickness, typical, first, last } = profile;
+  const count = chars.length;
+  // 字間を空けて組んだ行では、ふつうの字間よりはっきり広いものだけを見る
+  const least = Math.max(NARROW * thickness, Math.min(typical, 0.5 * thickness) + 0.2 * thickness);
+  // 1 字ぶんに満たない空きは、前後の字しだいで空白になる。読み直す前に、まとめて読んだ結果から前後の字の見当をつけて、
+  // 空白になりえないもの（句読点の隣、漢字が近くにないところ）を外しておく（読み直しには時間がかかるため）。
+  const possible = ([from, to]: [number, number]) => {
+    if (to - from >= WIDE * thickness) return true;
+    const at = Math.round((count * ((from + to) / 2 - first)) / (last + 1 - first));
+    if (!isWordChar(chars[at - 1]) || !isWordChar(chars[at])) return false;
+    return chars.slice(Math.max(0, at - 2), at + 2).some((ch) => isSpace(to - from, thickness, ch, '字', vertical));
+  };
+  let wide = blanks.filter(([from, to]) => to - from >= least).filter(possible);
+  // 空きだらけの行（字間を大きく空けた見出しや、表の行）は、1 字ぶんを超える空きだけを見る
+  if (wide.length > 8) wide = wide.filter(([from, to]) => to - from >= WIDE * thickness);
+  if (wide.length > 8) wide = [];
+  const cuts: Cut[] = wide.map(([from, to]) => ({ from, to, gap: true }));
+  // 空きで区切ったまとまりは、短い行のためのモデルで読む。長いまとまりを残すと、かえって読み違える。
+  if (!split && cuts.length === 0) return cuts;
+
+  // 広い空きで区切ったそれぞれが長ければ、字のあいだでさらに分ける
+  const edges = [first, ...wide.flat(), last + 1];
+  const inked = edges.reduce((sum, edge, i) => (i % 2 ? sum + edge - edges[i - 1] : sum), 0);
+  for (let i = 0; i < edges.length; i += 2) {
+    const from = edges[i];
+    const to = edges[i + 1];
+    const share = (count * (to - from)) / inked;
+    if (share <= PIECE * 1.35) continue;
+    const pieces = Math.ceil(share / PIECE);
+    const reach = (1.5 * (to - from)) / share;
+    for (let k = 1; k < pieces; k++) {
+      const target = from + ((to - from) * k) / pieces;
+      // 目あての位置のそばで、いちばん広い字間を選ぶ
+      let best: [number, number] | null = null;
+      for (const blank of blanks) {
+        const centre = (blank[0] + blank[1]) / 2;
+        if (blank[0] <= from || blank[1] >= to || Math.abs(centre - target) > reach) continue;
+        if (!best || blank[1] - blank[0] > best[1] - best[0]) best = blank;
+      }
+      if (best && best[1] - best[0] >= 2 && !cuts.some((c) => c.from === best![0]))
+        cuts.push({ from: best[0], to: best[1], gap: false });
+    }
+  }
+  return cuts.sort((a, b) => a.from - b.from);
+}
+
+/**
+ * 行頭の箇条書きの印（・）を探す。小さく薄い印は、行の検出でも文字認識でも落ちやすい。
+ * data は、行の箱を左へ広げた範囲の画像。textStart は、その中での本文の始まり。contrast は、地と本文の明るさの差。
+ * 印が見つかれば、その左端（data の中での位置）を返す。
+ */
+export function findBullet(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+  textStart: number,
+  contrast: number,
+): number | null {
+  const em = height;
+  // 地の明るさは、この範囲のまんなかの値（印は小さいので、ほとんどが地）
+  const all: number[] = [];
+  for (let i = 0; i < width * height; i++) all.push(luminance(data, i));
+  const ground = all.sort((a, b) => a - b)[all.length >> 1] ?? 0;
+  // 印は本文より薄いことが多いので、地との差が小さくても拾う
+  const threshold = Math.max(20, contrast * 0.25);
+  const ink = (x: number, y: number) => Math.abs(luminance(data, y * width + x) - ground) > threshold;
+  const limit = Math.min(width, Math.round(textStart - 0.35 * em));
+  const runs: [number, number][] = [];
+  for (let x = 0; x < limit; x++) {
+    let any = false;
+    for (let y = 0; y < height && !any; y++) any = ink(x, y);
+    if (!any) continue;
+    if (runs.length && runs[runs.length - 1][1] === x) runs[runs.length - 1][1] = x + 1;
+    else runs.push([x, x + 1]);
+  }
+  // 本文の左にあるのが、小さなまとまり 1 つだけのとき
+  if (runs.length !== 1) return null;
+  const [x0, x1] = runs[0];
+  if (x0 === 0 || x1 >= limit) return null;
+  let top = height;
+  let bottom = -1;
+  let area = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (!ink(x, y)) continue;
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      area++;
+    }
+  }
+  const w = x1 - x0;
+  const h = bottom - top + 1;
+  const middle = (top + bottom + 1) / 2 / height;
+  const round = w >= 0.12 * em && w <= 0.6 * em && h >= 0.12 * em && h <= 0.6 * em && w / h >= 0.6 && w / h <= 1.7;
+  return round && middle >= 0.3 && middle <= 0.75 && area >= 0.5 * w * h ? x0 : null;
+}
+
+const count = (text: string) => Array.from(text.replace(/\s+/g, '')).length;
+
+/**
+ * 行を、字のあいだの空きで分けて読み直す。
+ * - 長い行は、短く分けて読んだほうが読み違いが少ない（短い行のためのモデルのほうが正確）。
+ * - 広い空きは、空白として文章に反映する。
+ * 分けて読んだ結果は、行をまとめて読んだ結果と突き合わせる。区切りのそばで食い違うところは、
+ * 字の途中で切ってしまったおそれがあるので、まとめて読んだほうを採る。
+ */
+async function readInPieces(
   image: unknown,
   line: DetectedLine,
-  whole: { text: string; confidence: number },
+  whole: Reading,
   reader: Reader,
   createSurface: CreateSurface,
-): Promise<ReadLine['segments']> {
+): Promise<{ box: Box; segments: ReadLine['segments'] }> {
   const { box } = line;
-  const single = [{ box, text: whole.text }];
+  const single = { box, segments: [{ box, text: whole.text }] };
   const vertical = isVertical(box);
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
   const thickness = vertical ? w : h;
-  if (Array.from(whole.text).length < 2 || (vertical ? h : w) < 3 * thickness) return single;
-  const surface = createSurface(w, h);
+  // 横書きの行は、左へ広げて切り出す（行頭の箇条書きの印を探すため）
+  const lead = vertical ? 0 : Math.min(box.x0, Math.round(2.6 * thickness));
+  const surface = createSurface(w + lead, h);
   const ctx = context(surface);
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(image as never, box.x0, box.y0, w, h, 0, 0, w, h);
-  const gaps = findGaps(ctx.getImageData(0, 0, w, h).data, w, h, vertical);
-  if (gaps.length === 0 || gaps.length > 8) return single;
+  ctx.fillRect(0, 0, w + lead, h);
+  ctx.drawImage(image as never, box.x0 - lead, box.y0, w + lead, h, 0, 0, w + lead, h);
+  const profile = inkProfile(ctx.getImageData(lead, 0, w, h).data, w, h, vertical);
+  if (!profile) return single;
 
-  // 空きで区切ったそれぞれを読む
-  const edges = [0, ...gaps.flat(), vertical ? h : w];
-  const parts: { box: Box; text: string }[] = [];
-  for (let i = 0; i < edges.length; i += 2) {
-    const part = vertical
-      ? { ...box, y0: box.y0 + edges[i], y1: box.y0 + edges[i + 1] }
-      : { ...box, x0: box.x0 + edges[i], x1: box.x0 + edges[i + 1] };
-    const { text } = await reader.read(part, 30);
-    parts.push({ box: part, text: text.trim() });
-  }
-  if (parts.some((p) => !p.text) || squash(parts.map((p) => p.text).join('')) !== squash(whole.text)) return single;
-
-  const segments: ReadLine['segments'] = [];
-  parts.forEach((part, i) => {
-    const previous = segments[segments.length - 1];
-    const before = previous ? Array.from(previous.text).pop() : undefined;
-    const after = Array.from(part.text)[0];
-    if (!previous) {
-      segments.push({ ...part });
-    } else if (!isWordChar(before) || !isWordChar(after) || (vertical && (FLAT.has(before!) || FLAT.has(after!)))) {
-      // 句読点や括弧は、字の枠の片側にしか形がない。その隣の空きは、空白ではなく字の一部。
-      previous.text += part.text;
-      previous.box = { ...previous.box, x1: part.box.x1, y1: part.box.y1 };
-    } else if (isCJK(before) && isCJK(after)) {
-      // 和文どうしの空きは、全角の空白として残す
-      const [from, to] = gaps[i - 1];
-      previous.text += '　'.repeat(Math.max(1, Math.round((to - from) / thickness - 0.2))) + part.text;
-      previous.box = { ...previous.box, x1: part.box.x1, y1: part.box.y1 };
-    } else {
-      // 欧文が離れて並んでいるところは、別々のまとまりにする（空白にするか桁の区切りにするかは、あとで幅から決める）
-      segments.push({ ...part });
+  const result = await pieces();
+  if (!vertical && lead > 0 && !/^[^\p{L}\p{N}]/u.test(result.segments[0].text)) {
+    const start = lead + profile.first;
+    const bullet = findBullet(ctx.getImageData(0, 0, start, h).data, start, h, start, profile.contrast);
+    if (bullet !== null) {
+      const x0 = box.x0 - lead + bullet;
+      const [head, ...rest] = result.segments;
+      return { box: { ...result.box, x0 }, segments: [{ box: { ...head.box, x0 }, text: `・${head.text}` }, ...rest] };
     }
-  });
-  return segments;
+  }
+  return result;
+
+  async function pieces(): Promise<{ box: Box; segments: ReadLine['segments'] }> {
+    const total = count(whole.text);
+    if (total < 2 || (vertical ? h : w) < 3 * thickness) return single;
+    // 分けて読み直すのは、読み違いがありそうな行だけ（はっきり読めた行まで読み直すと、時間が倍かかる）
+    // いちばん長い行のためのモデルは読み違いが多い（同じ字を繰り返すなど）ので、それで読んだ行は必ず読み直す。
+    const split = whole.tier === 100 || whole.chars.some((c) => c.p < DOUBT);
+    const cuts = planCuts(
+      profile!,
+      whole.chars.map((c) => c.ch).filter((ch) => ch !== ' '),
+      split,
+      vertical,
+    );
+    if (cuts.length === 0) return single;
+
+    // 分けたそれぞれを読む。字間の区切りはそのまんなかで分け、広い空きは、字のまわりに少し余白を残して切り出しから外す。
+    const margin = (c: Cut) => Math.min((c.to - c.from) / 2, 0.15 * thickness);
+    const starts = [0, ...cuts.map((c) => Math.round(c.gap ? c.to - margin(c) : (c.from + c.to) / 2))];
+    const ends = [...cuts.map((c) => Math.round(c.gap ? c.from + margin(c) : (c.from + c.to) / 2)), vertical ? h : w];
+    const parts: { box: Box; chars: Char[] }[] = [];
+    for (let i = 0; i < starts.length; i++) {
+      const part = vertical
+        ? { ...box, y0: box.y0 + starts[i], y1: box.y0 + ends[i] }
+        : { ...box, x0: box.x0 + starts[i], x1: box.x0 + ends[i] };
+      let { chars } = await reader.read(part, 30);
+      while (chars[0]?.ch === ' ') chars = chars.slice(1);
+      while (chars[chars.length - 1]?.ch === ' ') chars = chars.slice(0, -1);
+      parts.push({ box: part, chars });
+    }
+
+    // まとめて読んだ結果（a）と、分けて読んだ結果（b）を突き合わせる
+    const a = whole.chars;
+    const b = parts.flatMap((p, i) => p.chars.map((c) => ({ ...c, part: i })));
+    // b の中での、区切りの位置（その区切りより前にある字の数）
+    const borders: number[] = [];
+    parts.forEach((p, i) => borders.push((borders[i - 1] ?? 0) + p.chars.length));
+    borders.pop();
+    const merged: { ch: string; part: number }[] = [];
+    /** 空きの中に字があると分かった区切り（薄い字は、空きに見えることがある） */
+    const occupied = new Set<number>();
+    let differing = 0;
+    let j = 0;
+    const texts = a.map((c) => c.ch);
+    for (const d of [
+      ...differences(
+        texts,
+        b.map((c) => c.ch),
+      ),
+      null,
+    ]) {
+      // 一致しているところ
+      for (const until = d ? d.b[0] : b.length; j < until; j++) merged.push({ ch: b[j].ch, part: b[j].part });
+      if (!d) break;
+      const [a0, a1] = d.a;
+      const [b0, b1] = d.b;
+      differing += Math.max(a1 - a0, b1 - b0);
+      const touching = borders.map((at, k) => (b0 <= at && at <= b1 ? k : -1)).filter((k) => k >= 0);
+      const atSeam = touching.some((k) => !cuts[k].gap);
+      const atEdge = touching.length > 0 || b0 === 0 || b1 === b.length;
+      const home = b0 === b1 ? (b0 > 0 ? b[b0 - 1].part : 0) : b[b0].part;
+      const fromWhole = () => {
+        for (let k = a0; k < a1; k++) merged.push({ ch: a[k].ch, part: home });
+        if (b0 === b1 && texts.slice(a0, a1).some(isWordChar)) for (const k of touching) occupied.add(k);
+      };
+      const fromPieces = () => {
+        for (let k = b0; k < b1; k++) merged.push({ ch: b[k].ch, part: b[k].part });
+      };
+      // 切り出しの端では、ないはずの字を読んでしまうことがある。端の字は、はっきり読めたときだけ信じる。
+      const sure = b.slice(b0, b1).every((c) => c.p >= (atEdge ? 0.9 : 0.6));
+      if (a1 - a0 === b1 - b0) {
+        // 字数が同じなら、1 字ずつ、確からしいほうを採る
+        for (let k = 0; k < a1 - a0; k++) {
+          const better = b[b0 + k].p > a[a0 + k].p;
+          merged.push({ ch: better ? b[b0 + k].ch : a[a0 + k].ch, part: b[b0 + k].part });
+        }
+      } else if (b0 === b1) {
+        // 分けて読むと消えた字。小さな記号や薄い字は落ちやすいので、まとめて読んだほうを残す。
+        // ただし、まとめて読んだほうが同じ字を繰り返しているとき（長い行で起きる読み違い）は、消えたままにする。
+        const length = a1 - a0;
+        const gone = texts.slice(a0, a1).join('');
+        const stutter =
+          gone === texts.slice(a0 - length, a0).join('') || gone === texts.slice(a1, a1 + length).join('');
+        if (!stutter || atEdge) fromWhole();
+      } else if (atSeam || !sure) {
+        // 区切りのそばの食い違いは、字の途中で切ってしまったおそれがある。まとめて読んだほうを採る。
+        fromWhole();
+      } else {
+        fromPieces();
+      }
+      j = b1;
+    }
+    // 大きく食い違うときは、分け方がおかしいか、分けたほうがうまく読めていない。まとめて読んだ結果をそのまま使う。
+    if (differing > Math.max(2, 0.34 * total)) return single;
+
+    // 広い空きで区切られたまとまりごとに、文字列にする
+    const groups: { box: Box; text: string; gap: number }[] = [];
+    parts.forEach((part, k) => {
+      const text = merged
+        .filter((c) => c.part === k)
+        .map((c) => c.ch)
+        .join('');
+      const previous = groups[groups.length - 1];
+      if (k > 0 && !cuts[k - 1].gap) {
+        previous.text += text;
+        previous.box = { ...previous.box, x1: part.box.x1, y1: part.box.y1 };
+      } else {
+        groups.push({
+          box: part.box,
+          text,
+          gap: k > 0 && !occupied.has(k - 1) ? cuts[k - 1].to - cuts[k - 1].from : 0,
+        });
+      }
+    });
+
+    const segments: ReadLine['segments'] = [];
+    /** まとめて読んだとき、前のまとまりとのあいだに半角の空白があった */
+    let spaced = false;
+    for (const group of groups) {
+      const text = group.text.trim();
+      const previous = segments[segments.length - 1];
+      const apart: boolean = spaced || /^\s/.test(group.text);
+      spaced = text ? /\s$/.test(group.text) : apart;
+      if (!text) continue;
+      if (!previous) {
+        segments.push({ box: group.box, text });
+        continue;
+      }
+      const before = Array.from(previous.text).pop();
+      const after = Array.from(text)[0];
+      const space = isSpace(group.gap, thickness, before, after, vertical);
+      if (space && !(isCJK(before) && isCJK(after))) {
+        // 欧文が離れて並んでいるところは、別々のまとまりにする（空白にするか桁の区切りにするかは、あとで幅から決める）
+        segments.push({ box: group.box, text });
+        continue;
+      }
+      // 和文どうしの空きは、全角の空白として残す。空白とみなさない狭い空きでは、読み取った半角の空白だけを残す。
+      const blank = space ? '　'.repeat(Math.max(1, Math.round(group.gap / thickness - 0.2))) : apart ? ' ' : '';
+      previous.text += blank + text;
+      previous.box = { ...previous.box, x1: group.box.x1, y1: group.box.y1 };
+    }
+    return segments.length ? { box, segments } : single;
+  }
 }
 
 export interface ReadOptions {
@@ -370,6 +743,11 @@ export async function readLines(
   engine: Engine,
   options: ReadOptions,
 ): Promise<ReadLine[] | null> {
+  // 画像を、画素を読み書きするための canvas にいちど写しておく。
+  // 受け取った画像（ImageBitmap）から行を切り出すたびに直接描くと、そのつど画像全体を読み戻すブラウザがあり、行の数だけ遅くなる。
+  const source = options.createSurface(width, height);
+  context(source).drawImage(image as never, 0, 0, width, height);
+  image = source;
   const { input, scale } = detectionInput(image, width, height, options.createSurface);
   const detected = linesFromDetections(await engine.detect(input), scale, width, height);
   const reader = createReader(image, engine, options.createSurface);
@@ -384,13 +762,9 @@ export async function readLines(
     // 飾りや図を行として拾ったものは、読み取りの確からしさが低い
     const junk = !text || whole.confidence < 0.5 || (line.score < 0.5 && whole.confidence < 0.9);
     if (!junk) {
-      lines.push({
-        box: line.box,
-        vertical: isVertical(line.box),
-        score: line.score,
-        confidence: whole.confidence,
-        segments: await withGaps(image, line, { ...whole, text }, reader, options.createSurface),
-      });
+      const read = await readInPieces(image, line, trimmed(whole), reader, options.createSurface);
+      // 縦か横かは、見つけたときの箱で決める（箇条書きの印のぶん箱を広げても変わらないように）
+      lines.push({ ...read, vertical: isVertical(line.box), score: line.score, confidence: whole.confidence });
     }
     if (i + 1 === Math.min(SAMPLE, order.length) && options.proceed) {
       if (!options.proceed(lines.map((l) => l.segments.map((s) => s.text).join(' ')))) return null;
@@ -401,6 +775,14 @@ export async function readLines(
 }
 
 const longer = (b: Box) => Math.max(b.x1 - b.x0, b.y1 - b.y0);
+
+/** 前後の空白を除く。 */
+function trimmed(reading: Reading): Reading {
+  let { chars } = reading;
+  while (chars[0]?.ch === ' ') chars = chars.slice(1);
+  while (chars[chars.length - 1]?.ch === ' ') chars = chars.slice(0, -1);
+  return { ...reading, chars, text: chars.map((c) => c.ch).join('') };
+}
 
 /** 読み取った文字列が、ほぼ欧文だけかどうか。 */
 export function mostlyLatin(texts: string[]): boolean {

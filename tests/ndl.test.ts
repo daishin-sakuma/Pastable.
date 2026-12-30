@@ -2,7 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import { parseCharset } from '../src/adapters/ndl/models';
 import type { ReadLine } from '../src/adapters/ndl/pipeline';
-import { decode, findGaps, linesFromDetections, mostlyLatin } from '../src/adapters/ndl/pipeline';
+import {
+  decode,
+  differences,
+  findBullet,
+  findGaps,
+  inkProfile,
+  isSpace,
+  linesFromDetections,
+  mostlyLatin,
+} from '../src/adapters/ndl/pipeline';
 import { looksLatin, pageFromNdlLines } from '../src/adapters/ocr';
 import { defaultOptions, reflowPages } from '../src/core';
 
@@ -66,6 +75,15 @@ describe('認識モデルの出力を文字列にする', () => {
     expect(text).toBe('あ、い');
     expect(confidence).toBeGreaterThan(0.99);
   });
+
+  it('1 字ごとの確からしさも返す（2 つの読み方を突き合わせるときに使う）', () => {
+    // 2 字めは「あ」と「い」で迷っている
+    const { chars } = decode([0, 9, 0, 0, 0, 5, 5.5, 0, 9, 0, 0, 0], 3, 4, ['あ', 'い', '、']);
+    expect(chars.map((c) => c.ch)).toEqual(['あ', 'い']);
+    expect(chars[0].p).toBeGreaterThan(0.99);
+    expect(chars[1].p).toBeGreaterThan(0.5);
+    expect(chars[1].p).toBeLessThan(0.7);
+  });
 });
 
 describe('行の中の空きを見つける', () => {
@@ -97,6 +115,129 @@ describe('行の中の空きを見つける', () => {
     const { data, width, height } = column([true, true, true, true]);
     expect(findGaps(data, width, height, true)).toEqual([]);
   });
+
+  it('字のある範囲と、字間の空きをすべて調べる', () => {
+    const { data, width, height } = column([false, true, true, false, true]);
+    const profile = inkProfile(data, width, height, true)!;
+    expect([profile.first, profile.last, profile.thickness]).toEqual([33, 146, 30]);
+    expect(profile.blanks).toEqual([
+      [57, 63],
+      [87, 123],
+    ]);
+  });
+
+  it('地と文字の区別がつかない画像では、何も返さない', () => {
+    expect(inkProfile(new Uint8ClampedArray(30 * 90 * 4).fill(200), 30, 90, true)).toBeNull();
+  });
+});
+
+describe('字のあいだの空きを、空白として残すかどうか', () => {
+  const T = 60;
+  it('1 字ぶんに近い空きは、空白', () => {
+    expect(isSpace(0.95 * T, T, 'と', 'あ', true)).toBe(true);
+    expect(isSpace(1.2 * T, T, 'プ', 'ラ', false)).toBe(true);
+  });
+
+  it('半角ぶんほどの空きは、漢字に接しているときだけ空白', () => {
+    expect(isSpace(0.7 * T, T, '度', '葬', true)).toBe(true);
+    expect(isSpace(0.6 * T, T, 'は', '早', true)).toBe(true);
+    expect(isSpace(0.75 * T, T, '年', '年', false)).toBe(true);
+    // 仮名どうしの空きは、字のまわりの余白と見分けがつかない
+    expect(isSpace(0.6 * T, T, 'り', 'ご', true)).toBe(false);
+    expect(isSpace(0.6 * T, T, 'こ', 'の', true)).toBe(false);
+  });
+
+  it('形の小さい字や細い字の隣は、広めに空いていても空白にしない', () => {
+    expect(isSpace(0.7 * T, T, '第', '一', true)).toBe(false);
+    expect(isSpace(1.2 * T, T, '一', '章', true)).toBe(false);
+    expect(isSpace(0.7 * T, T, '新', 'し', false)).toBe(false);
+    expect(isSpace(0.7 * T, T, '切', 'っ', false)).toBe(false);
+  });
+
+  it('句読点や括弧の隣の空きは、字の一部', () => {
+    expect(isSpace(1.0 * T, T, '、', '世', true)).toBe(false);
+    expect(isSpace(0.8 * T, T, '礼', '(', false)).toBe(false);
+  });
+
+  it('細い線だけの字は、薄く写ると空きに見える。その字のぶんは空きに数えない', () => {
+    expect(isSpace(1.07 * T, T, 'は', '一', false)).toBe(false);
+    expect(isSpace(1.1 * T, T, 'サ', 'ー', false)).toBe(false);
+    expect(isSpace(2.1 * T, T, '第', '一', false)).toBe(true);
+  });
+
+  it('狭い空きは、空白にしない', () => {
+    expect(isSpace(0.4 * T, T, '年', '賀', false)).toBe(false);
+    expect(isSpace(0, T, '一', '度', false)).toBe(false);
+  });
+});
+
+describe('2 つの読み取り結果を突き合わせる', () => {
+  const diff = (a: string, b: string) => differences(Array.from(a), Array.from(b));
+
+  it('同じなら、食い違いはない', () => {
+    expect(diff('吾輩は猫である', '吾輩は猫である')).toEqual([]);
+  });
+
+  it('読み違い・余分な字・足りない字の位置を返す', () => {
+    expect(diff('一番獰態な種族', '一番獰悪な種族')).toEqual([{ a: [3, 4], b: [3, 4] }]);
+    expect(diff('A1000の例', 'A100の例')).toHaveLength(1);
+    expect(diff('A1000の例', 'A100の例')[0].b[1] - diff('A1000の例', 'A100の例')[0].b[0]).toBe(0);
+    expect(diff('7日15日', '7日・15日')).toEqual([{ a: [2, 2], b: [2, 3] }]);
+    expect(diff('', 'あい')).toEqual([{ a: [0, 0], b: [0, 2] }]);
+  });
+
+  it('離れた食い違いは、別々に返す', () => {
+    expect(diff('第714号の入院収日', '第114号の入院初日')).toEqual([
+      { a: [1, 2], b: [1, 2] },
+      { a: [8, 9], b: [8, 9] },
+    ]);
+  });
+});
+
+describe('行頭の箇条書きの印を見つける', () => {
+  const EM = 40;
+  /** 濃い地の、本文の左の範囲（幅 100）。marks は、そこに描く四角（左, 上, 幅, 高さ, 明るさ）。 */
+  const left = (marks: [number, number, number, number, number][]) => {
+    const width = 100;
+    const data = new Uint8ClampedArray(width * EM * 4).fill(10);
+    for (const [x0, y0, w, h, lum] of marks) {
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) data.set([lum, lum, lum, 255], (y * width + x) * 4);
+    }
+    return data;
+  };
+
+  it('本文の左にある、小さく薄い点を見つける', () => {
+    expect(findBullet(left([[30, 15, 12, 12, 80]]), 100, EM, 100, 190)).toBe(30);
+  });
+
+  it('何もなければ、見つからない', () => {
+    expect(findBullet(left([]), 100, EM, 100, 190)).toBeNull();
+  });
+
+  it('点より大きいもの、細長いもの、2 つ以上あるものは、印とみなさない', () => {
+    // 隣の段の字
+    expect(findBullet(left([[20, 4, 32, 32, 200]]), 100, EM, 100, 190)).toBeNull();
+    // 罫線
+    expect(findBullet(left([[30, 0, 3, 40, 200]]), 100, EM, 100, 190)).toBeNull();
+    expect(findBullet(left([[30, 18, 30, 3, 200]]), 100, EM, 100, 190)).toBeNull();
+    expect(
+      findBullet(
+        left([
+          [10, 15, 12, 12, 80],
+          [40, 15, 12, 12, 80],
+        ]),
+        100,
+        EM,
+        100,
+        190,
+      ),
+    ).toBeNull();
+  });
+
+  it('本文にくっついているものは、印とみなさない', () => {
+    expect(findBullet(left([[84, 15, 12, 12, 80]]), 100, EM, 100, 190)).toBeNull();
+  });
 });
 
 describe('欧文だけの紙面かどうか', () => {
@@ -114,7 +255,20 @@ describe('欧文だけの紙面かどうか', () => {
     const english = 'These breaks exist for the reader and carry no meaning of their own.'.split(' ');
     expect(looksLatin([line(english.map((w) => [w, 93]))])).toBe(true);
     // 和文を英語として読むと、でたらめな字が低い確からしさで並ぶ
-    expect(looksLatin([line([['CORRUPT', 31], ['HLT', 22], ['ZC', 40], ['BOTH', 85], ['Ri', 12], ['AAFC', 35], ['BIC', 28], ['RUS', 44]])])).toBe(false);
+    expect(
+      looksLatin([
+        line([
+          ['CORRUPT', 31],
+          ['HLT', 22],
+          ['ZC', 40],
+          ['BOTH', 85],
+          ['Ri', 12],
+          ['AAFC', 35],
+          ['BIC', 28],
+          ['RUS', 44],
+        ]),
+      ]),
+    ).toBe(false);
   });
 });
 
@@ -184,7 +338,9 @@ describe('読んだ行を文章に復元する', () => {
       column('二行目で終わる。', 540, 100),
       row('３２', 480, 760),
     ];
-    expect(reflow(lines, 1000, 800)).toBe('横書きの見出し\n\n本文の一行目は下端まで届いている。そして二行目で終わる。\n\n３２');
+    expect(reflow(lines, 1000, 800)).toBe(
+      '横書きの見出し\n\n本文の一行目は下端まで届いている。そして二行目で終わる。\n\n３２',
+    );
   });
 
   it('横書き：離れて並んだまとまりは、別々の文字列として渡す', () => {

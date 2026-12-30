@@ -68,11 +68,20 @@ describe('画面', () => {
         .getAllByRole('switch')
         .map((e) => e.getAttribute('aria-labelledby') ?? document.querySelector(`label[for="${e.id}"]`)?.textContent),
     ).toEqual([
+      'Join wrapped lines',
       'Keep indents',
       'Keep blank lines',
       'Remove headers and page numbers',
       'Rejoin words split across lines',
+      'Full-width symbols in scanned Japanese',
     ]);
+    // 折り返しをつながない設定にすると、行ごとの改行がそのまま残る
+    const join = () => screen.getByRole('switch', { name: 'Join wrapped lines' });
+    expect(join().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(join());
+    expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n次の段落である。');
+    fireEvent.click(join());
+    expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
     expect(choices('Spaces between Japanese characters')).toEqual([
       ['Auto', 'true'],
       ['Remove', 'false'],

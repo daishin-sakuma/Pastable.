@@ -40,6 +40,8 @@ export type CjkSpaceMode = 'smart' | 'remove' | 'keep';
 export type SourceKind = 'pdf' | 'ocr' | 'text';
 
 export interface Options {
+  /** 紙面の都合で折り返された行をつなぐ。切ると、行ごとの改行をそのまま残す。 */
+  joinLines: boolean;
   /** 段落頭の字下げ（全角スペース）を残す */
   keepIndent: boolean;
   /** 意図的な空行を残す */
@@ -50,14 +52,21 @@ export interface Options {
   dehyphenate: boolean;
   /** 日本語の文字間に入った半角スペースの扱い */
   cjkSpaces: CjkSpaceMode;
+  /**
+   * 画像から読み取った和文の括弧や記号を、全角にする。
+   * 文字認識は全角と半角を見分けられず、( ) : などを半角で返すため。
+   */
+  wideSymbols: boolean;
 }
 
 export const defaultOptions: Options = {
+  joinLines: true,
   keepIndent: true,
   keepBlankLines: true,
   stripHeaderFooter: true,
   dehyphenate: true,
   cjkSpaces: 'smart',
+  wideSymbols: true,
 };
 
 export interface ReflowStats {
