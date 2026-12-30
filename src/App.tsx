@@ -159,7 +159,6 @@ function Pastable() {
   const chars = Array.from(output.replace(/\s/g, '')).length;
   const hasInput = entries.length > 0 || raw !== '';
 
-
   return (
     <div
       className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6 md:h-svh"
@@ -199,7 +198,11 @@ function Pastable() {
         <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
           {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「入力」の枠だけ */}
           {dragging && (
-            <div className="pointer-events-none absolute inset-0 z-10 bg-card p-2" aria-hidden="true" data-testid="drop-overlay">
+            <div
+              className="pointer-events-none absolute inset-0 z-10 bg-card p-2"
+              aria-hidden="true"
+              data-testid="drop-overlay"
+            >
               <div className="flex size-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-foreground/40 bg-muted/60 text-sm font-medium">
                 <ArrowDownTrayIcon className="size-6" />
                 {t.dropOverlay}
@@ -256,7 +259,10 @@ function Pastable() {
                     progress={
                       entry.loaded
                         ? undefined
-                        : { text: t.progress(statuses[entry.id] ?? null), active: entries.findIndex((e) => !e.loaded) === i }
+                        : {
+                            text: t.progress(statuses[entry.id] ?? null),
+                            active: entries.findIndex((e) => !e.loaded) === i,
+                          }
                     }
                     onRemove={() => remove(entry.id)}
                   />
@@ -275,7 +281,10 @@ function Pastable() {
             />
           )}
           {failures.length > 0 && (
-            <p className="flex items-start gap-2 border-t px-4 py-2.5 text-sm whitespace-pre-line text-destructive" role="alert">
+            <p
+              className="flex items-start gap-2 border-t px-4 py-2.5 text-sm whitespace-pre-line text-destructive"
+              role="alert"
+            >
               <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               {failures.map((f) => t.failure(f)).join('\n')}
             </p>
@@ -287,10 +296,26 @@ function Pastable() {
             <h2 id={`${id}-output`} className="text-sm font-medium">
               {t.cleaned}
             </h2>
-            <Button size="sm" onClick={copy} disabled={!output}>
-              {copied ? <CheckIcon data-icon="inline-start" /> : <ClipboardDocumentIcon data-icon="inline-start" />}
-              {copied ? t.copied : t.copy}
+            {/* コピーしたあともボタンの文字は変えず（幅が変わらないように）、アイコンだけをチェックに入れ替える */}
+            <Button size="sm" onClick={copy} disabled={!output} data-copied={copied || undefined}>
+              <span
+                className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"
+                data-icon="inline-start"
+                aria-hidden="true"
+              >
+                <ClipboardDocumentIcon
+                  className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
+                />
+                <CheckIcon
+                  className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
+                />
+              </span>
+              {t.copy}
             </Button>
+            {/* 読み上げソフトには、コピーできたことを言葉で伝える */}
+            <span className="sr-only" role="status">
+              {copied ? t.copied : ''}
+            </span>
           </div>
           <Textarea
             ref={outputRef}

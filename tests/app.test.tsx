@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** 画面のスモークテスト：文章を入れると整えた結果が表示され、設定・テーマ・言語の切り替え・ライセンス表示が働く。 */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
 afterEach(() => {
@@ -84,6 +84,21 @@ describe('画面', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(output().value).toBe('');
+  });
+
+  it('コピーしてもボタンの文字は変わらず、アイコンだけが入れ替わる', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<App />);
+    const button = screen.getByRole('button', { name: 'Copy' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Original text' }), { target: { value: 'Hello' } });
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('data-copied')).toBe('true'));
+    expect(writeText).toHaveBeenCalledWith('Hello');
+    // 幅が変わらないように、文字は「Copy」のまま。コピーできたことは、読み上げソフトに言葉で伝える
+    expect(button.textContent).toBe('Copy');
+    expect(screen.getByRole('status').textContent).toBe('Copied');
   });
 
   it('ファイルをページのどこに重ねても、受け取る場所として示すのは「入力」の枠だけ', () => {
