@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+/** ファイルの一覧：渡したらすぐ載り、1 つずつ順に読み込まれる。 */
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnsupportedFileError } from '../src/errors';
+import type { LoadedFile, LoadStatus } from '../src/process';
+import { useFiles } from '../src/use-files';
+
+/** 読み込みを、テストの側から 1 つずつ進められるようにする。 */
+function controlledLoader() {
+  const jobs: { file: File; onStatus: (s: LoadStatus) => void; resolve: (f: LoadedFile) => void; reject: (e: unknown) => void }[] = [];
+  const load = (file: File, onStatus: (s: LoadStatus) => void) =>
+    new Promise<LoadedFile>((resolve, reject) => jobs.push({ file, onStatus, resolve, reject }));
+  return { jobs, load };
+}
+
+const file = (name: string, type: string) => new File(['x'], name, { type });
+const done = (name: string): LoadedFile => ({ name, kind: 'image', pages: [], ocrPages: 1 });
+const flush = () => act(async () => {});
+
+let created: string[];
+let revoked: string[];
+beforeEach(() => {
+  created = [];
+  revoked = [];
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  URL.createObjectURL = (f: Blob | MediaSource) => {
+    const url = `blob:${(f as File).name}`;
+    created.push(url);
+    return url;
+  };
+  URL.revokeObjectURL = (url: string) => void revoked.push(url);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('ファイルの一覧', () => {
+  it('渡したファイルは、読み込みを待たずにすべて一覧に載る', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.pdf', 'application/pdf'), file('c.txt', 'text/plain')]));
+    expect(result.current.entries.map((e) => [e.name, e.kind, e.preview, !!e.loaded])).toEqual([
+      ['a.png', 'image', 'blob:a.png', false],
+      ['b.pdf', 'pdf', undefined, false],
+      ['c.txt', 'text', undefined, false],
+    ]);
+    // 読み込むのは 1 つずつ
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png']);
+
+    const first = result.current.entries[0].id;
+    act(() => jobs[0].onStatus({ kind: 'ocr', name: 'a.png', ratio: 0.5 }));
+    expect(result.current.statuses[first]).toEqual({ kind: 'ocr', name: 'a.png', ratio: 0.5 });
+
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    expect(result.current.entries.map((e) => !!e.loaded)).toEqual([true, false, false]);
+    expect(result.current.statuses[first]).toBeUndefined();
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'b.pdf']);
+  });
+
+  it('読み込んでいる途中で足したファイルも、すぐ載って順に読み込まれる', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png')]));
+    act(() => void result.current.add([file('b.png', 'image/png')]));
+    expect(result.current.entries.map((e) => e.name)).toEqual(['a.png', 'b.png']);
+    expect(jobs).toHaveLength(1);
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    jobs[1].resolve(done('b.png'));
+    await flush();
+    expect(result.current.entries.map((e) => e.loaded?.name)).toEqual(['a.png', 'b.png']);
+  });
+
+  it('読めなかったファイルは一覧から外して理由を知らせ、残りは続けて読み込む', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('broken.png', 'image/png'), file('ok.png', 'image/png')]));
+    jobs[0].reject(new UnsupportedFileError('image'));
+    await flush();
+    expect(result.current.entries.map((e) => e.name)).toEqual(['ok.png']);
+    expect(result.current.failures).toEqual([{ kind: 'image', name: 'broken.png' }]);
+    expect(revoked).toEqual(['blob:broken.png']);
+    jobs[1].resolve(done('ok.png'));
+    await flush();
+    expect(result.current.entries[0].loaded?.name).toBe('ok.png');
+  });
+
+  it('順番待ちのファイルを外すと読み込まない。読み込み中に外したものは、結果を捨てる', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png'), file('c.png', 'image/png')]));
+    const [a, b] = result.current.entries.map((e) => e.id);
+    act(() => result.current.remove(b));
+    act(() => result.current.remove(a));
+    expect(result.current.entries.map((e) => e.name)).toEqual(['c.png']);
+    expect(revoked.sort()).toEqual(['blob:a.png', 'blob:b.png']);
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'c.png']);
+    expect(result.current.entries.map((e) => [e.name, !!e.loaded])).toEqual([['c.png', false]]);
+  });
+
+  it('クリアすると空になり、読み込み中だったものの結果も出てこない', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png')]));
+    act(() => result.current.clear());
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    expect(result.current.entries).toEqual([]);
+    expect(jobs).toHaveLength(1);
+    expect(revoked.sort()).toEqual(['blob:a.png', 'blob:b.png']);
+  });
+
+  it('読み込めるファイルが 1 つもなければ、一覧には載せずに知らせる', () => {
+    const { load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    let accepted = true;
+    act(() => void (accepted = result.current.add([file('movie.mp4', 'video/mp4')])));
+    expect(accepted).toBe(false);
+    expect(result.current.entries).toEqual([]);
+    expect(result.current.failures).toEqual([{ kind: 'unsupported-type' }]);
+  });
+});

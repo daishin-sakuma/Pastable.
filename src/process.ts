@@ -12,8 +12,6 @@ export interface LoadedFile {
   text?: string;
   /** 文字認識で読み取ったページ数 */
   ocrPages: number;
-  /** 画像のとき：元の画像を表示するための URL（URL.createObjectURL で作る。使い終わったら画面の側で破棄する） */
-  preview?: string;
 }
 
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
@@ -22,6 +20,11 @@ const isText = (file: File) => file.type.startsWith('text/') || /\.(txt|md)$/i.t
 
 export function isSupported(file: File): boolean {
   return isPdf(file) || isImage(file) || isText(file);
+}
+
+/** 読み込む前に分かる、ファイルの種類。 */
+export function kindOf(file: File): LoadedFile['kind'] {
+  return isPdf(file) ? 'pdf' : isImage(file) ? 'image' : 'text';
 }
 
 /** 読み込みの進みぐあい。文面にするのは画面の側（表示する言語が変わるため）。 */
@@ -88,7 +91,7 @@ export async function loadFile(file: File, onStatus: (status: LoadStatus) => voi
       throw new UnsupportedFileError('image');
     }
     const page = await recognize(canvas, 1, ocrStatus(base, onStatus));
-    return { name: file.name, kind: 'image', pages: [page], ocrPages: 1, preview: URL.createObjectURL(file) };
+    return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
   }
 
   if (isText(file)) {

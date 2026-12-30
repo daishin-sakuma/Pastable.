@@ -3,17 +3,16 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FileItem } from '../src/components/file-item';
-import type { LoadedFile } from '../src/process';
 
 afterEach(cleanup);
 
-const image: LoadedFile = { name: 'card.jpg', kind: 'image', pages: [], ocrPages: 1, preview: 'blob:card' };
+const image = { name: 'card.jpg', kind: 'image', preview: 'blob:card', badge: 'Image · OCR' } as const;
 const mouse = (x: number, y: number) => ({ pointerType: 'mouse', clientX: x, clientY: y });
 const hover = () => screen.queryByTestId('image-hover-preview');
 
 describe('画像の行', () => {
   it('マウスを重ねると、カーソルのそばに画像を出し、動かすとついてくる。離すと消える', () => {
-    render(<ul><FileItem file={image} onRemove={() => {}} /></ul>);
+    render(<ul><FileItem {...image} onRemove={() => {}} /></ul>);
     const row = screen.getByRole('button', { name: 'card.jpg' });
     expect(hover()).toBeNull();
 
@@ -33,7 +32,7 @@ describe('画像の行', () => {
   });
 
   it('画面の右下に寄っているときは、カーソルの左上に出す', () => {
-    render(<ul><FileItem file={image} onRemove={() => {}} /></ul>);
+    render(<ul><FileItem {...image} onRemove={() => {}} /></ul>);
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'card.jpg' }), mouse(window.innerWidth - 10, window.innerHeight - 10));
     expect(hover()?.style.left).toBe(`${window.innerWidth - 26}px`);
     expect(hover()?.style.top).toBe(`${window.innerHeight - 26}px`);
@@ -41,13 +40,13 @@ describe('画像の行', () => {
   });
 
   it('指で触れたときは、カーソルのそばには出さない', () => {
-    render(<ul><FileItem file={image} onRemove={() => {}} /></ul>);
+    render(<ul><FileItem {...image} onRemove={() => {}} /></ul>);
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'card.jpg' }), { pointerType: 'touch', clientX: 10, clientY: 10 });
     expect(hover()).toBeNull();
   });
 
   it('押すとその場に画像を広げ、もう一度押すと閉じる。広げているあいだは、カーソルのそばには出さない', () => {
-    render(<ul><FileItem file={image} onRemove={() => {}} /></ul>);
+    render(<ul><FileItem {...image} onRemove={() => {}} /></ul>);
     const row = screen.getByRole('button', { name: 'card.jpg' });
     expect(row.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('img')).toBeNull();
@@ -76,7 +75,7 @@ describe('画像の行', () => {
 
   it('× で一覧から外せる。行を押す操作とは別に働く', () => {
     const onRemove = vi.fn();
-    render(<ul><FileItem file={image} onRemove={onRemove} /></ul>);
+    render(<ul><FileItem {...image} onRemove={onRemove} /></ul>);
     fireEvent.click(screen.getByRole('button', { name: 'Remove card.jpg' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'card.jpg' }).getAttribute('aria-expanded')).toBe('false');
@@ -85,10 +84,31 @@ describe('画像の行', () => {
 
 describe('画像でないファイルの行', () => {
   it('名前と種類を出すだけで、広げる操作はない', () => {
-    const pdf: LoadedFile = { name: 'report.pdf', kind: 'pdf', pages: [], ocrPages: 0 };
-    render(<ul><FileItem file={pdf} onRemove={() => {}} /></ul>);
+    render(<ul><FileItem name="report.pdf" kind="pdf" badge="3 pages" onRemove={() => {}} /></ul>);
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'report.pdf' })).toBeNull();
-    expect(screen.getByText('0 pages')).toBeTruthy();
+    expect(screen.getByText('3 pages')).toBeTruthy();
+  });
+});
+
+describe('読み込みが済む前の行', () => {
+  it('読み込んでいるあいだは、名前の下に進みぐあいを出す。済んだら、ページ数などの情報に替わる', () => {
+    const { rerender } = render(
+      <ul><FileItem name="scan.pdf" kind="pdf" progress={{ text: 'Recognizing text… 40%', active: true }} onRemove={() => {}} /></ul>,
+    );
+    expect(screen.getByRole('status').textContent).toBe('Recognizing text… 40%');
+    expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
+    rerender(<ul><FileItem name="scan.pdf" kind="pdf" badge="2 pages · OCR" onRemove={() => {}} /></ul>);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('2 pages · OCR')).toBeTruthy();
+  });
+
+  it('順番待ちのあいだは、動く印を出さない', () => {
+    render(<ul><FileItem name="b.png" kind="image" preview="blob:b" progress={{ text: 'Waiting', active: false }} onRemove={() => {}} /></ul>);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('Waiting').querySelector('svg')).toBeNull();
+    // 読み込みが済む前でも、画像は見られる
+    fireEvent.click(screen.getByRole('button', { name: 'b.png' }));
+    expect(screen.getByRole('img', { name: 'Original image: b.png' }).getAttribute('src')).toBe('blob:b');
   });
 });

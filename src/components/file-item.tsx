@@ -4,35 +4,53 @@ import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
+import { Ripple } from '@/components/loading-ui/ripple';
 import type { LoadedFile } from '@/process';
 
 /** カーソルからプレビューまでの空き */
 const OFFSET = 16;
 
 /**
- * 読み込んだファイルの 1 行。
+ * 一覧のファイルの 1 行。読み込みが済むまでは、名前の下に進みぐあいを出す。
  * 画像は、マウスを重ねるとカーソルのそばに小さく表示し、押すとその場に広げて表示する。
  * 広げた画像は「元の文章」の枠の中に出るので、隣の「整えた文章」と見比べながら直せる。
  */
-export function FileItem({ file, onRemove }: { file: LoadedFile; onRemove: () => void }) {
+export function FileItem({
+  name: fileName,
+  kind,
+  preview,
+  badge,
+  progress,
+  onRemove,
+}: {
+  name: string;
+  kind: LoadedFile['kind'];
+  /** 画像のとき：元の画像の URL */
+  preview?: string;
+  /** 読み込みが済んだときに出す、ページ数などの情報 */
+  badge?: string;
+  /** 読み込みが済むまでの進みぐあい。active は、いま読み込んでいるところかどうか（そうでなければ順番待ち） */
+  progress?: { text: string; active: boolean };
+  onRemove: () => void;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const id = useId();
-  const Icon = file.kind === 'image' ? PhotoIcon : DocumentTextIcon;
+  const Icon = kind === 'image' ? PhotoIcon : DocumentTextIcon;
 
   // 指で触れたときは出さない（重ねたままにできないので、押して広げるほうだけを使う）
   const track = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse') setPointer({ x: e.clientX, y: e.clientY });
   };
 
-  const name = <span className="min-w-0 truncate text-sm font-medium">{file.name}</span>;
+  const name = <span className="min-w-0 truncate text-sm font-medium">{fileName}</span>;
 
   return (
     <li className="rounded-lg border">
       <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
-        {file.preview ? (
+        {preview ? (
           <button
             type="button"
             className="-my-1 -ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -59,13 +77,23 @@ export function FileItem({ file, onRemove }: { file: LoadedFile; onRemove: () =>
             {name}
           </div>
         )}
-        <Badge variant="secondary">{t.fileInfo(file)}</Badge>
-        <Button variant="ghost" size="icon-sm" aria-label={t.remove(file.name)} onClick={onRemove}>
+        {badge && <Badge variant="secondary">{badge}</Badge>}
+        <Button variant="ghost" size="icon-sm" aria-label={t.remove(fileName)} onClick={onRemove}>
           <XMarkIcon />
         </Button>
       </div>
 
-      {file.preview && open && (
+      {progress && (
+        <p
+          className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground"
+          role={progress.active ? 'status' : undefined}
+        >
+          {progress.active && <Ripple className="size-4 shrink-0" aria-hidden="true" />}
+          {progress.text}
+        </p>
+      )}
+
+      {preview && open && (
         // 拡大したときは、この枠の中で縦横に動かして見る
         <div id={id} className={`border-t p-2 ${zoomed ? 'max-h-[70svh] overflow-auto' : ''}`}>
           <button
@@ -75,12 +103,12 @@ export function FileItem({ file, onRemove }: { file: LoadedFile; onRemove: () =>
             aria-pressed={zoomed}
             onClick={() => setZoomed(!zoomed)}
           >
-            <img src={file.preview} alt={t.originalImage(file.name)} className="w-full rounded-md" />
+            <img src={preview} alt={t.originalImage(fileName)} className="w-full rounded-md" />
           </button>
         </div>
       )}
 
-      {file.preview &&
+      {preview &&
         pointer &&
         !open &&
         createPortal(
@@ -96,7 +124,7 @@ export function FileItem({ file, onRemove }: { file: LoadedFile; onRemove: () =>
             aria-hidden="true"
           >
             <img
-              src={file.preview}
+              src={preview}
               alt=""
               className="block max-h-[min(22rem,45svh)] max-w-[min(22rem,45vw)] rounded-md object-contain"
             />

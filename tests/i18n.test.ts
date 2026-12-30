@@ -4,24 +4,29 @@ import { messages } from '../src/i18n';
 
 const { en, ja } = messages;
 
-describe('進みぐあいの表示', () => {
-  it('認識用データの準備とダウンロードは、ファイル名を添えずに短く示す', () => {
-    const base = { kind: 'ocr', name: 'card.jpg' } as const;
-    expect(ja.status({ ...base, preparing: true })).toBe('文字認識の準備中…');
-    expect(ja.status({ ...base, preparing: true, download: 0.456 })).toBe('文字認識用のデータをダウンロード中… 46%');
-    expect(en.status({ ...base, preparing: true })).toBe('Preparing text recognition…');
-    expect(en.status({ ...base, preparing: true, download: 0.456 })).toBe('Downloading text-recognition data… 46%');
+describe('ファイルの行に出す進みぐあい', () => {
+  it('始まる前は順番待ち', () => {
+    expect(ja.progress(null)).toBe('待機中');
+    expect(en.progress(null)).toBe('Waiting');
   });
 
-  it('読み込みと文字認識は、どのファイルのどこまで進んだかを示す', () => {
-    expect(ja.status(null)).toBe('読み込み中…');
-    expect(ja.status({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('a.pdf を読み込み中…（3 / 10 ページ）');
-    expect(ja.status({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('card.jpg を文字認識中… 50%');
-    expect(ja.status({ kind: 'ocr', name: 'a.pdf', page: 4, index: 2, count: 5, ratio: 0.5 })).toBe(
-      'a.pdf の 4 ページ目を文字認識中…（2 / 5） 50%',
+  it('認識用データの準備とダウンロード', () => {
+    const base = { kind: 'ocr', name: 'card.jpg' } as const;
+    expect(ja.progress({ ...base, preparing: true })).toBe('文字認識の準備中…');
+    expect(ja.progress({ ...base, preparing: true, download: 0.456 })).toBe('文字認識用のデータをダウンロード中… 46%');
+    expect(en.progress({ ...base, preparing: true })).toBe('Preparing text recognition…');
+    expect(en.progress({ ...base, preparing: true, download: 0.456 })).toBe('Downloading text-recognition data… 46%');
+  });
+
+  it('読み込みと文字認識は、どこまで進んだかを示す。ファイル名は行にあるので添えない', () => {
+    expect(ja.progress({ kind: 'reading', name: 'a.pdf' })).toBe('読み込み中…');
+    expect(ja.progress({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('読み込み中…（3 / 10 ページ）');
+    expect(ja.progress({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('文字認識中… 50%');
+    expect(ja.progress({ kind: 'ocr', name: 'a.pdf', page: 4, index: 2, count: 5, ratio: 0.5 })).toBe(
+      '4 ページ目を文字認識中…（2 / 5） 50%',
     );
-    expect(en.status({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('Reading a.pdf… (page 3 of 10)');
-    expect(en.status({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('Recognizing text in card.jpg… 50%');
+    expect(en.progress({ kind: 'reading', name: 'a.pdf', page: 3, total: 10 })).toBe('Reading… (page 3 of 10)');
+    expect(en.progress({ kind: 'ocr', name: 'card.jpg', ratio: 0.5 })).toBe('Recognizing text… 50%');
   });
 });
 

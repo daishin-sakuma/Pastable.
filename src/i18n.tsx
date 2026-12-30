@@ -72,20 +72,16 @@ const en = {
     if (f.ocrPages === f.pages.length) return `${pages} · OCR`;
     return `${pages} · ${num(f.ocrPages)} via OCR`;
   },
-  status: (s: LoadStatus | null) => {
-    if (!s) return 'Reading…';
-    if (s.kind === 'reading') {
-      return s.total ? `Reading ${s.name}… (page ${s.page} of ${s.total})` : `Reading ${s.name}…`;
-    }
-    // 認識用データの準備は、どのファイルを読んでいても同じなので、ファイル名を添えない
+  /** ファイルの行に出す進みぐあい。まだ始まっていなければ順番待ち。 */
+  progress: (s: LoadStatus | null) => {
+    if (!s) return 'Waiting';
+    if (s.kind === 'reading') return s.total ? `Reading… (page ${s.page} of ${s.total})` : 'Reading…';
     if (s.preparing) {
       return s.download === undefined
         ? 'Preparing text recognition…'
         : `Downloading text-recognition data… ${percent(s.download)}`;
     }
-    const label = s.page
-      ? `Recognizing text on page ${s.page} of ${s.name}… (${s.index} of ${s.count})`
-      : `Recognizing text in ${s.name}…`;
+    const label = s.page ? `Recognizing text on page ${s.page}… (${s.index} of ${s.count})` : 'Recognizing text…';
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f: LoadFailure) => {
@@ -166,17 +162,13 @@ const ja: Messages = {
     if (f.ocrPages === f.pages.length) return `${pages} · 文字認識`;
     return `${pages} · うち ${num(f.ocrPages)} ページは文字認識`;
   },
-  status: (s) => {
-    if (!s) return '読み込み中…';
-    if (s.kind === 'reading') {
-      return s.total ? `${s.name} を読み込み中…（${s.page} / ${s.total} ページ）` : `${s.name} を読み込み中…`;
-    }
+  progress: (s) => {
+    if (!s) return '待機中';
+    if (s.kind === 'reading') return s.total ? `読み込み中…（${s.page} / ${s.total} ページ）` : '読み込み中…';
     if (s.preparing) {
       return s.download === undefined ? '文字認識の準備中…' : `文字認識用のデータをダウンロード中… ${percent(s.download)}`;
     }
-    const label = s.page
-      ? `${s.name} の ${s.page} ページ目を文字認識中…（${s.index} / ${s.count}）`
-      : `${s.name} を文字認識中…`;
+    const label = s.page ? `${s.page} ページ目を文字認識中…（${s.index} / ${s.count}）` : '文字認識中…';
     return s.ratio === undefined ? label : `${label} ${percent(s.ratio)}`;
   },
   failure: (f) => {

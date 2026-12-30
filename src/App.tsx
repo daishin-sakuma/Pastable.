@@ -9,18 +9,14 @@ import {
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileItem } from '@/components/file-item';
-import { Ripple } from '@/components/loading-ui/ripple';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { Options, ReflowStats } from './core';
-import { PdfPasswordError, UnsupportedFileError } from './errors';
 import { I18nProvider, useI18n } from './i18n';
-import type { LoadFailure } from './i18n';
-import { isSupported, loadFile } from './process';
-import type { LoadedFile, LoadStatus } from './process';
+import { useFiles } from './use-files';
 
 /**
  * サンプル。紙面の 1 行の長さで折り返し、途中にページの切れ目（ページ番号）をはさんだ文章。
@@ -67,18 +63,14 @@ const textClass =
 function Pastable() {
   const { t } = useI18n();
   const [raw, setRaw] = useState('');
-  const [files, setFiles] = useState<LoadedFile[]>([]);
+  const { entries, statuses, failures, add, remove, clear: clearFiles } = useFiles();
   const [options, setOptions] = useState<Options>(loadOptions);
-  const [status, setStatus] = useState<LoadStatus | null>(null);
-  const [failures, setFailures] = useState<LoadFailure[]>([]);
-  const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLTextAreaElement>(null);
   const dragDepth = useRef(0);
-  const jobId = useRef(0);
   const id = useId();
 
   useEffect(() => {
@@ -92,66 +84,36 @@ function Pastable() {
   const result = useMemo(() => {
     const stats: ReflowStats = { lines: 0, paragraphs: 0, joined: 0, removed: 0 };
     const texts: string[] = [];
-    const add = (r: { text: string; stats: ReflowStats }) => {
+    const append = (r: { text: string; stats: ReflowStats }) => {
       if (r.text) texts.push(r.text);
       stats.lines += r.stats.lines;
       stats.paragraphs += r.stats.paragraphs;
       stats.joined += r.stats.joined;
       stats.removed += r.stats.removed;
     };
-    if (files.length) {
-      for (const f of files) add(f.kind === 'text' ? reflowText(f.text ?? '', options) : reflowPages(f.pages, options, 'pdf'));
+    if (entries.length) {
+      // 読み込みが済んだものから、一覧の順に出す
+      for (const { loaded: f } of entries) {
+        if (f) append(f.kind === 'text' ? reflowText(f.text ?? '', options) : reflowPages(f.pages, options, 'pdf'));
+      }
     } else if (raw.trim()) {
-      add(reflowText(raw, options));
+      append(reflowText(raw, options));
     }
     return { text: texts.join('\n\n'), stats };
-  }, [files, raw, options]);
-
-  // 一覧から外れた画像は、表示用の URL を破棄してメモリを返す
-  const previews = useRef(new Set<string>());
-  useEffect(() => {
-    const live = new Set(files.flatMap((f) => (f.preview ? [f.preview] : [])));
-    for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
-    previews.current = live;
-  }, [files]);
+  }, [entries, raw, options]);
 
   // 入力や設定が変わったら、手で直した内容は捨てて作り直す
   useEffect(() => setEdited(null), [result]);
 
   const output = edited ?? result.text;
 
-  const addFiles = useCallback(async (list: File[]) => {
-    const supported = list.filter(isSupported);
-    if (supported.length === 0) {
-      setFailures([{ kind: 'unsupported-type' }]);
-      return;
-    }
-    const job = ++jobId.current;
-    setBusy(true);
-    setFailures([]);
-    setRaw('');
-    const loaded: LoadedFile[] = [];
-    const failed: LoadFailure[] = [];
-    for (const file of supported) {
-      try {
-        loaded.push(await loadFile(file, (s) => jobId.current === job && setStatus(s)));
-      } catch (err) {
-        console.error(err);
-        if (err instanceof PdfPasswordError) failed.push({ kind: 'password', name: file.name });
-        else if (err instanceof UnsupportedFileError) failed.push({ kind: err.reason, name: file.name });
-        else failed.push({ kind: 'damaged', name: file.name });
-      }
-    }
-    if (jobId.current !== job) {
-      // 読み込んでいるあいだにクリアされた。表示用の画像の URL を残さない
-      for (const f of loaded) if (f.preview) URL.revokeObjectURL(f.preview);
-      return;
-    }
-    setFiles((prev) => [...prev, ...loaded]);
-    setFailures(failed);
-    setStatus(null);
-    setBusy(false);
-  }, []);
+  const addFiles = useCallback(
+    (list: File[]) => {
+      // ファイルを読むときは、貼り付けてあった文章と入れ替える
+      if (add(list)) setRaw('');
+    },
+    [add],
+  );
 
   // どこに貼り付けても受け取る：ファイルや画像ならそれを読み込み、テキストなら入力欄へ
   useEffect(() => {
@@ -161,7 +123,7 @@ function Pastable() {
       const pastedFiles = Array.from(data.files);
       if (pastedFiles.length) {
         e.preventDefault();
-        void addFiles(pastedFiles);
+        addFiles(pastedFiles);
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -169,22 +131,17 @@ function Pastable() {
       const text = data.getData('text/plain');
       if (text) {
         e.preventDefault();
-        setFiles([]);
-        setFailures([]);
+        clearFiles();
         setRaw(text);
       }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [addFiles]);
+  }, [addFiles, clearFiles]);
 
   const clear = () => {
-    jobId.current++;
-    setFiles([]);
+    clearFiles();
     setRaw('');
-    setFailures([]);
-    setStatus(null);
-    setBusy(false);
   };
 
   const copy = async () => {
@@ -200,7 +157,7 @@ function Pastable() {
   };
 
   const chars = Array.from(output.replace(/\s/g, '')).length;
-  const hasInput = files.length > 0 || raw !== '';
+  const hasInput = entries.length > 0 || raw !== '';
 
 
   return (
@@ -224,7 +181,7 @@ function Pastable() {
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        void addFiles(Array.from(e.dataTransfer.files));
+        addFiles(Array.from(e.dataTransfer.files));
       }}
     >
       <header className="flex items-start justify-between gap-4">
@@ -254,19 +211,19 @@ function Pastable() {
               {t.original}
             </h2>
             <div className="flex flex-wrap justify-end gap-1">
-              {!hasInput && !busy && (
+              {!hasInput && (
                 <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
                   <SparklesIcon data-icon="inline-start" />
                   {t.sample}
                 </Button>
               )}
-              {(hasInput || busy) && (
+              {hasInput && (
                 <Button variant="ghost" size="sm" onClick={clear}>
                   <TrashIcon data-icon="inline-start" />
                   {t.clear}
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={busy}>
+              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
                 <ArrowUpTrayIcon data-icon="inline-start" />
                 {t.choose}
               </Button>
@@ -279,33 +236,33 @@ function Pastable() {
                 onChange={(e) => {
                   const list = Array.from(e.target.files ?? []);
                   e.target.value = '';
-                  if (list.length) void addFiles(list);
+                  if (list.length) addFiles(list);
                 }}
               />
             </div>
           </div>
 
-          {files.length > 0 || busy ? (
+          {entries.length > 0 ? (
             <div className="flex flex-1 flex-col gap-3 overflow-auto p-3">
-              {files.length > 0 && (
-                <ul className="flex flex-col gap-2">
-                  {files.map((f, i) => (
-                    <FileItem
-                      key={f.preview ?? `${f.name}-${i}`}
-                      file={f}
-                      onRemove={() => setFiles((prev) => prev.filter((_, k) => k !== i))}
-                    />
-                  ))}
-                </ul>
-              )}
-              {busy ? (
-                <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground" role="status">
-                  <Ripple className="size-5 shrink-0" aria-hidden="true" />
-                  {t.status(status)}
-                </p>
-              ) : (
-                <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
-              )}
+              <ul className="flex flex-col gap-2">
+                {entries.map((entry, i) => (
+                  <FileItem
+                    key={entry.id}
+                    name={entry.name}
+                    kind={entry.kind}
+                    preview={entry.preview}
+                    badge={entry.loaded && t.fileInfo(entry.loaded)}
+                    // 読み込んでいるのは、まだ済んでいないもののうち先頭の 1 つ。残りは順番待ち
+                    progress={
+                      entry.loaded
+                        ? undefined
+                        : { text: t.progress(statuses[entry.id] ?? null), active: entries.findIndex((e) => !e.loaded) === i }
+                    }
+                    onRemove={() => remove(entry.id)}
+                  />
+                ))}
+              </ul>
+              <p className="px-1 text-xs text-muted-foreground">{t.moreFiles}</p>
             </div>
           ) : (
             <Textarea
