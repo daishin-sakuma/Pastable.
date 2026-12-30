@@ -16,7 +16,7 @@ describe('画面', () => {
   it('サンプルを入れると、改行をつないだ文章が表示される', () => {
     render(<App />);
     expect(output().value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Try a sample' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
     // 折り返しをつなぎ、字下げと段落を残す。ページ番号は取り除き、その前後で続いている文をつなぐ
     expect(output().value).toBe(
       [
@@ -43,7 +43,7 @@ describe('画面', () => {
 
   it('クリアすると空に戻る', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Try a sample' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(output().value).toBe('');
   });
@@ -86,7 +86,7 @@ describe('画面', () => {
     expect(document.documentElement.lang).toBe('ja');
     expect(document.title).toBe('Pastable — PDF・画像の文章を貼り付けやすく');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
-    fireEvent.click(screen.getByRole('button', { name: 'サンプルで試す' }));
+    fireEvent.click(screen.getByRole('button', { name: 'サンプル' }));
     expect((screen.getByRole('textbox', { name: '整えた文章' }) as HTMLTextAreaElement).value).toContain('なめらかな形に戻します。');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
       /^3 段落 · \d+ 文字 · 改行を 13 か所つなぎました · ヘッダー・ページ番号を 1 行取り除きました$/,
