@@ -49,8 +49,8 @@ const en = {
   dehyphenate: 'Rejoin words split across lines',
   cjkSpaces: 'Spaces between Japanese characters',
   cjkSmart: 'Auto',
-  cjkRemove: 'Remove all',
-  cjkKeep: 'Keep all',
+  cjkRemove: 'Remove',
+  cjkKeep: 'Keep',
   cjkHint: {
     smart: 'Removes only the spaces left behind by page layout.',
     remove: 'Removes every space between Japanese characters.',
@@ -146,8 +146,8 @@ const ja: Messages = {
   dehyphenate: '行末で分かれた英単語をつなぐ',
   cjkSpaces: '日本語の文字間の半角スペース',
   cjkSmart: '自動',
-  cjkRemove: 'すべて取り除く',
-  cjkKeep: 'すべて残す',
+  cjkRemove: '取り除く',
+  cjkKeep: '残す',
   cjkHint: {
     smart: '紙面の都合で入ったスペースだけを取り除きます。',
     remove: '日本語の文字間のスペースをすべて取り除きます。',

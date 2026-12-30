@@ -1,12 +1,12 @@
-import { Cog6ToothIcon, ScaleIcon } from '@heroicons/react/16/solid';
+import { ChevronRightIcon, Cog6ToothIcon, ScaleIcon } from '@heroicons/react/16/solid';
 import { useId, useRef, useState } from 'react';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { useTheme } from '@/components/theme-provider';
 import type { Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { CjkSpaceMode, Options } from '@/core';
 import { languages, useI18n } from '@/i18n';
 import type { Lang } from '@/i18n';
@@ -14,47 +14,7 @@ import type { Lang } from '@/i18n';
 const toggles = ['keepIndent', 'keepBlankLines', 'stripHeaderFooter', 'dehyphenate'] as const;
 
 const headingClass = 'text-xs font-medium text-muted-foreground';
-
-/** いくつかの選択肢から 1 つを選ぶ、横に並んだ切り替え。いま選ばれているものが分かるように、常にどれか 1 つが選ばれている。 */
-function Segmented<T extends string>({
-  value,
-  onChange,
-  options,
-  labelledBy,
-  className,
-}: {
-  value: T;
-  onChange: (value: T) => void;
-  options: readonly { value: T; label: string; lang?: string }[];
-  labelledBy: string;
-  className?: string;
-}) {
-  return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      spacing={0}
-      value={value}
-      // 選ばれているものをもう一度押しても、選択を外さない
-      onValueChange={(next) => next && onChange(next as T)}
-      aria-labelledby={labelledBy}
-      className={className}
-    >
-      {options.map((option) => (
-        <ToggleGroupItem
-          key={option.value}
-          value={option.value}
-          lang={option.lang}
-          // 選ばれているものは、入のスイッチと同じ色で塗って、はっきり示す
-          className="flex-1 px-2.5! text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground"
-        >
-          {option.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
+const rowClass = 'flex min-h-7 items-center justify-between gap-4';
 
 /**
  * 設定。文章の整え方、画面の言語とテーマ、ライセンスの表示をまとめてある。
@@ -76,15 +36,23 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
             <Cog6ToothIcon />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-0 p-0">
-          <section className="flex flex-col gap-3 p-4" aria-labelledby={`${id}-cleanup`}>
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          // 狭い画面では、画面の端から少し離れたところまでに収める
+          className="w-[22rem] max-w-(--radix-popover-content-available-width) gap-0 rounded-xl p-0 shadow-lg"
+        >
+          <section className="flex flex-col gap-2 p-4" aria-labelledby={`${id}-cleanup`}>
             <h3 id={`${id}-cleanup`} className={headingClass}>
               {t.sectionCleanup}
             </h3>
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-1">
               {toggles.map((key) => (
-                <div key={key} className="flex items-center justify-between gap-4">
-                  <label htmlFor={`${id}-${key}`}>{t[key]}</label>
+                <div key={key} className={rowClass}>
+                  <label htmlFor={`${id}-${key}`} className="flex-1">
+                    {t[key]}
+                  </label>
                   <Switch
                     id={`${id}-${key}`}
                     checked={options[key]}
@@ -93,64 +61,70 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-2 pt-1">
+            <div className="mt-2 flex flex-col gap-2">
               <span id={`${id}-cjk`}>{t.cjkSpaces}</span>
-              <Segmented
+              <SegmentedControl
                 value={options.cjkSpaces}
-                onChange={(value: CjkSpaceMode) => onChange({ ...options, cjkSpaces: value })}
+                onValueChange={(value: CjkSpaceMode) => onChange({ ...options, cjkSpaces: value })}
                 options={[
                   { value: 'smart', label: t.cjkSmart },
                   { value: 'remove', label: t.cjkRemove },
                   { value: 'keep', label: t.cjkKeep },
                 ]}
-                labelledBy={`${id}-cjk`}
-                className="w-full"
+                aria-labelledby={`${id}-cjk`}
               />
-              <p className="text-xs text-muted-foreground">{t.cjkHint[options.cjkSpaces]}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t.cjkHint[options.cjkSpaces]}</p>
             </div>
           </section>
 
-          <section className="flex flex-col gap-3 border-t p-4" aria-labelledby={`${id}-display`}>
+          <section className="flex flex-col gap-2 border-t p-4" aria-labelledby={`${id}-display`}>
             <h3 id={`${id}-display`} className={headingClass}>
               {t.sectionDisplay}
             </h3>
-            <div className="flex items-center justify-between gap-4">
-              <span id={`${id}-language`}>{t.language}</span>
-              <Segmented
+            {/* 切り替えの幅をそろえて、左端を一直線に並べる */}
+            <div className={rowClass}>
+              <span id={`${id}-language`} className="shrink-0">
+                {t.language}
+              </span>
+              <SegmentedControl
                 value={lang}
-                onChange={(value: Lang) => setLang(value)}
+                onValueChange={(value: Lang) => setLang(value)}
                 options={languages.map(({ value, label }) => ({ value, label, lang: value }))}
-                labelledBy={`${id}-language`}
+                aria-labelledby={`${id}-language`}
+                className="w-48 min-w-0"
               />
             </div>
-            <div className="flex items-center justify-between gap-4">
-              <span id={`${id}-theme`}>{t.theme}</span>
-              <Segmented
+            <div className={rowClass}>
+              <span id={`${id}-theme`} className="shrink-0">
+                {t.theme}
+              </span>
+              <SegmentedControl
                 value={theme}
-                onChange={(value: Theme) => setTheme(value)}
+                onValueChange={(value: Theme) => setTheme(value)}
                 options={[
                   { value: 'light', label: t.light },
                   { value: 'dark', label: t.dark },
                   { value: 'system', label: t.system },
                 ]}
-                labelledBy={`${id}-theme`}
+                aria-labelledby={`${id}-theme`}
+                className="w-48 min-w-0"
               />
             </div>
           </section>
 
-          <div className="border-t p-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
+          <div className="border-t p-1.5">
+            <button
+              type="button"
+              className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
               onClick={() => {
                 setOpen(false);
                 setLicensesOpen(true);
               }}
             >
-              <ScaleIcon data-icon="inline-start" />
-              {t.licenses}
-            </Button>
+              <ScaleIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span className="flex-1">{t.licenses}</span>
+              <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+            </button>
           </div>
         </PopoverContent>
       </Popover>

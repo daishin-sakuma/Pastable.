@@ -66,16 +66,16 @@ describe('画面', () => {
     ]);
     expect(choices('Spaces between Japanese characters')).toEqual([
       ['Auto', 'true'],
-      ['Remove all', 'false'],
-      ['Keep all', 'false'],
+      ['Remove', 'false'],
+      ['Keep', 'false'],
     ]);
     expect(cleanup.textContent).toContain('Removes only the spaces left behind by page layout.');
-    fireEvent.click(screen.getByRole('radio', { name: 'Keep all' }));
-    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep all', 'true']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep' }));
+    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep', 'true']);
     expect(cleanup.textContent).toContain('Leaves every space as it is.');
     // 選ばれているものをもう一度押しても、選択は外れない
-    fireEvent.click(screen.getByRole('radio', { name: 'Keep all' }));
-    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep all', 'true']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep' }));
+    expect(choices('Spaces between Japanese characters')[2]).toEqual(['Keep', 'true']);
     expect(JSON.parse(localStorage.getItem('pastable:options') ?? '{}')).toMatchObject({ keepIndent: false, cjkSpaces: 'keep' });
   });
 
