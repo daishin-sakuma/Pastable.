@@ -54,7 +54,8 @@ export function About() {
   return (
     // 説明とフッターをまとめて、スクロールが吸い付く 1 つの区切りにする（この中では、どこにでも止まれる）
     <div className="md:snap-start">
-      <section className="border-t" aria-labelledby={`${id}-about`}>
+      {/* 道具の画面との境の線は、スクロールが吸い付かない狭い画面だけに引く（吸い付く幅では、画面の切り替わりが境になる） */}
+      <section className="border-t md:border-t-0" aria-labelledby={`${id}-about`}>
         {/* 何をするものか。左にロゴと言葉、右に、入力と出力を見比べる例。見出しは、左の列に 1 行で収まる大きさにする */}
         <div className="grid items-center gap-8 py-12 lg:grid-cols-2 xl:gap-x-16">
           <div>
