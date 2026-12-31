@@ -135,6 +135,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えと、外したときの中断もここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
+- `src/components/wordmark.tsx`・`src/wordmark.css` — 文字で組んだ「Pastable.」（下の「ワードマーク」を参照）
 - `brand/` — ロゴの元データ（下の「ロゴとアイコン」を参照）
 - `src/i18n.tsx` — 画面の文言（英語・日本語）と言語の切り替え
 - `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
@@ -146,7 +147,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - 読み込み中の表示は [Loading UI](https://www.loading-ui.com) の Ripple（`src/components/loading-ui/`）
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
 - 並べ替えのつまみ（点が 6 つのアイコン）だけは Heroicons にない形なので、同じ寸法と塗り方に合わせて `src/components/icons/grip-vertical.tsx` に描いてあります
-- 書体は欧文が Figtree、和文が Zen Kaku Gothic New。どちらも Fontsource のパッケージから自前で配信します
+- 書体は欧文が Figtree、和文が Zen Kaku Gothic New、ワードマークが NATS。どれも Fontsource のパッケージから自前で配信します
 
 ### 検索エンジン向けの対応
 
@@ -210,7 +211,7 @@ Google や Bing に登録を促すには、[Google Search Console](https://searc
 P は、外形の中央から少し右下にずらして置いています（右へ 17、下へ 7。枠は 1024）。左が直線で右が丸く、右下が欠けた形なので、外形の中央に置くと左上に寄って見えるためです。重心を枠の中心に合わせると右へ 34、下へ 14 になりますが、それでは右に寄りすぎて見えるので、その半分にしています。
 
 - `brand/icon.svg` — アイコン（PNG・ICO の元）
-- `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります。`og.html?lang=ja` で開くと、日本語のページ用の見た目になります
+- `brand/og.html` — OG 画像（1200 × 630）の元。ブラウザで開いた見た目がそのまま画像になります。`og.html?lang=ja` で開くと、日本語のページ用の見た目になります。`src/wordmark.css` と `node_modules` の書体を読み込むので、リポジトリの最上位をそのまま配るサーバー（`python3 -m http.server` など）を通して開きます
 - `public/favicon.svg` — ファビコン。`brand/icon.svg` と同じ図柄で、ブラウザの配色に合わせて白黒を反転します。画面に出すロゴ（`src/components/logo.tsx`）も同じ形です
 - `public/favicon-96x96.png` — SVG のファビコンを使えないブラウザと、検索結果に出るアイコン用（96px。`brand/icon.svg` と同じ）
 - `public/favicon.ico` — 古いブラウザ用（16・32・48px。`brand/icon.svg` と同じ）
@@ -221,6 +222,25 @@ P は、外形の中央から少し右下にずらして置いています（右
 - `public/og.png`・`public/og-ja.png` — OG 画像（英語のページ用・日本語のページ用）
 
 PNG と ICO は、上の SVG・HTML をブラウザで描いて書き出したものです。図柄を変えたら作り直してください。
+
+### ワードマーク
+
+名前を文字で出すところ（画面のいちばん上と下、OG 画像）では、「Pastable.」を、元の図柄の中の文字と同じ組みで出します。画像や輪郭ではなく文字なので、選択もコピーもでき、色と大きさは CSS の `color` と `font-size` で決まります。
+
+- 書体は NATS（Regular）。Fontsource のパッケージから自前で配信します
+- 字間は、元の図柄（`brand/mark.svg`）の輪郭と NATS の字形を突き合わせて割り出した値です。単位は 1/1000em で、P −15 a −5 s 0 t +20 a −10 b −10 l −10 e −35 .（書体が持つ自動の詰めは使いません）
+- 元の図柄の中での文字サイズは、枠 1024 に対して 107.77 です
+- 文字の箱は、大文字の上端から基線までにぴったり合わせてあります（NATS は上下に大きな空きを持つ書体なので、そのままでは隣のアイコンや文と位置をそろえにくいため）。大文字の高さは、文字サイズの 489/970（約 0.504 倍）です
+
+定義は `src/wordmark.css` にまとめてあり、画面では `src/components/wordmark.tsx`（`<Wordmark className="text-[25px]" />`）が使います。アプリの外のページでも、この CSS を読み込み、1 字ずつ `span` に入れて空白を入れずに並べれば、同じ組みになります（`brand/og.html` がその例です）。
+
+```html
+<span class="wordmark" translate="no"
+  ><span>P</span><span>a</span><span>s</span><span>t</span><span>a</span><span>b</span><span>l</span><span>e</span><span>.</span></span
+>
+```
+
+字間が元の図柄と合っていることは、`tests/wordmark.test.tsx` で確かめています。
 
 ## ライセンス
 
@@ -236,4 +256,4 @@ PNG と ICO は、上の SVG・HTML をブラウザで描いて書き出した�
 | ONNX Runtime Web | MIT |
 | class-variance-authority、PDF.js、Tesseract.js、Tesseract の認識用データ | Apache-2.0 |
 | NDLOCR-Lite のモデル（国立国会図書館。改変せずに、利用時に取得） | CC BY 4.0。レイアウト認識モデルは DINOv3 を蒸留したバックボーンを使っているため、[DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) にも従う |
-| Figtree、Zen Kaku Gothic New | SIL Open Font License 1.1 |
+| Figtree、Zen Kaku Gothic New、NATS | SIL Open Font License 1.1 |

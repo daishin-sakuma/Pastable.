@@ -38,11 +38,16 @@ try {
   const fontsJa = (await readdir(`${dist}assets`)).find((name) => /^fonts-ja-.+\.css$/.test(name));
   if (!fontsJa) throw new Error('和文の書体定義（assets/fonts-ja-*.css）が見つかりません');
 
+  // ワードマーク（「Pastable.」）の書体。最初の画面のいちばん上で使うので、CSS を読み終える前から読み込みを始める
+  const wordmark = (await readdir(`${dist}assets`)).find((name) => /^nats-latin-400-normal-.+\.woff2$/.test(name));
+  if (!wordmark) throw new Error('ワードマークの書体（assets/nats-latin-400-normal-*.woff2）が見つかりません');
+  const preload = `<link rel="preload" href="/assets/${wordmark}" as="font" type="font/woff2" crossorigin />`;
+
   for (const page of pages()) {
     const head =
       page.lang === 'ja'
-        ? `${page.head}\n    <link rel="stylesheet" href="/assets/${fontsJa}" media="print" onload="this.media='all'" />`
-        : page.head;
+        ? `${page.head}\n    ${preload}\n    <link rel="stylesheet" href="/assets/${fontsJa}" media="print" onload="this.media='all'" />`
+        : `${page.head}\n    ${preload}`;
     let html = replaceOnce(template, '<html lang="en">', `<html lang="${page.lang}">`);
     html = replaceOnce(html, '<!--head-->', head);
     html = replaceOnce(html, '<div id="root"></div>', `<div id="root" data-lang="${page.lang}">${page.body}</div>`);

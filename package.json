@@ -1,6 +1,6 @@
 {
   "name": "pastable",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Copy text out of PDFs and images without the stray line breaks and spaces.",
   "scripts": {
     "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/build-licenses.mjs",
@@ -17,6 +17,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource/nats": "^6.0.0",
     "@fontsource/zen-kaku-gothic-new": "^6.0.1",
     "@heroicons/react": "^2.2.0",
     "class-variance-authority": "^0.7.1",

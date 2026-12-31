@@ -8,10 +8,11 @@ import { messages } from '../src/i18n';
 import { headTags, robots, sitemap, structuredData } from '../src/seo';
 import { pathLang, paths, urlOf } from '../src/urls';
 
-/** タグを取り除いた、画面に出る文字。 */
+/** タグを取り除いた、画面に出る文字。行の中の区切り（span）は語を分けないので、ブラウザと同じく、つなげて読む。 */
 const textOf = (html: string) =>
   html
     .replace(/<svg.*?<\/svg>/gs, '')
+    .replace(/<\/?span[^>]*>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
 
@@ -203,11 +204,11 @@ describe('書き出す HTML', () => {
   it('言語ごとに、最初の画面と説明の文章が HTML に入る', () => {
     expect([en.lang, en.path, ja.lang, ja.path]).toEqual(['en', '/', 'ja', '/ja/']);
     const english = textOf(en.body);
-    expect(english).toContain('Pastable Copy text from PDFs and images without stray line breaks or spaces.');
+    expect(english).toContain('Pastable. Copy text from PDFs and images without stray line breaks or spaces.');
     expect(english).toContain('Remove the line breaks a PDF adds to copied text');
     expect(english).toContain('Are my files uploaded anywhere?');
     const japanese = textOf(ja.body);
-    expect(japanese).toContain('Pastable PDFや画像の文章から、余計な改行や空白を取り除きます。');
+    expect(japanese).toContain('Pastable. PDFや画像の文章から、余計な改行や空白を取り除きます。');
     expect(japanese).toContain('PDFのコピペで入る余計な改行を、きれいに取り除く');
     expect(japanese).toContain('縦書きの文章も読めますか？');
     // 別の言語の文章は混ざらない
@@ -225,8 +226,8 @@ describe('書き出す HTML', () => {
 
   it('ページの題（h1）は、名前だけでなく、何をするものかの 1 文を含む', () => {
     const heading = (html: string) => textOf(html.match(/<h1[ >].*?<\/h1>/s)?.[0] ?? '').trim();
-    expect(heading(en.body)).toBe('Pastable Copy text from PDFs and images without stray line breaks or spaces.');
-    expect(heading(ja.body)).toBe('Pastable PDFや画像の文章から、余計な改行や空白を取り除きます。');
+    expect(heading(en.body)).toBe('Pastable. Copy text from PDFs and images without stray line breaks or spaces.');
+    expect(heading(ja.body)).toBe('Pastable. PDFや画像の文章から、余計な改行や空白を取り除きます。');
   });
 
   it('題に使った言葉は、本文にも出てくる', () => {

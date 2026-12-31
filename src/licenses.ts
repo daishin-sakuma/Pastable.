@@ -80,6 +80,16 @@ export const notices: Notice[] = [
     url: 'https://github.com/erikdkennedy/figtree',
   },
   {
+    name: 'NATS',
+    use: {
+      en: 'Font for the Pastable wordmark, via Fontsource',
+      ja: 'ワードマーク「Pastable.」のフォント（Fontsource経由）',
+    },
+    license: 'SIL Open Font License 1.1',
+    copyright: 'Copyright (c) 2012 Silicon Andhra',
+    url: 'https://fonts.google.com/specimen/NATS',
+  },
+  {
     name: 'Zen Kaku Gothic New',
     use: { en: 'Font for Japanese text, via Fontsource', ja: '日本語フォント（Fontsource経由）' },
     license: 'SIL Open Font License 1.1',

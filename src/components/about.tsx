@@ -11,6 +11,7 @@ import { useId, useRef, useState } from 'react';
 import { Demo } from '@/components/demo';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { Logo } from '@/components/logo';
+import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
 import { languages, useI18n } from '@/i18n';
 import { paths, REPOSITORY } from '@/urls';
@@ -145,11 +146,13 @@ export function About() {
       </section>
 
       <footer className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 border-t py-10">
-        <p className="flex items-center gap-2 font-semibold tracking-tight">
-          <Logo className="size-[19px]" />
+        <p className="flex items-center gap-2">
+          {/* 文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、アイコンを 0.5px 下げてそろえる */}
+          <Logo className="size-[19px] translate-y-[0.5px]" />
           <span>
-            Pastable{' '}
-            <span className="ml-1 text-xs font-normal tracking-normal text-muted-foreground">by Daishin Sakuma</span>
+            {/* 名前は、元の図柄と同じ組みのワードマーク（大文字の高さが約 11px）。作者名とは基線でそろう */}
+            <Wordmark className="text-[22px]" />{' '}
+            <span className="ml-1 text-xs text-muted-foreground">by Daishin Sakuma</span>
           </span>
         </p>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">

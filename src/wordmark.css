@@ -1,0 +1,64 @@
+/* 「Pastable.」のワードマーク（文字で組んだロゴ）。
+   書体は NATS（SIL Open Font License 1.1）。字間は、元の図柄（brand/mark.svg）の組みと同じ値にしてある。
+   画像ではなく文字なので、選択もコピーもでき、色は文字色（color）、大きさは文字サイズ（font-size）で決まる。
+
+   使い方：1 字ずつ span に入れ、字と字のあいだに空白を入れずに並べる（画面では src/components/wordmark.tsx がこの形を作る）。
+     <span class="wordmark" translate="no"
+       ><span>P</span><span>a</span><span>s</span><span>t</span><span>a</span><span>b</span><span>l</span><span>e</span><span>.</span></span
+     >
+   このファイルは、アプリの外（brand/og.html など）からも、そのまま読み込める。 */
+
+/* 表示が遅れても、別の書体では出さない（字形と字間が合わなくなるため） */
+@font-face {
+  font-family: 'NATS';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url(../node_modules/@fontsource/nats/files/nats-latin-400-normal.woff2) format('woff2');
+}
+
+/* NATS の寸法は、1em = 970 単位。大文字の高さ 489、行の上端 1294、下端 756（どれも基線から）。
+   行の高さを 0 にすると、基線は箱の上端から (1294 − 756) ÷ 2 = 269 単位だけ下に来る。
+   そこから上へ大文字の高さぶん、下へ基線までを余白で足して、箱を「大文字の上端から基線まで」にぴったり合わせる。
+   こうしておくと、隣のアイコンや文と、文字の見えている部分で位置をそろえられる（書体が持つ上下の大きな空きに左右されない）。 */
+.wordmark {
+  display: inline-block;
+  padding: calc(220em / 970) 0 calc(269em / 970);
+  font-family: 'NATS', sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  font-synthesis: none;
+  /* 字間は、下の値だけで決める（書体やブラウザによる自動の詰めは使わない） */
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: normal;
+  letter-spacing: 0;
+  word-spacing: 0;
+  line-height: 0;
+  text-transform: none;
+  text-rendering: geometricPrecision;
+  /* 字の太さを、輪郭どおりに出す（macOS は、何もしないと文字を少し太らせて描く） */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  white-space: nowrap;
+}
+
+/* 字間（次の字までの送りに足す量）。元の組みの値で、単位は 1/1000em。
+   P −15 a −5 s 0 t +20 a −10 b −10 l −10 e −35 . */
+.wordmark > :nth-child(1) {
+  margin-right: -0.015em;
+}
+.wordmark > :nth-child(2) {
+  margin-right: -0.005em;
+}
+.wordmark > :nth-child(4) {
+  margin-right: 0.02em;
+}
+.wordmark > :nth-child(5),
+.wordmark > :nth-child(6),
+.wordmark > :nth-child(7) {
+  margin-right: -0.01em;
+}
+.wordmark > :nth-child(8) {
+  margin-right: -0.035em;
+}

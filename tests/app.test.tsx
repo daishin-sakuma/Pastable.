@@ -166,7 +166,7 @@ describe('画面', () => {
     expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
     expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual(['Source on GitHub', '日本語']);
     // ロゴと名前、作者名を添える
-    expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable by Daishin Sakuma');
+    expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable. by Daishin Sakuma');
     openMenu('Settings');
     const display = screen.getByRole('group', { name: 'Display' });
     expect(

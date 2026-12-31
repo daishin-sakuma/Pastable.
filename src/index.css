@@ -3,8 +3,10 @@
 @import "shadcn/tailwind.css";
 
 /* 書体は自前で配信する（外部のフォント配信サービスへは接続しない）。
-   欧文は Figtree（fonts-latin.css）。和文の Zen Kaku Gothic New は fonts-ja.css にあり、画面の表示を待たせないよう後から読み込む。 */
+   欧文は Figtree（fonts-latin.css）。和文の Zen Kaku Gothic New は fonts-ja.css にあり、画面の表示を待たせないよう後から読み込む。
+   「Pastable.」のワードマークは NATS（wordmark.css）。 */
 @import "./fonts-latin.css";
+@import "./wordmark.css";
 
 @custom-variant dark (&:is(.dark *));
 

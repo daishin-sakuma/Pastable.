@@ -12,6 +12,7 @@ import { ConsentBanner } from '@/components/consent-banner';
 import { FileItem } from '@/components/file-item';
 import { FileList } from '@/components/file-list';
 import { Logo } from '@/components/logo';
+import { Wordmark } from '@/components/wordmark';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -224,10 +225,11 @@ function Pastable() {
         <header className="flex items-start justify-between gap-4">
           {/* ページの題は、名前と、何をするものかの 1 文を合わせたもの（名前だけでは、何のページかが伝わらない） */}
           <h1 className="flex flex-col gap-0.5">
-            {/* アイコンは 21px（文字サイズ 18px より少し大きい）。文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、0.5px 下げてそろえる */}
-            <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-              <Logo className="size-[21px] translate-y-[0.5px]" />
-              Pastable
+            {/* 名前は、元の図柄と同じ組みのワードマークで出す。文字サイズ 25px で、大文字の高さが約 12.6px。
+                ワードマークの箱は大文字の高さにぴったり合わせてあるので、アイコン（21px）と上下の中心がそのままそろう */}
+            <span className="flex h-7 items-center gap-2">
+              <Logo className="size-[21px]" />
+              <Wordmark className="text-[25px]" />
             </span>{' '}
             <span className="text-sm font-normal text-muted-foreground">{t.tagline}</span>
           </h1>
