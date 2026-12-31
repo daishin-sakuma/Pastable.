@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/i18n';
 import { notices } from '@/licenses';
+import { APP_NAME } from '@/name';
 import { REPOSITORY } from '@/urls';
 
 /** このアプリのライセンスと、使っているコンポーネント・アイコン・書体などのライセンス表記。ページのいちばん下のリンクから開く。 */
@@ -47,7 +48,7 @@ export function LicensesDialog({
         <div className="max-h-[65vh] overflow-y-auto">
           <div className="flex flex-col gap-6 p-5">
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Pastable</h3>
+              <h3 className="text-sm font-medium">{APP_NAME}</h3>
               <pre
                 lang="en"
                 className="rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground"

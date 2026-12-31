@@ -75,9 +75,9 @@ for (const item of COPIED) {
   );
 }
 
-const header = `Third-party notices for Pastable
+const header = `Third-party notices for Pastable.
 
-Pastable itself is released under the MIT License (see /LICENSE in the source
+Pastable. itself is released under the MIT License (see /LICENSE in the source
 repository, or the Licenses dialog in the app).
 
 This file lists the third-party software and fonts that are distributed with,

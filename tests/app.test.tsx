@@ -37,14 +37,14 @@ describe('画面', () => {
     expect(output().value).toBe(
       [
         '\u3000PDFの文章をコピーするとき、紙面の都合で挿入された行の折り返しが「改行」として解釈されてしまうことがあります。そのため、ただ行が変わっただけなのに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
-        '\u3000Pastableは、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
+        '\u3000Pastable.は、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
         // 意図して入れた空行は残す。行末のハイフンで分かれた語（in-tended）は元に戻す
         '',
-        'When text is set on a page, each line breaks where the column ends. Those breaks help the eye; the writer never put them there. Pastable joins the lines again, mends words split by a hyphen, and leaves out page numbers and running headers. Every paragraph, indent and blank line the writer intended stays in place.',
+        'When text is set on a page, each line breaks where the column ends. Those breaks help the eye; the writer never put them there. Pastable. joins the lines again, mends words split by a hyphen, and leaves out page numbers and running headers. Every paragraph, indent and blank line the writer intended stays in place.',
       ].join('\n'),
     );
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
-      '3 paragraphs · 458 characters · 13 line breaks joined · 1 header or page-number line removed',
+      '3 paragraphs · 460 characters · 13 line breaks joined · 1 header or page-number line removed',
     );
   });
 
@@ -211,7 +211,7 @@ describe('画面', () => {
   it('言語を日本語に切り替えると、画面の文言・ページの言語・タイトルが日本語になる', () => {
     render(<App />);
     expect(document.documentElement.lang).toBe('en');
-    expect(document.title).toBe('Pastable — Remove line breaks from copied PDF text');
+    expect(document.title).toBe('Pastable. — Remove line breaks from copied PDF text');
     expect(location.pathname).toBe('/');
     openMenu('Settings');
     fireEvent.mouseDown(screen.getByRole('tab', { name: '日本語' }));
@@ -221,7 +221,7 @@ describe('画面', () => {
     expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
     expect(document.documentElement.lang).toBe('ja');
-    expect(document.title).toBe('Pastable — PDFコピペの余計な改行を消す整形ツール');
+    expect(document.title).toBe('Pastable. — PDFコピペの余計な改行を消す整形ツール');
     // アドレスも日本語のページのものになる（読み込み直さないので、入力した内容は残る）
     expect(location.pathname).toBe('/ja/');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');
@@ -245,7 +245,7 @@ describe('画面', () => {
     openMenu('設定');
     fireEvent.click(screen.getByRole('button', { name: 'ライセンス' }));
     expect(screen.getByRole('dialog').textContent).toContain(
-      'PastableはMITライセンスのオープンソースソフトウェアです。ソースコードはGitHubで公開しています。',
+      'Pastable.はMITライセンスのオープンソースソフトウェアです。ソースコードはGitHubで公開しています。',
     );
     expect(screen.getByRole('dialog').textContent).toContain('使用しているソフトウェアとフォント');
     expect(screen.getByRole('dialog').textContent).toContain('Permission is hereby granted, free of charge');
@@ -323,10 +323,10 @@ describe('画面', () => {
     const text = dialog.textContent ?? '';
     expect(text).toContain('MIT License');
     // 名称とロゴは MIT の対象外であることと、その詳細へのリンク
-    expect(text).toContain('The Pastable name, logo and icon are not covered by the MIT License.');
+    expect(text).toContain('The Pastable. name, logo and icon are not covered by the MIT License.');
     expect(within(dialog).getByRole('link', { name: 'name and logo policy' }).getAttribute('href')).toMatch(/\/TRADEMARKS\.md$/);
     // 「オープンソースソフトウェアです」のそばに、ソースコードへのリンクがある
-    expect(text).toContain('Pastable is open source under the MIT License. The source code is on GitHub.');
+    expect(text).toContain('Pastable. is open source under the MIT License. The source code is on GitHub.');
     const source = within(dialog).getByRole('link', { name: 'GitHub' });
     expect(source.getAttribute('href')).toBe('https://github.com/daishin-sakuma/pastable');
     expect(source.getAttribute('target')).toBe('_blank');

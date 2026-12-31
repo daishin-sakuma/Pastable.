@@ -5,6 +5,7 @@
 import { faqOf } from './analytics';
 import { languages, messages } from './i18n';
 import type { Lang } from './i18n';
+import { APP_NAME } from './name';
 import { ORIGIN, REPOSITORY, urlOf } from './urls';
 
 const escape = (text: string) =>
@@ -35,13 +36,13 @@ export function structuredData(lang: Lang, version: string) {
         '@type': 'WebSite',
         '@id': `${ORIGIN}/#website`,
         url: `${ORIGIN}/`,
-        name: 'Pastable',
+        name: APP_NAME,
         inLanguage: languages.map(({ value }) => value),
       },
       {
         '@type': 'WebApplication',
         '@id': `${url}#app`,
-        name: 'Pastable',
+        name: APP_NAME,
         url,
         description: t.description,
         inLanguage: lang,
@@ -93,7 +94,7 @@ export function headTags(lang: Lang, version: string): string {
     meta('property', 'og:image', image),
     meta('property', 'og:image:width', '1200'),
     meta('property', 'og:image:height', '630'),
-    meta('property', 'og:image:alt', `Pastable. ${t.tagline}`),
+    meta('property', 'og:image:alt', `${APP_NAME} ${t.tagline}`),
     meta('name', 'twitter:title', t.title),
     meta('name', 'twitter:description', t.description),
     meta('name', 'twitter:image', image),

@@ -13,7 +13,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 
 
 const en = {
   // 検索結果と共有カードに出る題と説明
-  title: 'Pastable — Remove line breaks from copied PDF text',
+  title: 'Pastable. — Remove line breaks from copied PDF text',
   description:
     'Remove stray line breaks and spaces from text copied out of a PDF, keeping paragraphs and indents. Reads images and scans too. Free, in your browser.',
   tagline: 'Copy text from PDFs and images without stray line breaks or spaces.',
@@ -57,7 +57,7 @@ const en = {
   // 同意を得てから計測する地域で、はじめに画面の下に出す案内
   consent: {
     label: 'Usage statistics',
-    body: 'May Pastable count visits and actions with Google Analytics? Your files and text are never sent.',
+    body: 'May Pastable. count visits and actions with Google Analytics? Your files and text are never sent.',
     allow: 'Allow',
     decline: 'Decline',
   },
@@ -78,9 +78,9 @@ const en = {
   },
   licenses: 'Licenses',
   // 途中の「GitHub」が、ソースコードへのリンクになる
-  licensesIntroBefore: 'Pastable is open source under the MIT License. The source code is on ',
+  licensesIntroBefore: 'Pastable. is open source under the MIT License. The source code is on ',
   licensesIntroAfter: '. It uses the software and fonts listed below.',
-  brandBefore: 'The Pastable name, logo and icon are not covered by the MIT License. See the ',
+  brandBefore: 'The Pastable. name, logo and icon are not covered by the MIT License. See the ',
   brandLink: 'name and logo policy',
   brandAfter: '.',
   thirdParty: 'Third-party software and fonts',
@@ -92,7 +92,7 @@ const en = {
     heading: 'Remove the line breaks a PDF adds to copied text',
     lead: [
       'When you copy text out of a PDF, every line of the page comes along as a line break. Sentences arrive chopped into pieces, with stray spaces and page numbers mixed in.',
-      'Pastable tells the breaks that came from the page layout apart from the ones the writer intended. It joins the first kind and keeps the second, so the text pastes as clean paragraphs.',
+      'Pastable. tells the breaks that came from the page layout apart from the ones the writer intended. It joins the first kind and keeps the second, so the text pastes as clean paragraphs.',
     ],
     demo: {
       label: 'Example: text copied from a PDF, before and after cleaning up',
@@ -158,7 +158,7 @@ const en = {
     ],
     rulesTitle: 'How it decides which breaks to join',
     rulesIntro:
-      'A PDF records where every character sits, so Pastable can see where each line ends and how far away the next one starts. It decides from that.',
+      'A PDF records where every character sits, so Pastable. can see where each line ends and how far away the next one starts. It decides from that.',
     rules: [
       [
         'A line runs to the right edge of the page and wraps',
@@ -182,7 +182,7 @@ const en = {
         'Are my files uploaded anywhere?',
         'No. Reading files and recognizing text both happen inside your browser. Your files and text are never sent to a server.',
       ],
-      ['Is it free?', 'Yes. Pastable is free, needs no account, and is open source under the MIT License.'],
+      ['Is it free?', 'Yes. Pastable. is free, needs no account, and is open source under the MIT License.'],
       [
         'Which files can it read?',
         'PDFs, images (PNG, JPEG, GIF, WebP and BMP) and text files. Scanned PDFs with no text layer are read with OCR. Password-protected PDFs can’t be opened.',
@@ -202,7 +202,7 @@ const en = {
     ] as [question: string, answer: string][],
     // 計測しているときだけ、「よくある質問」の最後に足す（src/analytics.ts の faqOf）
     analytics: [
-      'Does Pastable collect any data?',
+      'Does Pastable. collect any data?',
       'It counts visits and a few actions, such as adding a file or copying the result, with Google Analytics, which uses cookies. File names, file contents and your text are never included. In Europe this stays off until you allow it, and you can turn it off at any time in Settings.',
     ] as [question: string, answer: string],
     source: 'Source on GitHub',
@@ -255,7 +255,7 @@ const en = {
 export type Messages = typeof en;
 
 const ja: Messages = {
-  title: 'Pastable — PDFコピペの余計な改行を消す整形ツール',
+  title: 'Pastable. — PDFコピペの余計な改行を消す整形ツール',
   description:
     'PDFからコピーした文章の余計な改行や空白を取り除き、貼り付けやすく整える無料の整形ツール。画像やスキャンしたPDFの文字認識、縦書きにも対応。登録不要で、ファイルは送信されません。',
   tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
@@ -316,9 +316,9 @@ const ja: Messages = {
     keep: 'スペースをそのまま残します。',
   },
   licenses: 'ライセンス',
-  licensesIntroBefore: 'PastableはMITライセンスのオープンソースソフトウェアです。ソースコードは',
+  licensesIntroBefore: 'Pastable.はMITライセンスのオープンソースソフトウェアです。ソースコードは',
   licensesIntroAfter: 'で公開しています。以下のソフトウェアとフォントを使用しています。',
-  brandBefore: 'Pastableの名称、ロゴ、アイコンはMITライセンスの対象外です。詳しくは',
+  brandBefore: 'Pastable.の名称、ロゴ、アイコンはMITライセンスの対象外です。詳しくは',
   brandLink: '名称とロゴの取り扱い',
   brandAfter: 'をご覧ください。',
   thirdParty: '使用しているソフトウェアとフォント',
@@ -329,7 +329,7 @@ const ja: Messages = {
     heading: 'PDFのコピペで入る余計な改行を、きれいに取り除く',
     lead: [
       'PDFの文章をコピーするとき、紙面の都合で挿入された行の折り返しが「改行」として解釈されてしまうことがあります。そのため、ただ行が変わっただけなのに改行や空白が入り込み、ひと続きの文章がこま切れになってしまいます。',
-      'Pastableは、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
+      'Pastable.は、こうした紙面の都合による改行を見分けて、文章をもとのなめらかな形に戻します。ページ番号やヘッダーのように、PDF上でしか意味を持たないものも取り除くことができます。',
     ],
     demo: {
       label: '整形の例：PDFからコピーした文章と、整えたあとの文章',
@@ -394,7 +394,7 @@ const ja: Messages = {
     ],
     rulesTitle: '改行をつなぐか残すかの決め方',
     rulesIntro:
-      'PDFは文字の位置を持っているので、行がどこで終わり、次の行とどれだけ離れているかが分かります。Pastableは、これを手がかりに判断します。',
+      'PDFは文字の位置を持っているので、行がどこで終わり、次の行とどれだけ離れているかが分かります。Pastable.は、これを手がかりに判断します。',
     rules: [
       ['行が紙面の右端まで届いて折り返している', 'つなぎます。和文はそのまま、英文はスペースを1つ入れます。'],
       ['行が右端に届かずに終わっている', '書き手が入れた改行とみて、残します。'],
@@ -411,7 +411,7 @@ const ja: Messages = {
       ],
       [
         '無料で使えますか？',
-        'はい。Pastableは無料の整形ツールで、登録も要りません。MITライセンスのオープンソースソフトウェアです。',
+        'はい。Pastable.は無料の整形ツールで、登録も要りません。MITライセンスのオープンソースソフトウェアです。',
       ],
       [
         'どんなファイルを読み込めますか？',

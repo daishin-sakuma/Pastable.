@@ -82,7 +82,7 @@ export const notices: Notice[] = [
   {
     name: 'NATS',
     use: {
-      en: 'Font for the Pastable wordmark, via Fontsource',
+      en: 'Font for the Pastable. wordmark, via Fontsource',
       ja: 'ワードマーク「Pastable.」のフォント（Fontsource経由）',
     },
     license: 'SIL Open Font License 1.1',

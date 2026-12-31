@@ -70,7 +70,7 @@ describe('言語ごとの URL', () => {
 describe('<head> のタグ', () => {
   it('題・説明・正規の URL・ほかの言語のページとの対応を、言語ごとに入れる', () => {
     const ja = headTags('ja', '1.2.3');
-    expect(ja).toContain('<title>Pastable — PDFコピペの余計な改行を消す整形ツール</title>');
+    expect(ja).toContain('<title>Pastable. — PDFコピペの余計な改行を消す整形ツール</title>');
     expect(ja).toContain(`<meta name="description" content="${messages.ja.description}" />`);
     expect(ja).toContain('<link rel="canonical" href="https://prorsus.vercel.app/ja/" />');
     expect(ja).toContain('<link rel="alternate" hreflang="en" href="https://prorsus.vercel.app/" />');
@@ -79,7 +79,7 @@ describe('<head> のタグ', () => {
     expect(ja).toContain('<link rel="alternate" hreflang="x-default" href="https://prorsus.vercel.app/" />');
 
     const en = headTags('en', '1.2.3');
-    expect(en).toContain('<title>Pastable — Remove line breaks from copied PDF text</title>');
+    expect(en).toContain('<title>Pastable. — Remove line breaks from copied PDF text</title>');
     expect(en).toContain('<link rel="canonical" href="https://prorsus.vercel.app/" />');
     // 対応の書き方は、どちらのページでも同じ（互いに指し合う）
     expect(en.match(/<link rel="alternate"[^>]+>/g)).toEqual(ja.match(/<link rel="alternate"[^>]+>/g));
@@ -123,7 +123,7 @@ describe('アイコンとウェブアプリマニフェスト', () => {
     expect(head).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />');
     expect(head).toContain('<link rel="icon" href="/favicon.ico" sizes="32x32" />');
     expect(head).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
-    expect(head).toContain('<meta name="apple-mobile-web-app-title" content="Pastable" />');
+    expect(head).toContain('<meta name="apple-mobile-web-app-title" content="Pastable." />');
     expect(head).toContain('<link rel="manifest" href="/site.webmanifest" />');
   });
 
@@ -134,7 +134,7 @@ describe('アイコンとウェブアプリマニフェスト', () => {
       start_url: string;
       icons: { src: string; sizes: string; purpose: string }[];
     };
-    expect(manifest).toMatchObject({ name: 'Pastable', short_name: 'Pastable', start_url: '/' });
+    expect(manifest).toMatchObject({ name: 'Pastable.', short_name: 'Pastable.', start_url: '/' });
     expect(manifest.icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual([
       '192x192 any',
       '512x512 any',
@@ -153,7 +153,7 @@ describe('構造化データ', () => {
     const graph = structuredData('ja', '1.2.3')['@graph'];
     expect(graph.map((node) => node['@type'])).toEqual(['WebSite', 'WebApplication', 'FAQPage']);
     const [site, app, faq] = graph;
-    expect(site).toMatchObject({ name: 'Pastable', url: 'https://prorsus.vercel.app/' });
+    expect(site).toMatchObject({ name: 'Pastable.', url: 'https://prorsus.vercel.app/' });
     expect(app).toMatchObject({
       url: 'https://prorsus.vercel.app/ja/',
       inLanguage: 'ja',
@@ -234,7 +234,7 @@ describe('書き出す HTML', () => {
     const english = textOf(en.body).toLowerCase();
     for (const word of ['pastable', 'remove', 'line breaks', 'copied', 'pdf', 'text']) expect(english).toContain(word);
     const japanese = textOf(ja.body);
-    for (const word of ['Pastable', 'PDF', 'コピペ', '余計な改行', '整形ツール']) expect(japanese).toContain(word);
+    for (const word of ['Pastable.', 'PDF', 'コピペ', '余計な改行', '整形ツール']) expect(japanese).toContain(word);
   });
 
   it('ほかの言語のページへ、たどれるリンクがある', () => {

@@ -19,7 +19,7 @@ const WORDMARK =
 const PLACE = 'translate(76.4 67.6) scale(0.88)';
 
 /**
- * Pastable のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じで、スクワークルの中に、元の図柄（P と、その中の「Pastable.」）を置いてある。
+ * Pastable. のアイコン。ブラウザのタブに出るもの（public/favicon.svg）と同じで、スクワークルの中に、元の図柄（P と、その中の「Pastable.」）を置いてある。
  * 「Pastable.」の文字は図柄の一部なので、小さく出すときも省かない。色は画面のテーマに合わせて反転する。
  * 大きさは、指定しなければ隣に並べる文字の文字サイズと同じ（1em）。
  */

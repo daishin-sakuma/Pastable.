@@ -1,7 +1,8 @@
 import { cn } from 'cn';
+import { APP_NAME } from '@/name';
 
 /** ワードマークの文字。字間は 1 字ごとに決まっているので（src/wordmark.css）、1 字ずつ分けて並べる */
-const LETTERS = Array.from('Pastable.');
+const LETTERS = Array.from(APP_NAME);
 
 /**
  * 「Pastable.」のワードマーク。元の図柄の中の文字と同じ組み（書体 NATS、同じ字間）を、画像ではなく文字で出す。
