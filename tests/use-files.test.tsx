@@ -57,6 +57,20 @@ describe('ファイルの一覧', () => {
     expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'b.pdf']);
   });
 
+  it('足してすぐ外した画像や、画面から外れるときに残っている画像の、表示用の URL を破棄する', () => {
+    const { load } = controlledLoader();
+    const { result, unmount } = renderHook(() => useFiles(load));
+    // 足したのと同じ更新のなかで外す（一覧に載る前に外れる）
+    act(() => {
+      result.current.add([file('a.png', 'image/png')]);
+      result.current.clear();
+    });
+    expect(revoked).toEqual(['blob:a.png']);
+    act(() => void result.current.add([file('b.png', 'image/png')]));
+    unmount();
+    expect(revoked).toEqual(['blob:a.png', 'blob:b.png']);
+  });
+
   it('読み込んでいる途中で足したファイルも、すぐ載って順に読み込まれる', async () => {
     const { jobs, load } = controlledLoader();
     const { result } = renderHook(() => useFiles(load));

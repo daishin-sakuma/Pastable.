@@ -1,4 +1,5 @@
 /** 渡されたファイルを読み、文章の復元に使える形にする。 */
+import { releaseCanvas } from './adapters/canvas';
 import { extractPdf } from './adapters/pdf';
 import type { PageInput } from './core/types';
 import { required, UnsupportedFileError } from './errors';
@@ -119,7 +120,12 @@ export async function loadFile(
           const base = { kind: 'ocr', name: file.name, page: n, index: i + 1, count: imagePages.length } as const;
           onStatus(base);
           const { canvas, scale } = await renderPdfPage(doc, n);
-          pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus), signal);
+          try {
+            pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus), signal);
+          } finally {
+            // ページごとの画像は大きいので、次のページへ進む前に返す
+            releaseCanvas(canvas);
+          }
         }
       }
       return { name: file.name, kind: 'pdf', pages, ocrPages: imagePages.length };
@@ -138,8 +144,12 @@ export async function loadFile(
     } catch {
       throw new UnsupportedFileError('image');
     }
-    const page = await recognize(canvas, 1, ocrStatus(base, onStatus), signal);
-    return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
+    try {
+      const page = await recognize(canvas, 1, ocrStatus(base, onStatus), signal);
+      return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
+    } finally {
+      releaseCanvas(canvas);
+    }
   }
 
   if (isText(file)) {

@@ -1,6 +1,7 @@
 /** ブラウザで pdf.js を読み込み、PDF を開く・ページを画像にする。 */
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PdfPasswordError, required } from '../errors';
+import { fitScale } from './canvas';
 
 type PdfJs = typeof import('pdfjs-dist');
 
@@ -44,7 +45,8 @@ export async function renderPdfPage(
 ): Promise<{ canvas: HTMLCanvasElement; scale: number }> {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
-  const scale = Math.min(3, Math.max(1.5, 2200 / base.width));
+  // 大判のページは、canvas に確保できる大きさに収まるところまで倍率を下げる
+  const scale = fitScale(base.width, base.height, Math.min(3, Math.max(1.5, 2200 / base.width)));
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);

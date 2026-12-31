@@ -4,9 +4,11 @@
  * NDLOCR-Lite を動かせないときは、和文も Tesseract で読む。
  */
 import type { Worker } from 'tesseract.js';
-import { isCJK, median } from '../core/chars';
+import { firstChar, isCJK, lastChar, median } from '../core/chars';
+import { HEADER_ZONE } from '../core/headerFooter';
 import type { PageInput, Run } from '../core/types';
 import { abortable, UnavailableError } from '../errors';
+import { fitScale } from './canvas';
 import type { ReadLine } from './ndl/pipeline';
 import { guessVertical, invertDarkRegions } from './preprocess';
 import type { Region } from './preprocess';
@@ -51,15 +53,29 @@ let progressListener: ((ratio: number, status: string) => void) | null = null;
 /** 縦書きの認識に使うモデル。縦に組まれた 1 つのまとまりとして読ませる（読み取りモード 5）。 */
 export const VERTICAL_LANGS = ['jpn_vert'];
 
-/** 認識モデルは初回だけダウンロードされ、以後はブラウザに保存される。 */
+/**
+ * 認識モデルは初回だけダウンロードされ、以後はブラウザに保存される。
+ * Tesseract のプログラム（スレッドのスクリプトと WebAssembly）は、このサイトに置いたものを使う
+ * （scripts/copy-runtime-assets.mjs が public/tesseract へ写す）。既定では外部の CDN から取得して実行するが、
+ * そうすると、CDN の側で書き換えられたものがそのまま動いてしまう。
+ */
 function getWorker(langs: string[]): Promise<Worker> {
   const key = langs.join('+');
   let promise = workers.get(key);
   if (!promise) {
     promise = (async () => {
       const { createWorker, PSM } = await import('tesseract.js');
-      const worker = await createWorker(langs, 1, {
-        logger: (m) => progressListener?.(m.progress, m.status),
+      const base = `${import.meta.env.BASE_URL}tesseract/`;
+      // createWorker は、認識用のデータを取得できなかったとき、失敗を知らせずに、結果を返さないまま止まる。
+      // 失敗は errorHandler には届くので、そこで受けて、取得できなかったものとして扱う
+      const worker = await new Promise<Worker>((resolve, reject) => {
+        createWorker(langs, 1, {
+          workerPath: `${base}worker.min.js`,
+          corePath: base,
+          workerBlobURL: false,
+          logger: (m) => progressListener?.(m.progress, m.status),
+          errorHandler: (error) => reject(error instanceof Error ? error : new Error(String(error))),
+        }).then(resolve, reject);
       });
       if (langs === VERTICAL_LANGS) await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK_VERT_TEXT });
       return worker;
@@ -89,21 +105,28 @@ export function isMostlyLatin(lines: OcrLine[]): boolean {
   return total >= 20 && cjk / total < 0.1;
 }
 
-/** 小さい画像は拡大してから認識する（文字が小さいと精度が落ちるため）。 */
+/**
+ * 小さい画像は拡大してから認識する（文字が小さいと精度が落ちるため）。
+ * 大きすぎる画像は、canvas に確保できる大きさまで縮める。
+ */
 export async function imageToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
   const bitmap = await createImageBitmap(blob);
-  const longest = Math.max(bitmap.width, bitmap.height);
-  const scale = Math.min(3, Math.max(1, 2400 / longest));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return canvas;
+  try {
+    const longest = Math.max(bitmap.width, bitmap.height);
+    const scale = fitScale(bitmap.width, bitmap.height, Math.min(3, Math.max(1, 2400 / longest)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('The canvas is unavailable');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    bitmap.close();
+  }
 }
 
 const charCount = (words: OcrWord[]) => words.reduce((n, w) => n + Array.from(w.text.trim()).length, 0);
@@ -270,8 +293,23 @@ export function pageFromNdlLines(lines: ReadLine[], width: number, height: numbe
     const before = stray.filter(first).sort(order);
     const after = stray.filter((l) => !first(l)).sort(order);
     // 本文とのあいだ、行どうしのあいだを 3 行ぶん空けて、別の段落として扱われるようにする
-    before.forEach((l, i) => main.push(place(l, top - (before.length - i) * 3 * em - em)));
-    after.forEach((l, i) => main.push(place(l, bottom + (i + 1) * 3 * em)));
+    const above = before.map((_, i) => top - (before.length - i) * 3 * em - em);
+    const below = after.map((_, i) => bottom + (i + 1) * 3 * em);
+    // 元の画像で上下の余白にあった行（柱やページ番号）は、置き直したあとも紙面の上下の余白に入るようにする。
+    // ヘッダーやページ番号を取り除く処理（core/headerFooter.ts）は、紙面の上下の端にある行を見るため。
+    // 縦書きの紙面では、回したあとの上下が元の左右にあたるので、そのままでは本文の位置しだいで余白から外れる
+    const headers = before.filter((l) => l.box.y1 <= HEADER_ZONE * height).length;
+    const footers = after.filter((l) => l.box.y0 >= (1 - HEADER_ZONE) * height).length;
+    if (headers) {
+      const up = Math.max(0, above[headers - 1] + em - 0.1 * pageHeight);
+      for (let i = 0; i < headers; i++) above[i] -= up;
+    }
+    if (footers) {
+      const down = Math.max(0, 0.9 * pageHeight - below[after.length - footers]);
+      for (let i = after.length - footers; i < after.length; i++) below[i] += down;
+    }
+    before.forEach((l, i) => main.push(place(l, above[i])));
+    after.forEach((l, i) => main.push(place(l, below[i])));
   } else if (!main.length) {
     main.push(...stray.map(toOcr));
   }
@@ -283,8 +321,8 @@ function joinWords(words: OcrWord[]): string {
   let text = '';
   for (const w of words) {
     const next = w.text.trim();
-    const last = text.slice(-1);
-    text += text && !(isCJK(last) || isCJK(next[0] ?? '')) ? ` ${next}` : next;
+    // 字は符号位置で数える（𠮷 のような字は、2 つの符号で 1 字）
+    text += text && !(isCJK(lastChar(text)) || isCJK(firstChar(next))) ? ` ${next}` : next;
   }
   return text;
 }

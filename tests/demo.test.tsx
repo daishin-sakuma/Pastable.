@@ -24,6 +24,7 @@ describe('整形の例', () => {
   it('はじめは境目がまんなかにあり、左に入力、右に出力が見える', () => {
     show();
     expect(slider().getAttribute('aria-valuenow')).toBe('50');
+    expect(slider().getAttribute('aria-valuetext')).toBe('50%');
     expect(slider().style.left).toBe('50%');
     expect(clips()).toEqual(['inset(0 50% 0 0)', 'inset(0 0 0 50%)']);
     // つまみはロゴ

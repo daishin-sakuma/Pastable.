@@ -102,6 +102,8 @@ export function FileItem({
               aria-controls={id}
               onClick={() => {
                 setOpen(!open);
+                // 次に開いたときは、拡大していない状態から始める
+                setZoomed(false);
                 setPointer(null);
               }}
               onPointerEnter={track}
@@ -172,8 +174,8 @@ export function FileItem({
           <button
             type="button"
             className={`block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring ${zoomed ? 'w-[200%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
+            // 押すと何が起きるかは、名前で伝える（「押されている」の状態まで付けると、意味が逆に伝わる）
             aria-label={zoomed ? t.zoomOut : t.zoomIn}
-            aria-pressed={zoomed}
             onClick={() => setZoomed(!zoomed)}
           >
             <img src={preview} alt={t.originalImage(fileName)} className="w-full rounded-md" />

@@ -61,37 +61,52 @@ function findPageNumbers(rows: string[], widths: number[], full: number): Set<nu
 function removeWrapSpaces(rows: string[]): { rows: string[]; wrap: number | null } {
   const spacesOf = (row: string) => {
     const chars = Array.from(row);
-    const positions: { index: number; at: number }[] = [];
+    /** 半角スペースの位置。cjk は、和文と和文に挟まれているもの（取り除く候補） */
+    const spaces: { index: number; at: number; cjk: boolean }[] = [];
     let at = 0;
     for (let i = 0; i < chars.length; i++) {
-      if (chars[i] === ' ' && isCJK(chars[i - 1]) && isCJK(chars[i + 1])) positions.push({ index: i, at });
+      if (chars[i] === ' ') spaces.push({ index: i, at, cjk: isCJK(chars[i - 1]) && isCJK(chars[i + 1]) });
       at += textWidthEm(chars[i]);
     }
-    return { chars, positions };
+    return { chars, spaces, positions: spaces.filter((s) => s.cjk) };
   };
   const parsed = rows.map(spacesOf);
 
-  // 2 つ以上のスペースがほぼ等間隔に並ぶ行から、紙面の 1 行の長さを求める
+  // 2 つ以上のスペースがほぼ等間隔に並ぶ行から、紙面の 1 行の長さを求める。
+  // 行末や行頭が英数字のところは、和文に挟まれたスペースにならない。そこでは間隔が 2 行ぶん、3 行ぶんになる
   const lengths: number[] = [];
   for (const { positions } of parsed) {
     if (positions.length < 2) continue;
     const segs = positions.map((p, i) => p.at - (i ? positions[i - 1].at : 0));
-    const max = Math.max(...segs);
-    if (max >= 12 && segs.every((s) => s >= 0.8 * max)) lengths.push(...segs);
+    const shortest = Math.min(...segs);
+    const single = segs.filter((s) => s <= 1.25 * shortest);
+    const max = Math.max(...single);
+    const linesOf = (s: number) => [1, 2, 3, 4].find((k) => s >= 0.8 * k * max && s <= 1.02 * k * max);
+    if (max >= 12 && single.length >= 2 && segs.every(linesOf)) lengths.push(...single);
   }
   if (lengths.length < 2) return { rows, wrap: null };
   const wrap = median(lengths);
+  const inReach = (seg: number) => seg >= 0.8 * wrap && seg <= 1.08 * wrap;
 
-  const fixed = parsed.map(({ chars, positions }, r) => {
+  const fixed = parsed.map(({ chars, spaces, positions }, r) => {
     if (positions.length === 0) return rows[r];
     const drop = new Set<number>();
     let last = 0;
-    for (const p of positions) {
-      const seg = p.at - last;
-      if (seg >= 0.8 * wrap && seg <= 1.08 * wrap) {
-        drop.add(p.index);
-        last = p.at;
+    for (let i = 0; i < spaces.length; i++) {
+      const space = spaces[i];
+      if (!inReach(space.at - last)) continue;
+      if (space.cjk) {
+        drop.add(space.index);
+        last = space.at;
+        continue;
       }
+      // 英数字に接するスペース：折り返しでできたものか、もとからあったものかは見分けられないので、残す。
+      // ただし、折り返しがありそうな範囲に、和文に挟まれたスペースが 1 つもなければ、ここで折り返したとみなして、
+      // 次の行をここから数える（数え直さないと、その先の折り返しをすべて見落とす）
+      const candidates = spaces.slice(i).filter((s) => inReach(s.at - last));
+      if (candidates.some((s) => s.cjk)) continue;
+      const from = last;
+      last = candidates.reduce((a, b) => (Math.abs(b.at - from - wrap) < Math.abs(a.at - from - wrap) ? b : a)).at;
     }
     return chars.filter((_, i) => !drop.has(i)).join('');
   });

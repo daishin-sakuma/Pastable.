@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultOptions, reflowText } from '../src/core';
+import { defaultOptions, reflowPages, reflowText } from '../src/core';
 
 /** 和文を n 文字ごとに折り返す（紙面の 1 行ごとに改行が入った状態を作る）。 */
 function wrapJa(paragraph: string, n: number): string {
@@ -106,6 +106,21 @@ describe('和文', () => {
     expect(run([flat(P1), flat(P2)].join('\n'))).toBe(`${P1}\n${P2}`);
   });
 
+  it('行末が英数字のところがあっても、その先の折り返しのスペースを取り除く', () => {
+    // 2 行目の終わりが「PDF」。そこのスペースは、折り返しでできたものかどうか見分けられないので残る
+    const a = 'あ'.repeat(30);
+    const lines = [a, 'い'.repeat(27) + 'PDF', 'う'.repeat(30), 'え'.repeat(30), 'お'.repeat(30), 'か'.repeat(10) + '。'];
+    const expected = `${lines[0]}${lines[1]} ${lines.slice(2).join('')}`;
+    expect(run(lines.join(' '))).toBe(expected);
+    // ほかの段落から 1 行の長さが分かっているときも同じ
+    expect(run([wrapJa(P1, 30).split('\n').join(' '), lines.join(' ')].join('\n'))).toBe(`${P1}\n${expected}`);
+  });
+
+  it('康熙部首として入っている字を、ふつうの漢字に直す', () => {
+    // U+2F00（一）・U+2F08（人）・U+2F47（日）
+    expect(run('\u2f00\u2f08の\u2f47')).toBe('一人の日');
+  });
+
   it('スペースを残す設定では何も取り除かない', () => {
     const raw = '文 書 を 紙 面 に 収 め る と き';
     expect(run(raw, { cjkSpaces: 'keep' })).toBe(raw);
@@ -168,6 +183,23 @@ describe('欧文', () => {
 });
 
 describe('ページ番号', () => {
+  it('紙面の上にある大きな字の番号（章の番号）は、ページ番号として取り除かない', () => {
+    const body = ['文書を紙面に収めるとき、行は版面の幅に', '合わせて折り返される。'];
+    const page = (size: number) => ({
+      width: 600,
+      height: 800,
+      runs: [
+        { str: '1', x: 60, y: 70, w: size * 0.55, size },
+        ...body.map((str, i) => ({ str, x: 60, y: 160 + i * 18, w: Array.from(str).length * 10, size: 10 })),
+      ],
+    });
+    const text = (size: number) => reflowPages([page(size)], defaultOptions, 'pdf').text;
+    expect(text(24)).toBe(`1\n\n${body.join('')}`);
+    // 本文と同じ大きさなら、ページ番号
+    expect(text(10)).toBe(body.join(''));
+  });
+
+
   it('ふつうの単語をローマ数字のページ番号と取り違えない', () => {
     const raw = 'The following word stands alone on its line:\ncivil\nAnd the text goes on after that single word here.';
     expect(run(raw)).toContain('civil');

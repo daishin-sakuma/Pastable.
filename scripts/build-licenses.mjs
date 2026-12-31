@@ -26,17 +26,26 @@ const EXTRA_DIRS = { 'pdfjs-dist': ['cmaps', 'standard_fonts', 'wasm', 'iccs'] }
 
 const isLicenseFile = (name) => /^(licen[sc]e|copying|notice)/i.test(name);
 
-const names = new Set(BUILD_TIME);
+// パッケージの名前と、それが置かれている場所。場所は package-lock.json のキー（実際のディレクトリ）から取る。
+// 同じ名前のパッケージが、別の版で入れ子の node_modules に入ることがある。名前だけから最上位の場所を開くと、
+// 配布物に入っている版とは別の版のライセンスを載せてしまう
+const nameOf = (key) => key.replace(/^.*node_modules\//, '');
+const packages = BUILD_TIME.map((name) => ({ name, key: `node_modules/${name}` }));
 for (const [key, info] of Object.entries(lock.packages)) {
   if (!key || info.dev || info.devOptional || info.optional) continue;
-  names.add(key.replace(/^.*node_modules\//, ''));
+  packages.push({ name: nameOf(key), key });
 }
+packages.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 
 const sections = [];
-for (const name of [...names].sort((a, b) => a.localeCompare(b))) {
-  const dir = join(root, 'node_modules', name);
+const listed = new Set();
+for (const { name, key } of packages) {
+  const dir = join(root, key);
   if (!existsSync(dir)) continue;
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  // 同じ版が何か所かに入っていても、載せるのは 1 度
+  if (listed.has(`${name}@${pkg.version}`)) continue;
+  listed.add(`${name}@${pkg.version}`);
   const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
   const texts = [];
   for (const sub of ['', ...(EXTRA_DIRS[name] ?? [])]) {
@@ -97,10 +106,11 @@ from the ndl-lab/ndlocr-lite repository on GitHub:
 
 Downloaded at run time, on first use of text recognition (OCR), from the
 jsDelivr CDN:
-  - tesseract.js worker and tesseract.js-core (WebAssembly build of the
-    Tesseract OCR engine) - Apache License 2.0
   - Tesseract language data for English and Japanese (tessdata) -
     Apache License 2.0, https://github.com/tesseract-ocr/tessdata
+  The programs that read it (the tesseract.js worker and tesseract.js-core,
+  a WebAssembly build of the Tesseract OCR engine) are served with the app
+  and are listed below.
 `;
 
 const out = join(root, 'public');

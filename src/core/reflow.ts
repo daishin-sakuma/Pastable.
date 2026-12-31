@@ -138,16 +138,24 @@ function modeLeft(lines: Line[]): number {
   return xs[0];
 }
 
+/** 部首として符号化された字（康熙部首と、部首補助のうち漢字に対応づけられているもの） */
+const RADICALS = /[\u2e9f\u2ef3\u2f00-\u2fd5]/g;
+
 function tidy(text: string): string {
-  return text
-    .replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/\ufb00/g, 'ff')
-    .replace(/\ufb01/g, 'fi')
-    .replace(/\ufb02/g, 'fl')
-    .replace(/\ufb03/g, 'ffi')
-    .replace(/\ufb04/g, 'ffl')
-    .replace(/ {2,}/g, ' ');
+  return (
+    text
+      .replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, '')
+      // PDF には、「一」「人」「日」などが部首の符号で入っていることがある。見た目は同じでも、
+      // 貼り付けた先で検索にかからないので、ふつうの漢字に直す
+      .replace(RADICALS, (ch) => ch.normalize('NFKC'))
+      .replace(/\u00a0/g, ' ')
+      .replace(/\ufb00/g, 'ff')
+      .replace(/\ufb01/g, 'fi')
+      .replace(/\ufb02/g, 'fl')
+      .replace(/\ufb03/g, 'ffi')
+      .replace(/\ufb04/g, 'ffl')
+      .replace(/ {2,}/g, ' ')
+  );
 }
 
 /** 和文の文字間にある半角スペースを数える・取り除く。 */
@@ -221,16 +229,41 @@ const JA = '\\u3005-\\u3007\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-
 const AFTER_JA = new RegExp(`(?<=[${JA}）」』】〕])([:;]) ?|(?<=[${JA}）」』】〕])([!?])`, 'g');
 const WIDE: Record<string, string> = { ':': '：', ';': '；', '!': '！', '?': '？' };
 
+/** URL。和文に続けて書かれていることがあるので、ASCII の字だけをたどる */
+const URL_LIKE = /https?:\/\/[\x21-\x7e]+/g;
+/** ~ で始まるパス（~/.config など） */
+const HOME_PATH = /(?<![\x21-\x7e])~\/[\x21-\x7e]*/g;
+
+/** URL として読んだ並びのうち、実際に URL である長さ。文の区切りや、URL を囲んでいた括弧は含めない。 */
+function urlLength(text: string): number {
+  const count = (s: string, ch: string) => s.split(ch).length - 1;
+  let end = text.length;
+  for (;;) {
+    const ch = text[end - 1];
+    const head = text.slice(0, end);
+    if (/[.,;:!?'"(]/.test(ch) || (ch === ')' && count(head, ')') > count(head, '('))) end--;
+    else return end;
+  }
+}
+
 /**
  * 和文の中の括弧や記号を、全角にする。
  * 文字認識は全角と半角を見分けられず、( ) : ! ? ~ " を半角で返す。和文ではふつう全角で書くので、全角に直す。
- * 英字に続く括弧で、中身も英数字だけのもの（f(x) など）は、そのままにする。
+ * 英字に続く括弧で、中身も英数字だけのもの（f(x) や f(x, y) など）は、そのままにする。
+ * URL と、~ で始まるパスも、記号を変えると使えなくなるので、そのままにする。
  */
 export function widenSymbols(text: string): string {
   if (!isMostlyCJK(text)) return text;
+  // そのままにするものは、いったん別の字に置き換えておく
+  const kept: string[] = [];
+  const keep = (s: string) => `\ue002${kept.push(s) - 1}\ue003`;
   let out = text
-    // そのままにする括弧は、いったん別の字に置き換えておく
-    .replace(/([A-Za-z])\(([\x21-\x27\x2a-\x7e]*)\)/g, '$1\ue000$2\ue001')
+    .replace(URL_LIKE, (url) => {
+      const end = urlLength(url);
+      return keep(url.slice(0, end)) + url.slice(end);
+    })
+    .replace(HOME_PATH, keep)
+    .replace(/([A-Za-z])\(([\x21-\x27\x2a-\x7e]*(?:, [\x21-\x27\x2a-\x7e]+)*)\)/g, '$1\ue000$2\ue001')
     .replace(/ ?\( ?/g, '（')
     .replace(/ ?\) ?/g, '）')
     .replace(/\ue000/g, '(')
@@ -242,7 +275,7 @@ export function widenSymbols(text: string): string {
     let open = false;
     out = out.replace(/"/g, () => ((open = !open) ? '“' : '”'));
   }
-  return out;
+  return out.replace(/\ue002(\d+)\ue003/g, (_, index: string) => kept[Number(index)]);
 }
 
 /** 行頭・行末の空白を取り、行頭の空白は字下げの量として位置に反映する。 */

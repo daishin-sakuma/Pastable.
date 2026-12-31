@@ -8,15 +8,17 @@ export function isCJK(ch: string | undefined): boolean {
   if (!ch) return false;
   const c = ch.codePointAt(0)!;
   return (
+    (c >= 0x2e80 && c <= 0x2fdf) || // 部首（PDF には、漢字の代わりに部首の符号で入っていることがある）
     (c >= 0x3001 && c <= 0x303f) || // CJK の約物
     (c >= 0x3040 && c <= 0x30ff) || // ひらがな・カタカナ
     (c >= 0x31f0 && c <= 0x31ff) || // カタカナ拡張
+    (c >= 0x3200 && c <= 0x33ff) || // 囲み文字・組み文字（㈱ ㎡ など）
     (c >= 0x3400 && c <= 0x4dbf) || // 漢字拡張 A
     (c >= 0x4e00 && c <= 0x9fff) || // 漢字
     (c >= 0xf900 && c <= 0xfaff) || // 互換漢字
     (c >= 0xff01 && c <= 0xff9f) || // 全角英数・半角カナ
     (c >= 0xffe0 && c <= 0xffe6) || // 全角記号
-    (c >= 0x20000 && c <= 0x2ffff) // 漢字拡張 B 以降
+    (c >= 0x20000 && c <= 0x3ffff) // 漢字拡張 B 以降（第 2 面・第 3 面）
   );
 }
 

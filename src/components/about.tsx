@@ -22,8 +22,8 @@ import { paths, REPOSITORY, TOOL_ID } from '@/urls';
 const linkClass =
   'rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring';
 
-/** 「できること」の項目に添えるアイコン。並びは、文言（about.features）の並びと同じ */
-const featureIcons = [
+/** 「できること」の項目に添えるアイコン。並びと数は、文言（about.features）と同じ（テストで確かめている） */
+export const featureIcons = [
   Bars3BottomLeftIcon,
   DocumentMinusIcon,
   BackspaceIcon,

@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { featureIcons } from '../src/components/about';
+import { messages } from '../src/i18n';
 
 /** ページのアドレスを変える（言語ごとにページが分かれているので、どのページを開いたかで表示が変わる）。 */
 const visit = (path: string) => window.history.replaceState(null, '', path);
@@ -28,6 +30,12 @@ const choices = (name: string) =>
 
 const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement;
 
+describe('説明', () => {
+  it('「できること」の項目には、どの言語でも、1 つずつアイコンがある', () => {
+    for (const t of Object.values(messages)) expect(t.about.features).toHaveLength(featureIcons.length);
+  });
+});
+
 describe('画面', () => {
   it('サンプルを入れると、改行をつないだ文章が表示される', () => {
     render(<App />);
@@ -43,7 +51,7 @@ describe('画面', () => {
         'When text is set on a page, each line breaks where the column ends. Those breaks help the eye; the writer never put them there. Pastable. joins the lines again, mends words split by a hyphen, and leaves out page numbers and running headers. Every paragraph, indent and blank line the writer intended stays in place.',
       ].join('\n'),
     );
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+    expect(screen.getByTestId('stats')?.textContent).toBe(
       '3 paragraphs · 460 characters · 13 line breaks joined · 1 header or page-number line removed',
     );
   });
@@ -247,7 +255,7 @@ describe('画面', () => {
     expect((screen.getByRole('textbox', { name: '出力' }) as HTMLTextAreaElement).value).toContain(
       'なめらかな形に戻します。',
     );
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(
+    expect(screen.getByTestId('stats')?.textContent).toMatch(
       /^3段落 · \d+文字 · 改行を13か所つなぎました · ヘッダー・ページ番号を1行取り除きました$/,
     );
     openMenu('設定');

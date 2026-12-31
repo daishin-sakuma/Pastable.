@@ -43,6 +43,14 @@ export function useFiles(load: typeof loadFile = loadFile) {
   /** いま読み込んでいるものと、その読み込みを中断するための合図 */
   const loading = useRef<{ id: number; controller: AbortController } | null>(null);
   const nextId = useRef(1);
+  /** 画像の表示用に作った URL。一覧から外れたら破棄して、メモリを返す */
+  const previews = useRef(new Map<number, string>());
+  const revoke = useCallback((id: number) => {
+    const url = previews.current.get(id);
+    if (url === undefined) return;
+    previews.current.delete(id);
+    URL.revokeObjectURL(url);
+  }, []);
 
   const run = useCallback(async () => {
     if (running.current) return;
@@ -78,6 +86,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
           if (alive.current.has(id)) {
             // 読めなかったものは、理由を付けて一覧に残す。開けない画像は、プレビューも出さない
             const error = errorOf(err);
+            revoke(id);
             setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, error, preview: undefined } : e)));
           }
         }
@@ -88,7 +97,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
       loading.current = null;
       setActiveId(null);
     }
-  }, [load]);
+  }, [load, revoke]);
 
   /**
    * ファイルを一覧に足す。対応していない形式のものも、その旨を付けて一覧に載せる。
@@ -103,7 +112,10 @@ export function useFiles(load: typeof loadFile = loadFile) {
         alive.current.add(entry.id);
         if (!isSupported(file)) return { ...entry, error: 'format' };
         readable = true;
-        if (kind === 'image') entry.preview = URL.createObjectURL(file);
+        if (kind === 'image') {
+          entry.preview = URL.createObjectURL(file);
+          previews.current.set(entry.id, entry.preview);
+        }
         queue.current.push({ id: entry.id, file });
         return entry;
       });
@@ -114,11 +126,15 @@ export function useFiles(load: typeof loadFile = loadFile) {
     [run],
   );
 
-  const remove = useCallback((id: number) => {
-    alive.current.delete(id);
-    if (loading.current?.id === id) loading.current.controller.abort();
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-  }, []);
+  const remove = useCallback(
+    (id: number) => {
+      alive.current.delete(id);
+      if (loading.current?.id === id) loading.current.controller.abort();
+      revoke(id);
+      setEntries((prev) => prev.filter((e) => e.id !== id));
+    },
+    [revoke],
+  );
 
   /** from の行を、to の行の位置へ動かす。 */
   const move = useCallback((from: number, to: number) => {
@@ -136,18 +152,17 @@ export function useFiles(load: typeof loadFile = loadFile) {
     alive.current.clear();
     queue.current = [];
     loading.current?.controller.abort();
+    for (const id of [...previews.current.keys()]) revoke(id);
     setEntries([]);
     setStatuses({});
-  }, []);
+  }, [revoke]);
 
-  // 一覧から外れた画像は、表示用の URL を破棄してメモリを返す
-  const previews = useRef(new Set<string>());
   useEffect(() => {
-    const live = new Set(entries.flatMap((e) => (e.preview ? [e.preview] : [])));
-    for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
-    previews.current = live;
     order.current = entries.map((e) => e.id);
   }, [entries]);
+
+  // 画面から外れるとき：読み込みをやめ、表示用の URL を破棄する
+  useEffect(() => clear, [clear]);
 
   return { entries, statuses, activeId, add, remove, move, clear };
 }

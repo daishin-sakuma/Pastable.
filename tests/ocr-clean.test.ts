@@ -341,6 +341,27 @@ describe('和文の括弧や記号を全角にする', () => {
   it('時刻や比のコロン、英字に続く英数字だけの括弧は、そのままにする', () => {
     expect(widenSymbols('受付は10:30から、比は3:2です')).toBe('受付は10:30から、比は3:2です');
     expect(widenSymbols('関数f(x)の値を求める')).toBe('関数f(x)の値を求める');
+    expect(widenSymbols('関数f(x, y)の値を求める')).toBe('関数f(x, y)の値を求める');
+    // 英語の語句を補う括弧は、英字に続いていても全角にする
+    expect(widenSymbols('画像から文字を読み取る技術は、OCR(Optical Character Recognition)と呼ばれています')).toBe(
+      '画像から文字を読み取る技術は、OCR（Optical Character Recognition）と呼ばれています',
+    );
+  });
+
+  it('URL と、~ で始まるパスは、そのままにする', () => {
+    expect(widenSymbols('詳しくはhttps://example.com/~user/index.html?a=1をご覧ください')).toBe(
+      '詳しくはhttps://example.com/~user/index.html?a=1をご覧ください',
+    );
+    expect(widenSymbols('百科事典の項目https://ja.wikipedia.org/wiki/Foo_(bar)を参照する')).toBe(
+      '百科事典の項目https://ja.wikipedia.org/wiki/Foo_(bar)を参照する',
+    );
+    // URL を囲む括弧と、文の区切りは、URL に含めない
+    expect(widenSymbols('公式のページ(https://example.com/a)を見てください')).toBe(
+      '公式のページ（https://example.com/a）を見てください',
+    );
+    expect(widenSymbols('設定のファイルは ~/.config/app に置かれます')).toBe('設定のファイルは ~/.config/app に置かれます');
+    // 範囲を表す ~ は、これまでどおり全角にする
+    expect(widenSymbols('期間は10月~12月、場所は東京です')).toBe('期間は10月〜12月、場所は東京です');
   });
 
   it('欧文の文章は変えない', () => {

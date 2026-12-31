@@ -11,7 +11,7 @@ let stop: (() => void) | null = null;
  * ページのいちばん上まで、なめらかに戻る。
  * ブラウザに任せる（`behavior: 'smooth'`）と、速さや曲線がブラウザごとに違い、設定によっては一瞬で飛ぶので、自前で動かす。
  * - 動いているあいだは、スクロールの吸い付き（scroll-snap）を切る（途中の位置が、近い区切りへ飛ばされるため）
- * - 途中でホイール・指・キーの操作があれば、そこで止めて、あとは利用者に任せる
+ * - 途中でホイール・指・キー・ボタン（スクロールバーをつかむ、など）の操作があれば、そこで止めて、あとは利用者に任せる
  * - 動きを減らす設定のときは、動かさずに移る
  */
 export function glideToTop() {
@@ -28,7 +28,7 @@ export function glideToTop() {
   const snap = root.style.scrollSnapType;
   root.style.scrollSnapType = 'none';
   const duration = glideDuration(from);
-  const interruptions = ['wheel', 'touchstart', 'keydown'] as const;
+  const interruptions = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
   let frame = 0;
   let start: number | null = null;
 

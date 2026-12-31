@@ -35,6 +35,11 @@ export interface Detections {
 export interface Engine {
   /** 文字認識モデルが出力する文字の一覧（出力の番号 n が charset[n - 1]、0 は終わりの印） */
   charset: string[];
+  /**
+   * 行を見つけるためのモデルを、読み込んでおく。初めてのときは、取得に時間がかかる。
+   * これを待ってから中断を確かめることで、待っているあいだに取りやめになった画像の推論を始めずに済む。
+   */
+  prepare?(): Promise<void>;
   /** 1×3×800×800 の画像から、行や図の位置を見つける */
   detect(input: Float32Array): Promise<Detections>;
   /** 1×3×24×幅 の行の画像を読み、位置ごとの文字の確からしさを返す */
@@ -238,16 +243,17 @@ function createReader(image: unknown, engine: Engine, createSurface: CreateSurfa
       let result = await once(box, tier);
       if (tier === 30 && result.chars.length >= 25) result = await once(box, (tier = 50));
       if (tier === 50 && result.chars.length >= 45) result = await once(box, (tier = 100));
-      if (tier === 100 && result.chars.length >= 98 && !isVertical(box)) {
-        // 100 字に収まらない行は、半分に分けて読む
-        const mid = Math.round((box.x0 + box.x1) / 2);
-        const left = await once({ ...box, x1: mid }, 100);
-        const right = await once({ ...box, x0: mid }, 100);
+      if (tier === 100 && result.chars.length >= 98) {
+        // 100 字に収まらない行は、半分に分けて読む（縦の行は上下に、横の行は左右に分ける）
+        const vertical = isVertical(box);
+        const mid = Math.round(vertical ? (box.y0 + box.y1) / 2 : (box.x0 + box.x1) / 2);
+        const head = await once(vertical ? { ...box, y1: mid } : { ...box, x1: mid }, 100);
+        const tail = await once(vertical ? { ...box, y0: mid } : { ...box, x0: mid }, 100);
         result = {
           tier,
-          text: left.text + right.text,
-          confidence: Math.min(left.confidence, right.confidence),
-          chars: [...left.chars, ...right.chars],
+          text: head.text + tail.text,
+          confidence: Math.min(head.confidence, tail.confidence),
+          chars: [...head.chars, ...tail.chars],
         };
       }
       return result;
@@ -755,6 +761,10 @@ export async function readLines(
   context(source).drawImage(image as never, 0, 0, width, height);
   image = source;
   const { input, scale } = detectionInput(image, width, height, options.createSurface);
+  if (engine.prepare) {
+    await engine.prepare();
+    await options.checkpoint?.();
+  }
   const detected = linesFromDetections(await engine.detect(input), scale, width, height);
   const reader = createReader(image, engine, options.createSurface);
   const lines: ReadLine[] = [];

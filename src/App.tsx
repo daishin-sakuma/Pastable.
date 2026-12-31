@@ -19,12 +19,12 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 import { track } from './analytics';
-import { defaultOptions, reflowPages, reflowText } from './core';
-import type { Options, ReflowStats } from './core';
+import { defaultOptions, readOptions, reflowPages, reflowText } from './core';
+import type { Options, ReflowResult, ReflowStats } from './core';
 import { I18nProvider, useI18n } from './i18n';
 import type { Lang } from './i18n';
 import { isSupported, kindOf, progressOf, shareOf } from './process';
-import type { LoadStatus } from './process';
+import type { LoadedFile, LoadStatus } from './process';
 import { TOOL_ID } from './urls';
 import { useFiles } from './use-files';
 
@@ -59,11 +59,38 @@ const OPTIONS_KEY = 'pastable:options';
 
 function loadOptions(): Options {
   try {
-    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null');
-    return saved ? { ...defaultOptions, ...saved } : defaultOptions;
+    return readOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null'));
   } catch {
     return defaultOptions;
   }
+}
+
+/**
+ * ファイルごとの、整えた結果。同じ設定のあいだは使い回す。
+ * ファイルが 1 つ済むたび、並べ替えるたびに、済んでいるファイルをすべて整え直さずに済む。
+ */
+const reflowed = new WeakMap<LoadedFile, { options: Options; result: ReflowResult }>();
+
+function reflowFile(file: LoadedFile, options: Options): ReflowResult {
+  let entry = reflowed.get(file);
+  if (entry?.options !== options) {
+    const result =
+      file.kind === 'text'
+        ? reflowText(file.text ?? '', options)
+        : reflowPages(file.pages, options, file.kind === 'image' ? 'ocr' : 'pdf');
+    reflowed.set(file, (entry = { options, result }));
+  }
+  return entry.result;
+}
+
+/** 値が変わらなくなってから ms ミリ秒たったときの値。変わり続けているあいだは、前の値のまま。 */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
 }
 
 /** いまの工程の名前。読み込み・認識用データの準備・文字認識（PDF ではページごと）で分ける。 */
@@ -87,7 +114,7 @@ function Pastable() {
   const [copied, setCopied] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLTextAreaElement>(null);
-  const dragDepth = useRef(0);
+  const copiedTimer = useRef(0);
   const id = useId();
 
   useEffect(() => {
@@ -111,7 +138,7 @@ function Pastable() {
     if (entries.length) {
       // 読み込みが済んだものから、一覧の順に出す
       for (const { loaded: f } of entries) {
-        if (f) append(f.kind === 'text' ? reflowText(f.text ?? '', options) : reflowPages(f.pages, options, 'pdf'));
+        if (f) append(reflowFile(f, options));
       }
     } else if (raw.trim()) {
       append(reflowText(raw, options));
@@ -119,8 +146,19 @@ function Pastable() {
     return { text: texts.join('\n\n'), stats };
   }, [entries, raw, options]);
 
-  // 入力や設定が変わったら、手で直した内容は捨てて作り直す
-  useEffect(() => setEdited(null), [result]);
+  // 入力や設定が変わって文章が変わったら、手で直した内容は捨てて作り直す。
+  // 文章が同じなら、そのままにする（読めなかったファイルの行が増えた・減っただけ、結果に関わらない設定を変えただけ、など）。
+  // 次のファイルの読み込みが済んで、その文章が後ろに足されただけのときは、手で直した内容の後ろに同じものを足す
+  const previous = useRef(result.text);
+  const fromFiles = entries.length > 0;
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = result.text;
+    if (before === result.text) return;
+    const appended = fromFiles && before !== '' && result.text.startsWith(`${before}\n\n`);
+    setEdited((text) => (text !== null && appended ? text + result.text.slice(before.length) : null));
+    // fromFiles は、文章が変わったときの値だけを使う
+  }, [result.text]);
 
   const output = edited ?? result.text;
 
@@ -177,15 +215,67 @@ function Pastable() {
     try {
       await navigator.clipboard.writeText(output);
     } catch {
+      // クリップボードに直接書けないブラウザでは、出力欄を選んでコピーする。それもできなければ、できたとは出さない
       outputRef.current?.select();
-      document.execCommand('copy');
+      if (!document.execCommand('copy')) return;
     }
     track('copy_output', { source: entries.length ? 'files' : 'text', edited: edited !== null });
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    // 続けて押したときは、最後に押したときから数え直す
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
   };
 
+  // ファイルは、ページのどこに落としても受け取る。枠の外の余白に落としても、ブラウザがそのファイルを開いて
+  // ページを離れてしまわないよう、ウィンドウ全体で受ける
+  useEffect(() => {
+    // 入った要素の数。子の要素へ移るたびに「入った」「出た」が届くので、数えて、ページから出たときを見分ける
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const reset = () => {
+      depth = 0;
+      setDragging(false);
+    };
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const onLeave = (e: DragEvent) => {
+      // ウィンドウの外へ出たときは、数にかかわらず終わりにする（数がずれて、案内が出たままになるのを防ぐ）
+      const outside =
+        e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+      depth = outside && !e.relatedTarget ? 0 : Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      reset();
+      addFiles(Array.from(e.dataTransfer?.files ?? []), 'drop');
+    };
+    const handlers = { dragenter: onEnter, dragover: onOver, dragleave: onLeave, drop: onDrop } as const;
+    for (const [type, handler] of Object.entries(handlers)) window.addEventListener(type, handler as EventListener);
+    // ドラッグを途中でやめたとき（Esc、ほかのウィンドウへの切り替え）
+    window.addEventListener('dragend', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      for (const [type, handler] of Object.entries(handlers)) window.removeEventListener(type, handler as EventListener);
+      window.removeEventListener('dragend', reset);
+      window.removeEventListener('blur', reset);
+    };
+  }, [addFiles]);
+
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+
   const chars = Array.from(output.replace(/\s/g, '')).length;
+  const stats = output ? t.stats({ ...result.stats, chars }) : '';
+  // 読み上げには、変わらなくなってから知らせる（1 字打つたびに、数を読み上げ直さないように）
+  const announced = useSettled(stats, 1000);
   const peak = useRef<{ id: number | null; share: number }>({ id: null, share: 0 });
   const hasInput = entries.length > 0 || raw !== '';
   // 全体の進み：済んだファイルの数に、いま読み込んでいるファイルの進んだぶんを足す。読めなかったものも、済んだものに数える
@@ -198,29 +288,7 @@ function Pastable() {
     entries.length > 1 && finished < entries.length ? (finished + peak.current.share) / entries.length : null;
 
   return (
-    <div
-      className="mx-auto w-full max-w-6xl px-4 sm:px-6"
-      onDragEnter={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
-        e.preventDefault();
-        dragDepth.current++;
-        setDragging(true);
-      }}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
-      }}
-      onDragLeave={() => {
-        dragDepth.current = Math.max(0, dragDepth.current - 1);
-        if (dragDepth.current === 0) setDragging(false);
-      }}
-      onDrop={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
-        e.preventDefault();
-        dragDepth.current = 0;
-        setDragging(false);
-        addFiles(Array.from(e.dataTransfer.files), 'drop');
-      }}
-    >
+    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
       {/* 最初の画面は、道具だけで埋める。説明は、その下へスクロールすると出てくる。
           道具が画面にちょうど収まる幅（md 以上）では、スクロールをこの画面の上端に吸い付かせる（index.css の html の指定と組になっている） */}
       <div
@@ -408,8 +476,11 @@ function Pastable() {
               aria-label={t.cleanedLabel}
               placeholder={t.outputPlaceholder}
             />
-            <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
-              {output && t.stats({ ...result.stats, chars })}
+            <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" data-testid="stats">
+              {stats}
+            </p>
+            <p aria-live="polite" className="sr-only">
+              {announced}
             </p>
           </section>
         </main>

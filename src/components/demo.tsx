@@ -8,6 +8,15 @@ const SLOP = 6;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
+/** 動かしているあいだ、指やマウスが枠の外へ出ても追い続ける。追えなくても（すでに離れた指など）、動かすことはできる。 */
+function capture(target: Element, pointerId: number) {
+  try {
+    target.setPointerCapture?.(pointerId);
+  } catch {
+    // そのまま続ける
+  }
+}
+
 /**
  * 整形の例。PDF からコピーしたままの文章（入力）と、整えたあとの文章（出力）を同じ場所に重ね、
  * 境目を左右に動かして見比べる。境目の左が入力、右が出力。つまみはロゴで、見出しの行に置く。
@@ -76,7 +85,7 @@ export function Demo() {
         const active = e.pointerType !== 'touch';
         gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, active };
         if (!active) return;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+        capture(e.currentTarget, e.pointerId);
         setDragging(true);
         moveTo(e.clientX);
       }}
@@ -87,7 +96,7 @@ export function Demo() {
           const dx = Math.abs(e.clientX - g.x);
           if (dx < SLOP || dx <= Math.abs(e.clientY - g.y)) return;
           g.active = true;
-          e.currentTarget.setPointerCapture?.(e.pointerId);
+          capture(e.currentTarget, e.pointerId);
           setDragging(true);
         }
         moveTo(e.clientX);
@@ -129,6 +138,7 @@ export function Demo() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(position)}
+        aria-valuetext={`${Math.round(position)}%`}
         onKeyDown={(e) => {
           const step = e.shiftKey ? 10 : 5;
           const next =

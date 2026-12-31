@@ -15,6 +15,11 @@ export function isPageNumber(text: string): boolean {
   return t !== '' && PAGE_NUMBER.test(t);
 }
 
+/** 紙面の上下の端から、この割合までを余白とみなす。ヘッダー・フッター・ページ番号は、ここにある行から探す。 */
+export const HEADER_ZONE = 0.12;
+/** 本文の字より、これ以上大きい字の行は、ページ番号とみなさない（章や節の番号） */
+const HEADING_SCALE = 1.2;
+
 export interface PageLines {
   height: number;
   lines: Line[];
@@ -33,7 +38,7 @@ export function stripHeaderFooter(pages: PageLines[]): { pages: PageLines[]; rem
       const sorted = [...p.lines].sort((a, b) => a.y - b.y);
       const edge = new Set([...sorted.slice(0, 2), ...sorted.slice(-2)]);
       for (const l of edge) {
-        const zone = l.y < p.height * 0.12 ? 'top' : l.y > p.height * 0.88 ? 'bottom' : null;
+        const zone = l.y < p.height * HEADER_ZONE ? 'top' : l.y > p.height * (1 - HEADER_ZONE) ? 'bottom' : null;
         if (!zone) continue;
         const key = `${zone}|${signature(l.text)}`;
         const list = seen.get(key) ?? [];
@@ -49,12 +54,17 @@ export function stripHeaderFooter(pages: PageLines[]): { pages: PageLines[]; rem
   }
 
   // 2. 上下の余白に単独で置かれたページ番号
+  // 本文の字の大きさ（文書全体の行の中央値）。ページ番号は、本文と同じか、それより小さい字で組まれる
+  const sizes = pages.flatMap((p) => p.lines.map((l) => l.size)).sort((a, b) => a - b);
+  const body = sizes.length ? sizes[sizes.length >> 1] : 0;
   pages.forEach((p, pi) => {
     const sorted = [...p.lines].filter((l) => !marks[pi].has(l)).sort((a, b) => a.y - b.y);
     if (sorted.length < 2) return;
     const check = (l: Line, neighbor: Line, zone: 'top' | 'bottom') => {
-      const inZone = zone === 'top' ? l.y < p.height * 0.12 : l.y > p.height * 0.88;
+      const inZone = zone === 'top' ? l.y < p.height * HEADER_ZONE : l.y > p.height * (1 - HEADER_ZONE);
       if (!inZone || !isPageNumber(l.text)) return;
+      // 大きな字で組まれた「1」「II」は、章や節の番号
+      if (l.size > HEADING_SCALE * body) return;
       if (Math.abs(l.y - neighbor.y) < 1.5 * Math.max(l.size, neighbor.size)) return;
       marks[pi].add(l);
     };

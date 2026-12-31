@@ -35,7 +35,9 @@
         };
         var fixed = /^\/ja(\/|$)/.test(location.pathname) ? 'ja' : null;
         var lang = fixed || read('pastable:lang');
-        if (lang !== 'en' && lang !== 'ja') lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
+        if (lang !== 'en' && lang !== 'ja') {
+          lang = /^ja/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'ja' : 'en';
+        }
         // / は英語のページ。日本語で表示する人は、日本語のページへ送る（送るまでのあいだ、英語の画面は出さない）
         if (lang === 'ja' && location.pathname === '/') {
           root.style.display = 'none';
@@ -46,13 +48,16 @@
             var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
             var consent =
               !zone ||
-              /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot)|Etc\/|UTC$|GMT$)/.test(
+              /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot|St_Barthelemy|Miquelon)|Pacific\/(Noumea|Tahiti|Marquesas|Gambier|Wallis)|Etc\/|UTC$|GMT$)/.test(
                 zone,
               );
             if (choice === 'granted' || (choice !== 'denied' && !consent)) {
               sessionStorage.setItem('pastable:referrer', document.referrer);
             }
           } catch (e) {}
+          // 移るまでのあいだに、このページで画面のコードが動き出さないようにする（src/main.tsx が見る）。
+          // 動き出すと、上で置いた参照元を、このページの側で使って消してしまう
+          window.__pastableLeaving = true;
           location.replace('/ja/' + location.search + location.hash);
         }
         root.lang = lang;

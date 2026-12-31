@@ -64,7 +64,8 @@ describe('画像の行', () => {
     // 画像を押すと拡大し、もう一度押すと戻る
     const zoom = screen.getByRole('button', { name: 'Zoom in' });
     fireEvent.click(zoom);
-    expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-pressed')).toBe('true');
+    // 押すと起きることは名前で伝えるので、「押されている」の状態は付けない（付けると、意味が逆に伝わる）
+    expect(screen.getByRole('button', { name: 'Zoom out' }).hasAttribute('aria-pressed')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
 

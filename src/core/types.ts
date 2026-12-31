@@ -69,6 +69,27 @@ export const defaultOptions: Options = {
   wideSymbols: true,
 };
 
+const CJK_SPACE_MODES: readonly unknown[] = ['smart', 'remove', 'keep'] satisfies CjkSpaceMode[];
+
+/**
+ * 保存してあった設定を読む。型の合う値だけを使い、ほかは既定の値にする
+ * （壊れた値や、古い版が保存した値で、画面がおかしくならないように）。
+ */
+export function readOptions(saved: unknown): Options {
+  const options = { ...defaultOptions };
+  if (!saved || typeof saved !== 'object') return options;
+  const record = saved as Record<string, unknown>;
+  for (const key of Object.keys(defaultOptions) as (keyof Options)[]) {
+    const value = record[key];
+    if (key === 'cjkSpaces') {
+      if (CJK_SPACE_MODES.includes(value)) options.cjkSpaces = value as CjkSpaceMode;
+    } else if (typeof value === 'boolean') {
+      options[key] = value;
+    }
+  }
+  return options;
+}
+
 export interface ReflowStats {
   /** 入力の行数 */
   lines: number;

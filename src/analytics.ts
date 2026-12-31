@@ -16,22 +16,25 @@ export const CHOICE_KEY = 'pastable:analytics';
 export const REFERRER_KEY = 'pastable:referrer';
 
 /**
- * 同意を得てから計測する地域の、タイムゾーンの名前。EU・EEA・英国・スイスと、EU の海外の地域。
+ * 同意を得てから計測する地域の、タイムゾーンの名前。EU・EEA・英国・スイスと、その海外の地域
+ * （EU の域外でも、フランスの個人情報の法律が及ぶ海外の地域を含む）。
  * 地域が分からないとき（UTC にしてあるブラウザなど）も、同意を得てからにする。
  * index.html の先頭のスクリプトも、同じ式を使っている。
  */
 export const CONSENT_ZONES =
-  /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot)|Etc\/|UTC$|GMT$)/;
+  /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot|St_Barthelemy|Miquelon)|Pacific\/(Noumea|Tahiti|Marquesas|Gambier|Wallis)|Etc\/|UTC$|GMT$)/;
 
 /**
- * 同意を得てから Cookie を使う国と地域（ISO 3166）。EU・EEA・英国・スイスと、EU の海外の地域。
+ * 同意を得てから Cookie を使う国と地域（ISO 3166）。EU・EEA・英国・スイスと、その海外の地域。
+ * 上のタイムゾーンで同意を尋ねる地域は、ここにも入れる。
  * タイムゾーンは、実際にいる場所と合わないことがある（旅行中、端末の設定など）。
  * それに備えて、Google の側が接続元から見分ける地域でも、明示の許可がなければ Cookie を使わないようにする。
  */
 export const CONSENT_REGIONS = [
   ...['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU'],
   ...['MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'],
-  ...['GP', 'MQ', 'GF', 'RE', 'YT', 'MF'],
+  ...['GP', 'MQ', 'GF', 'RE', 'YT', 'MF', 'BL', 'PM', 'NC', 'PF', 'WF'],
+  ...['AX', 'FO', 'SJ', 'GI', 'GG', 'JE', 'IM'],
 ];
 
 type Choice = 'granted' | 'denied';

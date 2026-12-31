@@ -91,12 +91,14 @@ describe('同意を得てから計測する地域', () => {
       'Atlantic/Canary',
       'Asia/Nicosia',
       'Indian/Reunion',
+      'America/St_Barthelemy',
+      'Pacific/Noumea',
       'UTC',
       'Etc/UTC',
     ]) {
       expect(CONSENT_ZONES.test(name), name).toBe(true);
     }
-    for (const name of ['Asia/Tokyo', 'America/New_York', 'Australia/Sydney', 'Atlantic/Bermuda', 'Asia/Seoul']) {
+    for (const name of ['Asia/Tokyo', 'America/New_York', 'Australia/Sydney', 'Atlantic/Bermuda', 'Asia/Seoul', 'Pacific/Auckland']) {
       expect(CONSENT_ZONES.test(name), name).toBe(false);
     }
     zone('Europe/Berlin');

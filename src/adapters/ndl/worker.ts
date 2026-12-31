@@ -17,15 +17,27 @@ export type Reply =
   | { id: number; type: 'error'; message: string };
 
 const scope = self as unknown as {
+  name?: string;
   crossOriginIsolated?: boolean;
   onmessage: ((event: MessageEvent<Request>) => void) | null;
   postMessage(message: Reply): void;
 };
 
+/** 1 つのスレッドだけで動かすときに、このスレッドに付ける名前（index.ts が、複数のスレッドで動かせなかったときに使う）。 */
+export const SINGLE_THREAD = 'ndl-single-thread';
+
+/**
+ * ONNX Runtime が、計算を分担させるために起こしたスレッドか。
+ * そのスレッドは、このファイルをもういちど読み込んで作られる（名前で見分ける）。中で動くのは ONNX Runtime だけで、
+ * ここでは依頼を受け取らない（受け取ると、ONNX Runtime どうしの連絡を、認識の依頼と取り違える）。
+ */
+const isComputeThread = !!scope.name?.startsWith('em-pthread');
+
 ort.env.wasm.wasmPaths = { wasm: wasmUrl };
 // 複数のスレッドを使えるのは、ページが他のサイトから隔離されているときだけ
 const cores = typeof navigator === 'undefined' ? 1 : (navigator.hardwareConcurrency ?? 1);
-ort.env.wasm.numThreads = scope.crossOriginIsolated ? Math.max(1, Math.min(4, cores)) : 1;
+ort.env.wasm.numThreads =
+  scope.crossOriginIsolated && scope.name !== SINGLE_THREAD ? Math.max(1, Math.min(4, cores)) : 1;
 
 let engine: Promise<Engine> | null = null;
 /** いま進みぐあいを知らせる相手（依頼の番号） */
@@ -57,7 +69,9 @@ const pause = () =>
     channel.port2.postMessage(null);
   });
 
-scope.onmessage = (event) => {
+if (!isComputeThread) scope.onmessage = receive;
+
+function receive(event: MessageEvent<Request>) {
   const request = event.data;
   if ('cancel' in request) {
     cancelled.add(request.id);
@@ -89,4 +103,4 @@ scope.onmessage = (event) => {
       cancelled.delete(id);
     }
   });
-};
+}

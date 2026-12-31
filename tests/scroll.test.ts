@@ -85,7 +85,7 @@ describe('いちばん上まで、なめらかに戻る', () => {
     expect(root().style.scrollSnapType).toBe('y mandatory');
   });
 
-  it.each(['wheel', 'touchstart', 'keydown'])('途中で %s の操作があれば、そこで止める', (type) => {
+  it.each(['wheel', 'touchstart', 'keydown', 'pointerdown'])('途中で %s の操作があれば、そこで止める', (type) => {
     at(800);
     glideToTop();
     tick(0);

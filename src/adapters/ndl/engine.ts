@@ -27,6 +27,9 @@ export function createEngine(ort: Runtime, load: (name: FileName) => Promise<Uin
   };
   return {
     charset,
+    async prepare() {
+      await session('detector');
+    },
     async detect(input) {
       const s = await session('detector');
       const out = await s.run({

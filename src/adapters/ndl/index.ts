@@ -2,6 +2,9 @@
 import type { ReadLine } from './pipeline';
 import type { Reply, Request } from './worker';
 
+/** worker.ts の SINGLE_THREAD と同じ値（worker.ts は別のスレッドで読み込むので、ここには取り込まない） */
+const SINGLE_THREAD = 'ndl-single-thread';
+
 export type { ReadLine } from './pipeline';
 
 interface Pending {
@@ -11,6 +14,8 @@ interface Pending {
 }
 
 let worker: Worker | null = null;
+/** 複数のスレッドで動かせなかったので、1 つのスレッドだけで動かす */
+let singleThread = false;
 let sequence = 0;
 const pending = new Map<number, Pending>();
 
@@ -23,9 +28,18 @@ function failAll(error: Error) {
 
 function getWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./worker.ts', import.meta.url), {
+    type: 'module',
+    name: singleThread ? SINGLE_THREAD : undefined,
+  });
   worker.onmessage = (event: MessageEvent<Reply>) => {
     const reply = event.data;
+    if (reply.type === 'progress' && reply.phase === 'download') {
+      // モデルの取得は、依頼をまたいで続く。取りやめた依頼の途中で始まった取得を、次の依頼がそのまま待つので、
+      // 依頼の番号にかかわらず、待っている依頼すべてに進みを知らせる
+      for (const waiting of pending.values()) waiting.onProgress?.('download', reply.ratio);
+      return;
+    }
     const p = pending.get(reply.id);
     if (!p) return;
     if (reply.type === 'progress') {
@@ -55,6 +69,24 @@ export async function readWithNdl(
   signal?: AbortSignal,
 ): Promise<ReadLine[] | null> {
   if (!isSupported()) throw new Error('Not supported in this browser');
+  try {
+    return await request(canvas, onProgress, signal);
+  } catch (error) {
+    // ページが他のサイトから隔離されているときは、複数のスレッドで動かす。それで動かせない環境では、
+    // 1 つのスレッドでやり直す（認識そのものをあきらめるより、遅くても読めるほうがよい）
+    if (signal?.aborted || singleThread || !globalThis.crossOriginIsolated) throw error;
+    console.warn('NDLOCR-Lite failed with several threads; retrying with one.', error);
+    singleThread = true;
+    failAll(error instanceof Error ? error : new Error(String(error)));
+    return request(canvas, onProgress, signal);
+  }
+}
+
+async function request(
+  canvas: HTMLCanvasElement,
+  onProgress?: (phase: 'download' | 'recognize', ratio: number) => void,
+  signal?: AbortSignal,
+): Promise<ReadLine[] | null> {
   signal?.throwIfAborted();
   const bitmap = await createImageBitmap(canvas);
   if (signal?.aborted) {
