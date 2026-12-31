@@ -312,7 +312,7 @@ describe('画面', () => {
     ]);
     expect(screen.getByRole('heading', { level: 4, name: 'Are my files uploaded anywhere?' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Source on GitHub' }).getAttribute('href')).toBe(
-      'https://github.com/daishin-sakuma/pastable',
+      'https://github.com/daishin-sakuma/Pastable.',
     );
   });
 
@@ -346,7 +346,7 @@ describe('画面', () => {
     // 「オープンソースソフトウェアです」のそばに、ソースコードへのリンクがある
     expect(text).toContain('Pastable. is open source under the MIT License. The source code is on GitHub.');
     const source = within(dialog).getByRole('link', { name: 'GitHub' });
-    expect(source.getAttribute('href')).toBe('https://github.com/daishin-sakuma/pastable');
+    expect(source.getAttribute('href')).toBe('https://github.com/daishin-sakuma/Pastable.');
     expect(source.getAttribute('target')).toBe('_blank');
     expect(text).toContain('Permission is hereby granted, free of charge');
     for (const name of [

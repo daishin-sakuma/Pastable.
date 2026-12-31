@@ -23,7 +23,7 @@ The Brand means the name “Pastable.” (the final period is part of the name; 
 
 If you publish your own version, replace the name, logo and icons with your own. Keep the copyright and license notice, as the MIT License requires.
 
-To ask for permission, [open an issue](https://github.com/daishin-sakuma/pastable/issues).
+To ask for permission, [open an issue](https://github.com/daishin-sakuma/Pastable./issues).
 
 ---
 
@@ -48,4 +48,4 @@ To ask for permission, [open an issue](https://github.com/daishin-sakuma/pastabl
 
 独自の版を公開するときは、名称、ロゴ、アイコンを自分のものに置き換えてください。著作権表示とライセンスの表記は、MIT License に従って残してください。
 
-許可の相談は [Issue](https://github.com/daishin-sakuma/pastable/issues) からお寄せください。
+許可の相談は [Issue](https://github.com/daishin-sakuma/Pastable./issues) からお寄せください。
