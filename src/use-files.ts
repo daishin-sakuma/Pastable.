@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
-import { PdfPasswordError, UnsupportedFileError } from './errors';
+import { abortable, PdfPasswordError, UnavailableError, UnsupportedFileError } from './errors';
 import type { FileError } from './i18n';
 import { isSupported, kindOf, loadFile } from './process';
 import type { LoadedFile, LoadStatus } from './process';
@@ -24,6 +24,7 @@ export interface FileEntry {
 function errorOf(err: unknown): FileError {
   if (err instanceof PdfPasswordError) return 'password';
   if (err instanceof UnsupportedFileError) return err.reason;
+  if (err instanceof UnavailableError) return 'unavailable';
   return 'damaged';
 }
 
@@ -39,6 +40,8 @@ export function useFiles(load: typeof loadFile = loadFile) {
   /** 一覧に残っているもの。読み込みの途中で外されたら、結果を捨てる */
   const alive = useRef(new Set<number>());
   const running = useRef(false);
+  /** いま読み込んでいるものと、その読み込みを中断するための合図 */
+  const loading = useRef<{ id: number; controller: AbortController } | null>(null);
   const nextId = useRef(1);
 
   const run = useCallback(async () => {
@@ -55,16 +58,23 @@ export function useFiles(load: typeof loadFile = loadFile) {
         const [{ id, file }] = queue.current.splice(next, 1);
         if (!alive.current.has(id)) continue;
         setActiveId(id);
+        // 読み込みの途中で一覧から外されたら、そこで中断して、すぐ次のファイルへ進む
+        const controller = new AbortController();
+        loading.current = { id, controller };
         try {
-          const loaded = await load(file, (status) => {
+          const onStatus = (status: LoadStatus) => {
             if (alive.current.has(id)) setStatuses((prev) => ({ ...prev, [id]: status }));
-          });
+          };
+          const loaded = await abortable(load(file, onStatus, controller.signal), controller.signal);
           if (alive.current.has(id)) setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, loaded } : e)));
           // 数えるのは、種類と、文字認識を使ったかどうかだけ
           track('file_loaded', { file_kind: loaded.kind, ocr: loaded.ocrPages > 0 });
         } catch (err) {
-          console.error(err);
-          track('file_error', { file_kind: kindOf(file), reason: errorOf(err) });
+          // 中断したものは、読めなかったものには数えない
+          if (!controller.signal.aborted) {
+            console.error(err);
+            track('file_error', { file_kind: kindOf(file), reason: errorOf(err) });
+          }
           if (alive.current.has(id)) {
             // 読めなかったものは、理由を付けて一覧に残す。開けない画像は、プレビューも出さない
             const error = errorOf(err);
@@ -75,6 +85,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
       }
     } finally {
       running.current = false;
+      loading.current = null;
       setActiveId(null);
     }
   }, [load]);
@@ -105,6 +116,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
 
   const remove = useCallback((id: number) => {
     alive.current.delete(id);
+    if (loading.current?.id === id) loading.current.controller.abort();
     setEntries((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
@@ -123,6 +135,7 @@ export function useFiles(load: typeof loadFile = loadFile) {
   const clear = useCallback(() => {
     alive.current.clear();
     queue.current = [];
+    loading.current?.controller.abort();
     setEntries([]);
     setStatuses({});
   }, []);

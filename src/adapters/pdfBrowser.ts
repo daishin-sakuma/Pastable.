@@ -1,6 +1,6 @@
 /** ブラウザで pdf.js を読み込み、PDF を開く・ページを画像にする。 */
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { PdfPasswordError } from '../errors';
+import { PdfPasswordError, required } from '../errors';
 
 type PdfJs = typeof import('pdfjs-dist');
 
@@ -13,11 +13,13 @@ function loadPdfJs(): Promise<PdfJs> {
     lib.GlobalWorkerOptions.workerSrc = worker.default;
     return lib;
   })();
+  // 取得できなかったときは、次に PDF が渡されたときにもう一度試す
+  pdfjsPromise.catch(() => (pdfjsPromise = null));
   return pdfjsPromise;
 }
 
 export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
-  const lib = await loadPdfJs();
+  const lib = await required(loadPdfJs());
   const base = `${import.meta.env.BASE_URL}pdfjs/`;
   try {
     return await lib.getDocument({

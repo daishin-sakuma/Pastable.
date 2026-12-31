@@ -60,8 +60,9 @@ export function parseCharset(yaml: string): string[] {
 
 const CACHE_NAME = `pastable-ndlocr-${REVISION.slice(0, 12)}`;
 
-async function sha256(bytes: Uint8Array): Promise<string | null> {
-  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+async function sha256(bytes: Uint8Array): Promise<string> {
+  // 中身を確かめられない環境（https でないページなど）では、確かめずに使うことはしない
+  if (typeof crypto === 'undefined' || !crypto.subtle) throw new Error('Cannot verify files in this browser');
   const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -74,18 +75,30 @@ async function openCache(): Promise<Cache | null> {
   }
 }
 
+/** 配られているものと同じ中身か。大きさと、中身のハッシュ（SHA-256）の両方を確かめる。 */
+async function matches(file: ModelFile, bytes: Uint8Array): Promise<boolean> {
+  return bytes.length === file.size && (await sha256(bytes)) === file.sha256;
+}
+
 /**
  * ファイルを読み込む。ブラウザに保存してあればそれを使い、なければダウンロードして保存する。
  * onProgress には、ダウンロードの進み（0〜1）を渡す。
  */
-export async function fetchFile(name: FileName, onProgress?: (ratio: number) => void): Promise<Uint8Array> {
-  const file = FILES[name];
+export function fetchFile(name: FileName, onProgress?: (ratio: number) => void): Promise<Uint8Array> {
+  return fetchVerified(FILES[name], onProgress);
+}
+
+/**
+ * ダウンロードしたものも、ブラウザに保存してあったものも、中身を確かめてから返す。
+ * 保存してあったものが違っていたら（壊れた、書き換えられた）、捨ててダウンロードし直す。
+ */
+export async function fetchVerified(file: ModelFile, onProgress?: (ratio: number) => void): Promise<Uint8Array> {
   const url = `${MODEL_BASE}/${file.path}`;
   const cache = await openCache();
   const saved = await cache?.match(url).catch(() => undefined);
   if (saved) {
     const bytes = new Uint8Array(await saved.arrayBuffer());
-    if (bytes.length === file.size) return bytes;
+    if (await matches(file, bytes)) return bytes;
     await cache?.delete(url).catch(() => false);
   }
 
@@ -110,9 +123,7 @@ export async function fetchFile(name: FileName, onProgress?: (ratio: number) => 
   } else {
     bytes = new Uint8Array(await response.arrayBuffer());
   }
-  // 配られているものと同じ中身であることを確かめる
-  const hash = await sha256(bytes);
-  if (hash !== null && hash !== file.sha256) throw new Error(`Checksum mismatch: ${file.path}`);
+  if (!(await matches(file, bytes))) throw new Error(`Checksum mismatch: ${file.path}`);
   try {
     await cache?.put(url, new Response(bytes as BodyInit, { headers: { 'content-length': String(bytes.length) } }));
   } catch {

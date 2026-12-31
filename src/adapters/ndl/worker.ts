@@ -9,10 +9,8 @@ import { fetchFile, parseCharset } from './models';
 import type { Engine, ReadLine } from './pipeline';
 import { mostlyLatin, readLines } from './pipeline';
 
-export interface Request {
-  id: number;
-  bitmap: ImageBitmap;
-}
+/** 認識の依頼と、その取りやめ。 */
+export type Request = { id: number; bitmap: ImageBitmap } | { id: number; cancel: true };
 export type Reply =
   | { id: number; type: 'progress'; phase: 'download' | 'recognize'; ratio: number }
   | { id: number; type: 'done'; lines: ReadLine[] | null }
@@ -45,24 +43,50 @@ function getEngine(): Promise<Engine> {
 
 /** 依頼は 1 つずつ順に処理する */
 let queue: Promise<unknown> = Promise.resolve();
+/** 取りやめになった依頼の番号 */
+const cancelled = new Set<number>();
+
+/** 届いているメッセージ（取りやめの知らせ）を受け取れるように、いちど手を止める。 */
+const pause = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
 
 scope.onmessage = (event) => {
-  const { id, bitmap } = event.data;
+  const request = event.data;
+  if ('cancel' in request) {
+    cancelled.add(request.id);
+    return;
+  }
+  const { id, bitmap } = request;
   queue = queue.then(async () => {
     current = id;
+    // 取りやめになっていたら、そこでやめる（行を 1 つ読むごとに確かめる）
+    const checkpoint = async () => {
+      await pause();
+      if (cancelled.has(id)) throw new Error('Cancelled');
+    };
     try {
+      await checkpoint();
       const lines = await readLines(bitmap, bitmap.width, bitmap.height, await getEngine(), {
         createSurface: (width, height) => new OffscreenCanvas(width, height),
         onProgress: (done, total) =>
           scope.postMessage({ id, type: 'progress', phase: 'recognize', ratio: total ? done / total : 1 }),
         // 欧文だけの紙面は、欧文に向いた認識に任せる
         proceed: (sample) => !mostlyLatin(sample),
+        checkpoint,
       });
       scope.postMessage({ id, type: 'done', lines });
     } catch (error) {
       scope.postMessage({ id, type: 'error', message: error instanceof Error ? error.message : String(error) });
     } finally {
       bitmap.close();
+      cancelled.delete(id);
     }
   });
 };

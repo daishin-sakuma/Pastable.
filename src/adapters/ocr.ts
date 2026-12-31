@@ -6,6 +6,7 @@
 import type { Worker } from 'tesseract.js';
 import { isCJK, median } from '../core/chars';
 import type { PageInput, Run } from '../core/types';
+import { abortable, UnavailableError } from '../errors';
 import type { ReadLine } from './ndl/pipeline';
 import { guessVertical, invertDarkRegions } from './preprocess';
 import type { Region } from './preprocess';
@@ -34,6 +35,17 @@ interface OcrLine {
 const MAX_BANDS = 8;
 
 const workers = new Map<string, Promise<Worker>>();
+/** Tesseract で認識している最中の数（準備も含む） */
+let running = 0;
+
+/**
+ * Tesseract の認識を打ち切る。途中で止める手段がないので、スレッドごと終わらせる。
+ * 次に使うときに作り直す（認識用のデータは、ブラウザに保存してあるものを使う）。
+ */
+function stopWorkers() {
+  for (const promise of workers.values()) void promise.then((worker) => worker.terminate()).catch(() => {});
+  workers.clear();
+}
 let progressListener: ((ratio: number, status: string) => void) | null = null;
 
 /** 縦書きの認識に使うモデル。縦に組まれた 1 つのまとまりとして読ませる（読み取りモード 5）。 */
@@ -449,13 +461,40 @@ type Progress = (ratio: number, status: string) => void;
 /**
  * 画像 1 枚を文字認識する。
  * unit を渡すと座標をその値で割る（PDF のページを拡大して画像にした場合に、元の単位へ戻すため）。
+ * signal で中断を知らせると、認識を打ち切って、そこでやめる。
  */
-export async function recognize(canvas: HTMLCanvasElement, unit = 1, onProgress?: Progress): Promise<PageInput> {
+export async function recognize(
+  canvas: HTMLCanvasElement,
+  unit = 1,
+  onProgress?: Progress,
+  signal?: AbortSignal,
+): Promise<PageInput> {
+  signal?.throwIfAborted();
+  // Tesseract で認識している最中に中断されたら、認識そのものを打ち切る
+  // （そのままにすると、次のファイルがその終わりを待つことになる）
+  const stop = () => {
+    if (running) stopWorkers();
+  };
+  signal?.addEventListener('abort', stop, { once: true });
   try {
     const recognizeWith = async (langs: string[], rectangle?: Parameters<OcrReader>[1]) => {
-      const worker = await getWorker(langs);
-      const { data } = await worker.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
-      return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+      running++;
+      try {
+        let worker: Worker;
+        try {
+          worker = await abortable(getWorker(langs), signal);
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          // 認識用のデータを取得できなかった、またはこの環境では動かせない
+          console.error(error);
+          throw new UnavailableError();
+        }
+        const reading = worker.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
+        const { data } = await abortable(reading, signal);
+        return (data.blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+      } finally {
+        running--;
+      }
     };
 
     // まず、欧文だけの紙面かどうかを確かめる（紙面の中ほど 3 割だけを読むので、すぐ終わる）
@@ -467,19 +506,23 @@ export async function recognize(canvas: HTMLCanvasElement, unit = 1, onProgress?
     } catch {
       // 確かめられなくても、先へ進める
     }
+    signal?.throwIfAborted();
 
     // 和文（と、欧文かどうか分からなかった紙面）は NDLOCR-Lite で読む
     let ndlFailed = false;
     if (!latin) {
       try {
         const { readWithNdl } = await import('./ndl');
-        const lines = await readWithNdl(canvas, (phase, ratio) =>
-          onProgress?.(ratio, phase === 'recognize' ? 'recognizing text' : 'loading model'),
+        const lines = await readWithNdl(
+          canvas,
+          (phase, ratio) => onProgress?.(ratio, phase === 'recognize' ? 'recognizing text' : 'loading model'),
+          signal,
         );
         if (lines) return pageFromNdlLines(lines, canvas.width, canvas.height, unit);
         // 読んでみたら欧文だけだった
         latin = true;
       } catch (error) {
+        if (signal?.aborted) throw error;
         // 動かせない環境や、モデルを取得できなかったときは、従来の認識で読む
         console.warn('NDLOCR-Lite is unavailable; falling back to Tesseract.', error);
         ndlFailed = true;
@@ -510,6 +553,7 @@ export async function recognize(canvas: HTMLCanvasElement, unit = 1, onProgress?
     };
     return await readPage(read, canvas, regions, direction, unit, latin);
   } finally {
+    signal?.removeEventListener('abort', stop);
     progressListener = null;
   }
 }

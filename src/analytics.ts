@@ -23,6 +23,17 @@ export const REFERRER_KEY = 'pastable:referrer';
 export const CONSENT_ZONES =
   /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot)|Etc\/|UTC$|GMT$)/;
 
+/**
+ * 同意を得てから Cookie を使う国と地域（ISO 3166）。EU・EEA・英国・スイスと、EU の海外の地域。
+ * タイムゾーンは、実際にいる場所と合わないことがある（旅行中、端末の設定など）。
+ * それに備えて、Google の側が接続元から見分ける地域でも、明示の許可がなければ Cookie を使わないようにする。
+ */
+export const CONSENT_REGIONS = [
+  ...['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU'],
+  ...['MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'],
+  ...['GP', 'MQ', 'GF', 'RE', 'YT', 'MF'],
+];
+
 type Choice = 'granted' | 'denied';
 /** on：計測している。off：計測していない。ask：同意を尋ねているところ（計測していない）。 */
 export type AnalyticsState = 'on' | 'off' | 'ask';
@@ -98,12 +109,12 @@ function begin() {
   }
   started = true;
   // 広告のための保存や送信は、どれも使わない
-  gtag('consent', 'default', {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    analytics_storage: 'granted',
-  });
+  const ads = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+  // 明示の許可がないまま計測を始めるとき（タイムゾーンからは、同意の要らない地域に見えたとき）：
+  // 接続元が同意の要る地域なら、Cookie を使わない。地域ごとの指定は、全体の指定より優先される
+  if (choice !== 'granted')
+    gtag('consent', 'default', { ...ads, analytics_storage: 'denied', region: CONSENT_REGIONS });
+  gtag('consent', 'default', { ...ads, analytics_storage: 'granted' });
   gtag('js', new Date());
   const referrer = redirectedFrom();
   gtag('config', ANALYTICS_ID, {

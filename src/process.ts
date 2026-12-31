@@ -1,7 +1,7 @@
 /** 渡されたファイルを読み、文章の復元に使える形にする。 */
 import { extractPdf } from './adapters/pdf';
 import type { PageInput } from './core/types';
-import { UnsupportedFileError } from './errors';
+import { required, UnsupportedFileError } from './errors';
 
 export interface LoadedFile {
   name: string;
@@ -92,24 +92,34 @@ export function ocrStatus(base: Extract<LoadStatus, { kind: 'ocr' }>, onStatus: 
   };
 }
 
-export async function loadFile(file: File, onStatus: (status: LoadStatus) => void): Promise<LoadedFile> {
+/**
+ * ファイルを読み込む。signal で中断を知らせると、ページや行の切れ目でやめる（一覧から外されたファイルを、最後まで読み続けないため）。
+ */
+export async function loadFile(
+  file: File,
+  onStatus: (status: LoadStatus) => void,
+  signal?: AbortSignal,
+): Promise<LoadedFile> {
   if (isPdf(file)) {
     onStatus({ kind: 'reading', name: file.name });
-    const { openPdf, renderPdfPage } = await import('./adapters/pdfBrowser');
+    const { openPdf, renderPdfPage } = await required(import('./adapters/pdfBrowser'));
     const doc = await openPdf(await file.arrayBuffer());
     try {
-      const { pages, imagePages } = await extractPdf(doc, (done, total) =>
-        onStatus({ kind: 'reading', name: file.name, page: done, total }),
+      const { pages, imagePages } = await extractPdf(
+        doc,
+        (done, total) => onStatus({ kind: 'reading', name: file.name, page: done, total }),
+        signal,
       );
       if (imagePages.length) {
         // テキストを持たないページ（スキャンした紙など）は、画像にして文字認識する
-        const { recognize } = await import('./adapters/ocr');
+        const { recognize } = await required(import('./adapters/ocr'));
         for (let i = 0; i < imagePages.length; i++) {
+          signal?.throwIfAborted();
           const n = imagePages[i];
           const base = { kind: 'ocr', name: file.name, page: n, index: i + 1, count: imagePages.length } as const;
           onStatus(base);
           const { canvas, scale } = await renderPdfPage(doc, n);
-          pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus));
+          pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus), signal);
         }
       }
       return { name: file.name, kind: 'pdf', pages, ocrPages: imagePages.length };
@@ -121,14 +131,14 @@ export async function loadFile(file: File, onStatus: (status: LoadStatus) => voi
   if (isImage(file)) {
     const base = { kind: 'ocr', name: file.name } as const;
     onStatus(base);
-    const { imageToCanvas, recognize } = await import('./adapters/ocr');
+    const { imageToCanvas, recognize } = await required(import('./adapters/ocr'));
     let canvas: HTMLCanvasElement;
     try {
       canvas = await imageToCanvas(file);
     } catch {
       throw new UnsupportedFileError('image');
     }
-    const page = await recognize(canvas, 1, ocrStatus(base, onStatus));
+    const page = await recognize(canvas, 1, ocrStatus(base, onStatus), signal);
     return { name: file.name, kind: 'image', pages: [page], ocrPages: 1 };
   }
 

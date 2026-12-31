@@ -22,6 +22,7 @@ vi.mock('../src/urls', async (original) => {
 import {
   available,
   CHOICE_KEY,
+  CONSENT_REGIONS,
   CONSENT_ZONES,
   faqOf,
   needsConsent,
@@ -138,18 +139,19 @@ describe('計測する場所', () => {
     expect(available()).toBe(true);
     startAnalytics();
     window.dispatchEvent(new Event('load'));
-    const [consent, js, setup] = sent();
-    expect(consent).toEqual([
-      'consent',
-      'default',
-      { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' },
-    ]);
+    const [regional, consent, js, setup] = sent();
+    const ads = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+    // タイムゾーンからは同意の要らない地域に見えても、接続元がヨーロッパなら、Cookie を使わない
+    expect(regional).toEqual(['consent', 'default', { ...ads, analytics_storage: 'denied', region: CONSENT_REGIONS }]);
+    for (const code of ['DE', 'FR', 'IE', 'NO', 'IS', 'GB', 'CH', 'RE']) expect(CONSENT_REGIONS).toContain(code);
+    for (const code of ['JP', 'US', 'KR', 'AU']) expect(CONSENT_REGIONS).not.toContain(code);
+    expect(consent).toEqual(['consent', 'default', { ...ads, analytics_storage: 'granted' }]);
     expect(js[0]).toBe('js');
     expect(setup).toEqual(['config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false }]);
     expect(scripts().map((script) => script.src)).toEqual([`https://www.googletagmanager.com/gtag/js?id=${ID}`]);
     // 何度呼んでも、始めるのは 1 度だけ
     startAnalytics();
-    expect(sent()).toHaveLength(3);
+    expect(sent()).toHaveLength(4);
     expect(scripts()).toHaveLength(1);
   });
 
@@ -157,7 +159,7 @@ describe('計測する場所', () => {
     sessionStorage.setItem(REFERRER_KEY, 'https://www.google.com/');
     happy.setURL(`${PRODUCTION}ja/`);
     startAnalytics();
-    expect(sent()[2][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
+    expect(sent()[3][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
     expect(sessionStorage.getItem(REFERRER_KEY)).toBeNull();
   });
 });
@@ -173,7 +175,10 @@ describe('同意', () => {
 
     setAnalytics(true);
     expect(localStorage.getItem(CHOICE_KEY)).toBe('granted');
+    // 明示の許可があるので、地域による制限は付けない
     expect(sent().map(([command]) => command)).toEqual(['consent', 'js', 'config']);
+    expect(sent()[0][2]).toMatchObject({ analytics_storage: 'granted' });
+    expect(sent()[0][2]).not.toHaveProperty('region');
     expect(scripts()).toHaveLength(1);
     track('copy_output', { source: 'text', edited: false });
     expect(events()).toEqual([['copy_output', { source: 'text', edited: false }]]);

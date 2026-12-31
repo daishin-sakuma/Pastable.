@@ -2,7 +2,7 @@
 /** ファイルの一覧：渡したらすぐ載り、1 つずつ順に読み込まれる。 */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UnsupportedFileError } from '../src/errors';
+import { UnavailableError, UnsupportedFileError } from '../src/errors';
 import type { LoadedFile, LoadStatus } from '../src/process';
 import { useFiles } from '../src/use-files';
 
@@ -109,6 +109,70 @@ describe('ファイルの一覧', () => {
     await flush();
     expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'c.png']);
     expect(result.current.entries.map((e) => [e.name, !!e.loaded])).toEqual([['c.png', false]]);
+  });
+
+  it('読み込み中に外すと、その読み込みを中断して、終わるのを待たずに次へ進む', async () => {
+    const signals: AbortSignal[] = [];
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles((f, onStatus, signal) => (signals.push(signal!), load(f, onStatus))));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png')]));
+    const [a, b] = result.current.entries.map((e) => e.id);
+    act(() => jobs[0].onStatus({ kind: 'ocr', name: 'a.png', ratio: 0.3 }));
+    expect(signals[0].aborted).toBe(false);
+    act(() => result.current.remove(a));
+    await flush();
+    expect(signals[0].aborted).toBe(true);
+    // a の読み込みはまだ終わっていないが、b が始まっている
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'b.png']);
+    expect(result.current.activeId).toBe(b);
+    expect(signals[1].aborted).toBe(false);
+    expect(result.current.statuses[a]).toBeUndefined();
+    // 中断したものは、読めなかったものには数えない。あとから失敗が届いても、何も起きない
+    jobs[0].reject(new Error('stopped'));
+    await flush();
+    expect(console.error).not.toHaveBeenCalled();
+    expect(result.current.entries.map((e) => [e.name, e.error])).toEqual([['b.png', undefined]]);
+    jobs[1].resolve(done('b.png'));
+    await flush();
+    expect(result.current.entries.map((e) => [e.name, !!e.loaded])).toEqual([['b.png', true]]);
+    expect(result.current.activeId).toBeNull();
+  });
+
+  it('順番待ちのものを外しても、読み込み中のものは中断しない', async () => {
+    const signals: AbortSignal[] = [];
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles((f, onStatus, signal) => (signals.push(signal!), load(f, onStatus))));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png')]));
+    act(() => result.current.remove(result.current.entries[1].id));
+    await flush();
+    expect(signals.map((s) => s.aborted)).toEqual([false]);
+    jobs[0].resolve(done('a.png'));
+    await flush();
+    expect(result.current.entries.map((e) => [e.name, !!e.loaded])).toEqual([['a.png', true]]);
+  });
+
+  it('クリアすると、読み込み中のものを中断する。そのあと足したファイルは、すぐ読み込みが始まる', async () => {
+    const signals: AbortSignal[] = [];
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles((f, onStatus, signal) => (signals.push(signal!), load(f, onStatus))));
+    act(() => void result.current.add([file('a.png', 'image/png'), file('b.png', 'image/png')]));
+    act(() => result.current.clear());
+    await flush();
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    expect(result.current.activeId).toBeNull();
+    act(() => void result.current.add([file('c.png', 'image/png')]));
+    await flush();
+    expect(jobs.map((j) => j.file.name)).toEqual(['a.png', 'c.png']);
+    expect(signals[1].aborted).toBe(false);
+  });
+
+  it('読み込みに必要なものを取得できなかったときは、ファイルが壊れているとは言わず、その旨を出す', async () => {
+    const { jobs, load } = controlledLoader();
+    const { result } = renderHook(() => useFiles(load));
+    act(() => void result.current.add([file('scan.png', 'image/png')]));
+    jobs[0].reject(new UnavailableError());
+    await flush();
+    expect(result.current.entries.map((e) => [e.name, e.error])).toEqual([['scan.png', 'unavailable']]);
   });
 
   it('クリアすると空になり、読み込み中だったものの結果も出てこない', async () => {

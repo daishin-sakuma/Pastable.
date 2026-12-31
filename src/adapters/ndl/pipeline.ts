@@ -727,6 +727,11 @@ export interface ReadOptions {
    * 欧文だけの紙面を、欧文に向いた別の認識に回すために使う。
    */
   proceed?: (sample: string[]) => boolean;
+  /**
+   * 行を見つける前と、行を 1 つ読む前に呼ばれる。例外を投げると、そこで読むのをやめる。
+   * 途中でやめられるようにするために使う（中断の知らせを受け取る間も、ここで作る）。
+   */
+  checkpoint?: () => Promise<void> | void;
 }
 
 /** 様子を見るために最初に読む行の数 */
@@ -743,6 +748,7 @@ export async function readLines(
   engine: Engine,
   options: ReadOptions,
 ): Promise<ReadLine[] | null> {
+  await options.checkpoint?.();
   // 画像を、画素を読み書きするための canvas にいちど写しておく。
   // 受け取った画像（ImageBitmap）から行を切り出すたびに直接描くと、そのつど画像全体を読み戻すブラウザがあり、行の数だけ遅くなる。
   const source = options.createSurface(width, height);
@@ -756,6 +762,7 @@ export async function readLines(
   const order = [...detected].sort((a, b) => longer(b.box) - longer(a.box));
   for (let i = 0; i < order.length; i++) {
     const line = order[i];
+    await options.checkpoint?.();
     options.onProgress?.(i, order.length);
     const whole = await reader.read(line.box, line.tier);
     const text = whole.text.trim();

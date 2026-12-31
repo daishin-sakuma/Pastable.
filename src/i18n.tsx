@@ -6,7 +6,7 @@ import { pathLang, paths, urlOf } from './urls';
 export type Lang = 'en' | 'ja';
 
 /** ファイルを読み込めなかった理由。表示するときに、その時点の言語の文面にする。 */
-export type FileError = 'password' | 'image' | 'format' | 'damaged';
+export type FileError = 'password' | 'image' | 'format' | 'unavailable' | 'damaged';
 
 const num = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
@@ -244,6 +244,8 @@ const en = {
         return 'Couldn’t open this image. Try converting it to PNG or JPEG.';
       case 'format':
         return 'This format isn’t supported. Use a PDF, an image or a text file.';
+      case 'unavailable':
+        return 'Couldn’t load the data needed. Check your connection and try again.';
       case 'damaged':
         return 'Couldn’t read this file. It may be damaged.';
     }
@@ -466,6 +468,8 @@ const ja: Messages = {
         return '開けませんでした。PNGかJPEGに変換してお試しください。';
       case 'format':
         return '対応していない形式です。PDF・画像・テキストファイルが使えます。';
+      case 'unavailable':
+        return '必要なデータを取得できませんでした。接続を確かめて、もう一度お試しください。';
       case 'damaged':
         return '読み込めませんでした。ファイルが壊れている可能性があります。';
     }

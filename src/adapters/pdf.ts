@@ -54,10 +54,13 @@ export function runsFromTextItems(items: object[], viewportTransform: number[]):
 export async function extractPdf(
   doc: PdfDocumentLike,
   onProgress?: (done: number, total: number) => void,
+  /** 中断の知らせ。ページを 1 つ読むごとに確かめて、来ていたらそこでやめる */
+  signal?: AbortSignal,
 ): Promise<ExtractedPdf> {
   const pages: PageInput[] = [];
   const imagePages: number[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
+    signal?.throwIfAborted();
     const page = await doc.getPage(n);
     const viewport = page.getViewport({ scale: 1 });
     const content = await page.getTextContent();

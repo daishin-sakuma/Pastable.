@@ -46,20 +46,40 @@ export const isSupported = () =>
 
 /**
  * 画像の行を読む。欧文だけの紙面だと分かったときは null を返す（欧文に向いた認識に任せるため）。
+ * signal で中断を知らせると、結果を待たずにやめ、別のスレッドでの認識も次の行に進む前に止める。
+ * 読み込んだモデルと、ダウンロードの途中のデータは、そのまま次の依頼に使う。
  */
 export async function readWithNdl(
   canvas: HTMLCanvasElement,
   onProgress?: (phase: 'download' | 'recognize', ratio: number) => void,
+  signal?: AbortSignal,
 ): Promise<ReadLine[] | null> {
   if (!isSupported()) throw new Error('Not supported in this browser');
+  signal?.throwIfAborted();
   const bitmap = await createImageBitmap(canvas);
+  if (signal?.aborted) {
+    bitmap.close();
+    throw signal.reason;
+  }
   const id = ++sequence;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject, onProgress });
+    const stop = () => {
+      if (!pending.delete(id)) return;
+      worker?.postMessage({ id, cancel: true } satisfies Request);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', stop, { once: true });
+    const settled = () => signal?.removeEventListener('abort', stop);
+    pending.set(id, {
+      resolve: (lines) => (settled(), resolve(lines)),
+      reject: (error) => (settled(), reject(error)),
+      onProgress,
+    });
     try {
       getWorker().postMessage({ id, bitmap } satisfies Request, [bitmap]);
     } catch (error) {
       pending.delete(id);
+      settled();
       reject(error instanceof Error ? error : new Error(String(error)));
     }
   });
