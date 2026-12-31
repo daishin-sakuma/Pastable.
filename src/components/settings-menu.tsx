@@ -1,5 +1,6 @@
 import { Cog6ToothIcon } from '@heroicons/react/16/solid';
 import { useId, useState } from 'react';
+import { available, setAnalytics, useAnalytics } from '@/analytics';
 import { useTheme } from '@/components/theme-provider';
 import type { Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -67,6 +68,7 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
   const { lang, setLang, t } = useI18n();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
+  const analytics = useAnalytics();
   const id = useId();
 
   return (
@@ -81,8 +83,8 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          // 狭い画面では、画面の端から少し離れたところまでに収める
-          className="w-88 max-w-(--radix-popover-content-available-width) p-4"
+          // 狭い画面では、画面の端から少し離れたところまでに収める。背の低い画面では、パネルの中を動かして見る
+          className="max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
           aria-labelledby={`${id}-title`}
         >
           <FieldGroup>
@@ -178,6 +180,34 @@ export function SettingsMenu({ options, onChange }: { options: Options; onChange
                 </Field>
               </FieldGroup>
             </FieldSet>
+
+            {/* 利用状況の計測（Google Analytics）の入・切。計測を使えるページ（本番の URL）でだけ出す */}
+            {available() && (
+              <>
+                <FieldSeparator />
+                <FieldSet>
+                  <FieldLegend variant="label" className="mb-3">
+                    {t.sectionPrivacy}
+                  </FieldLegend>
+                  <FieldGroup className="gap-2">
+                    <Field orientation="horizontal">
+                      <FieldLabel htmlFor={`${id}-analytics`} className="font-normal">
+                        {t.analytics}
+                      </FieldLabel>
+                      <Switch
+                        id={`${id}-analytics`}
+                        checked={analytics === 'on'}
+                        onCheckedChange={setAnalytics}
+                        aria-describedby={`${id}-analytics-hint`}
+                      />
+                    </Field>
+                    <FieldDescription id={`${id}-analytics-hint`} className="text-wrap!">
+                      {t.analyticsHint}
+                    </FieldDescription>
+                  </FieldGroup>
+                </FieldSet>
+              </>
+            )}
           </FieldGroup>
         </PopoverContent>
       </Popover>

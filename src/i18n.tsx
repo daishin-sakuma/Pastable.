@@ -51,6 +51,16 @@ const en = {
   options: 'Settings',
   sectionCleanup: 'Cleanup',
   sectionDisplay: 'Display',
+  sectionPrivacy: 'Privacy',
+  analytics: 'Send usage statistics',
+  analyticsHint: 'Counts visits and actions with Google Analytics. Files and text are never sent.',
+  // 同意を得てから計測する地域で、はじめに画面の下に出す案内
+  consent: {
+    label: 'Usage statistics',
+    body: 'May Pastable count visits and actions with Google Analytics? Your files and text are never sent.',
+    allow: 'Allow',
+    decline: 'Decline',
+  },
   joinLines: 'Join wrapped lines',
   keepIndent: 'Keep indents',
   keepBlankLines: 'Keep blank lines',
@@ -190,6 +200,11 @@ const en = {
         'Open Settings at the top right. You can turn off joining lines, keep or drop indents and blank lines, and choose how spaces in Japanese text are handled. Changes apply at once.',
       ],
     ] as [question: string, answer: string][],
+    // 計測しているときだけ、「よくある質問」の最後に足す（src/analytics.ts の faqOf）
+    analytics: [
+      'Does Pastable collect any data?',
+      'It counts visits and a few actions, such as adding a file or copying the result, with Google Analytics, which uses cookies. File names, file contents and your text are never included. In Europe this stays off until you allow it, and you can turn it off at any time in Settings.',
+    ] as [question: string, answer: string],
     source: 'Source on GitHub',
   },
   stats: (s: { paragraphs: number; chars: number; joined: number; removed: number }) =>
@@ -274,6 +289,15 @@ const ja: Messages = {
   options: '設定',
   sectionCleanup: '出力',
   sectionDisplay: '表示',
+  sectionPrivacy: 'プライバシー',
+  analytics: '利用状況を送信する',
+  analyticsHint: 'Google Analyticsで、訪問数と操作の回数を数えます。ファイルや文章は送信されません。',
+  consent: {
+    label: '利用状況の送信',
+    body: 'Google Analyticsで、訪問数と操作の回数を数えてもよいですか？ファイルや文章が送信されることはありません。',
+    allow: '許可する',
+    decline: '許可しない',
+  },
   joinLines: '折り返しの改行をつなぐ',
   keepIndent: '字下げを残す',
   keepBlankLines: '空行を残す',
@@ -403,6 +427,10 @@ const ja: Messages = {
         '改行のつなぎ方が思ったとおりにならないときは？',
         '右上の設定で、整え方を変えられます。折り返しの改行をつなぐかどうか、字下げや空行を残すかどうか、和文の文字間のスペースをどう扱うかを選べます。変更はすぐ結果に反映されます。',
       ],
+    ],
+    analytics: [
+      '利用状況は記録されますか？',
+      '訪問数と、ファイルの追加やコピーといった操作の回数を、Google Analyticsで数えています（Cookieを使います）。ファイル名、ファイルの中身、文章が含まれることはありません。ヨーロッパでは、許可をいただくまで記録しません。設定でいつでも止められます。',
     ],
     source: 'ソースコード（GitHub）',
   },

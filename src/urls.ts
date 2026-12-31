@@ -4,6 +4,12 @@ import type { Lang } from './i18n';
 /** 本番の URL。canonical、OG、サイトマップに使う。URL が変わったら、ここを書き換える。 */
 export const ORIGIN = 'https://prorsus.vercel.app';
 
+/**
+ * Google Analytics の測定 ID（G- で始まる）。空にすると、計測に関するものは画面に何も出ず、何も送らない。
+ * 計測するのは、上の ORIGIN で開いたときだけ（src/analytics.ts）。
+ */
+export const ANALYTICS_ID: string = '';
+
 /** ソースコードの置き場所。 */
 export const REPOSITORY = 'https://github.com/daishin-sakuma/pastable';
 

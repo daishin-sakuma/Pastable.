@@ -39,6 +39,20 @@
         // / は英語のページ。日本語で表示する人は、日本語のページへ送る（送るまでのあいだ、英語の画面は出さない）
         if (lang === 'ja' && location.pathname === '/') {
           root.style.display = 'none';
+          // 利用状況の計測（src/analytics.ts）のために、もとの参照元を次のページへ渡す（送ったあとは、参照元がこのページになってしまう）。
+          // 計測しないとき（止めてある、または同意を得てから計測する地域で、まだ同意がない）は、何も置かない
+          try {
+            var choice = read('pastable:analytics');
+            var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            var consent =
+              !zone ||
+              /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot)|Etc\/|UTC$|GMT$)/.test(
+                zone,
+              );
+            if (choice === 'granted' || (choice !== 'denied' && !consent)) {
+              sessionStorage.setItem('pastable:referrer', document.referrer);
+            }
+          } catch (e) {}
           location.replace('/ja/' + location.search + location.hash);
         }
         root.lang = lang;

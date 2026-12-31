@@ -11,6 +11,7 @@ import { useId, useRef, useState } from 'react';
 import { Demo } from '@/components/demo';
 import { LicensesDialog } from '@/components/licenses-dialog';
 import { Logo } from '@/components/logo';
+import { faqOf } from '@/analytics';
 import { languages, useI18n } from '@/i18n';
 import { paths, REPOSITORY } from '@/urls';
 
@@ -62,10 +63,7 @@ export function About() {
               {about.heading}
             </h2>
             {about.lead.map((text) => (
-              <p
-                key={text}
-                className="mt-3 text-sm leading-6 text-muted-foreground [word-break:auto-phrase]"
-              >
+              <p key={text} className="mt-3 text-sm leading-6 text-muted-foreground [word-break:auto-phrase]">
                 {text}
               </p>
             ))}
@@ -136,7 +134,7 @@ export function About() {
 
         <Row title={about.faqTitle}>
           <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
-            {about.faq.map(([question, answer]) => (
+            {faqOf(t).map(([question, answer]) => (
               <div key={question}>
                 <h4 className="text-sm font-medium">{question}</h4>
                 <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{answer}</p>

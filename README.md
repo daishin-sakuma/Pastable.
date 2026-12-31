@@ -131,6 +131,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `src/components/about.tsx` — 道具の下に置く説明（整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）
 - `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは押した場所へ動いてそのまま引け、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
 - `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
+- `src/analytics.ts`・`src/components/consent-banner.tsx` — 利用状況の計測と、同意を尋ねる案内（下の「利用状況の計測」を参照）
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えもここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
@@ -166,6 +167,21 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `vercel.json` で、`/ja` を `/ja/` にそろえ、名前に内容のハッシュが入るファイル（`/assets/`）を長く保存させています
 
 Google や Bing に登録を促すには、[Google Search Console](https://search.google.com/search-console) と [Bing Webmaster Tools](https://www.bing.com/webmasters) に URL を登録し、サイトマップ（`/sitemap.xml`）を送信します。Google Search Console の所有の確認には、`index.html` の `<head>` にある `google-site-verification` のタグを使っています（外すと確認が取り消されます）。
+
+### 利用状況の計測
+
+訪問の数と、どの操作が使われているかを、Google Analytics 4 で数えられるようにしてあります。`src/urls.ts` の `ANALYTICS_ID` に測定 ID（`G-` で始まるもの）を入れると動きます。空のあいだは、計測に関するものは画面に何も出ず、何も送りません。
+
+- 計測するのは、本番の URL（`ORIGIN`）で開いたときだけです。開発中や、ほかの場所に置いた複製からは、何も送りません
+- 送るのは、ページの表示と、次の操作の名前・回数・種類だけです。ファイル名、ファイルの中身、文章は送りません（テストで確かめています）
+  - `add_files` — ファイルを追加した（追加のしかた、種類ごとの数）
+  - `file_loaded`・`file_error` — 読み込めた・読み込めなかった（種類、文字認識を使ったか、読み込めなかった理由）
+  - `paste_text`・`use_sample`・`copy_output` — 文章を貼り付けた、サンプルを入れた、出力をコピーした（入力がファイルか文章か、出力を手で直したか）
+- ヨーロッパ（EU・EEA・英国・スイス）では、許可があるまで Google のスクリプトを読み込まず、何も送りません。はじめて開いたときに、画面の下の案内で尋ねます。地域は、ブラウザのタイムゾーンで見分けます（分からないときは、尋ねる側に倒します）
+- ほかの地域では、はじめから計測します。どの地域でも、設定の「利用状況を送信する」で入・切を変えられます。切にすると、それ以降は送らず、Google Analytics の Cookie も消します
+- 広告のための保存や送信（Google シグナル、広告のパーソナライズ）は使いません
+- 計測していることは、ページの下の「よくある質問」にも書いてあります（測定 ID を入れると出ます）
+- `/` から `/ja/` へ送るときは、もとの参照元を次のページへ渡します（そのままだと、参照元が `/` になってしまうため）
 
 ### バージョン
 

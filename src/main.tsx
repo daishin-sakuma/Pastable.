@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
+import { startAnalytics } from './analytics';
 import App from './App';
 import { initialLang } from './i18n';
 import './index.css';
@@ -23,3 +24,6 @@ if (container.dataset.lang === initialLang()) {
   container.replaceChildren();
   createRoot(container).render(app);
 }
+
+// 利用状況の計測。計測してよいとき（本番の URL で、同意が要らないか、同意があるとき）だけ始まる
+startAnalytics();

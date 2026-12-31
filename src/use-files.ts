@@ -3,6 +3,7 @@
  * 読めなかったファイルや対応していない形式のファイルも、理由を付けて一覧に残す。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { track } from './analytics';
 import { PdfPasswordError, UnsupportedFileError } from './errors';
 import type { FileError } from './i18n';
 import { isSupported, kindOf, loadFile } from './process';
@@ -59,8 +60,11 @@ export function useFiles(load: typeof loadFile = loadFile) {
             if (alive.current.has(id)) setStatuses((prev) => ({ ...prev, [id]: status }));
           });
           if (alive.current.has(id)) setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, loaded } : e)));
+          // 数えるのは、種類と、文字認識を使ったかどうかだけ
+          track('file_loaded', { file_kind: loaded.kind, ocr: loaded.ocrPages > 0 });
         } catch (err) {
           console.error(err);
+          track('file_error', { file_kind: kindOf(file), reason: errorOf(err) });
           if (alive.current.has(id)) {
             // 読めなかったものは、理由を付けて一覧に残す。開けない画像は、プレビューも出さない
             const error = errorOf(err);

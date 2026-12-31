@@ -1,0 +1,184 @@
+/**
+ * アクセス解析（Google Analytics 4）。訪問の数と、どの操作が使われているかを数える。
+ * 送るのは、ページの表示と、操作の名前・回数・ファイルの種類だけ。ファイル名、ファイルの中身、文章は送らない。
+ *
+ * - 本番の URL（src/urls.ts の ORIGIN）で開いたときだけ動く。開発中や、ほかの場所に置いた複製では何も送らない。
+ * - ヨーロッパでは、同意があるまで Google のスクリプトを読み込まず、何も送らない（同意は画面の下の案内で尋ねる）。
+ * - ほかの地域では、はじめから計測する。どの地域でも、設定で入・切を変えられる。
+ */
+import { useSyncExternalStore } from 'react';
+import type { Messages } from './i18n';
+import { ANALYTICS_ID, ORIGIN } from './urls';
+
+/** 計測する・しないの選択を覚えておく場所。 */
+export const CHOICE_KEY = 'pastable:analytics';
+/** / から /ja/ へ送る前の、もとの参照元を一時的に置く場所（index.html の先頭のスクリプトが入れる）。 */
+export const REFERRER_KEY = 'pastable:referrer';
+
+/**
+ * 同意を得てから計測する地域の、タイムゾーンの名前。EU・EEA・英国・スイスと、EU の海外の地域。
+ * 地域が分からないとき（UTC にしてあるブラウザなど）も、同意を得てからにする。
+ * index.html の先頭のスクリプトも、同じ式を使っている。
+ */
+export const CONSENT_ZONES =
+  /^(Europe\/|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|Arctic\/Longyearbyen|Asia\/(Nicosia|Famagusta)|Indian\/(Reunion|Mayotte)|America\/(Guadeloupe|Martinique|Cayenne|Marigot)|Etc\/|UTC$|GMT$)/;
+
+type Choice = 'granted' | 'denied';
+/** on：計測している。off：計測していない。ask：同意を尋ねているところ（計測していない）。 */
+export type AnalyticsState = 'on' | 'off' | 'ask';
+
+type Param = string | number | boolean;
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[];
+    [disable: `ga-disable-${string}`]: boolean | undefined;
+  }
+}
+
+/** このページで計測を使えるか。測定 ID があり、本番の URL で開いているとき。 */
+export function available(): boolean {
+  if (!ANALYTICS_ID || typeof location === 'undefined') return false;
+  return location.origin === ORIGIN;
+}
+
+/** 同意を得てから計測する地域か。 */
+export function needsConsent(): boolean {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return !zone || CONSENT_ZONES.test(zone);
+  } catch {
+    return true;
+  }
+}
+
+function stored(): Choice | null {
+  try {
+    const value = localStorage.getItem(CHOICE_KEY);
+    return value === 'granted' || value === 'denied' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+let choice: Choice | null | undefined;
+let started = false;
+const listeners = new Set<() => void>();
+
+function current(): AnalyticsState {
+  if (!available()) return 'off';
+  if (choice === undefined) choice = stored();
+  if (choice) return choice === 'granted' ? 'on' : 'off';
+  return needsConsent() ? 'ask' : 'on';
+}
+
+// Google のスクリプトは、配列ではなく arguments そのものを受け取る
+function gtag(..._args: unknown[]): void;
+function gtag() {
+  (window.dataLayer ??= []).push(arguments);
+}
+
+/** / から /ja/ へ送られてきたとき、送られる前の参照元。使ったら消す。 */
+function redirectedFrom(): string | null {
+  try {
+    const value = sessionStorage.getItem(REFERRER_KEY);
+    sessionStorage.removeItem(REFERRER_KEY);
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+/** 計測を始める。Google のスクリプトは、ページの読み込みが済んでから取りにいく（最初の表示を遅らせないため）。 */
+function begin() {
+  window[`ga-disable-${ANALYTICS_ID}`] = false;
+  if (started) {
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+    return;
+  }
+  started = true;
+  // 広告のための保存や送信は、どれも使わない
+  gtag('consent', 'default', {
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'granted',
+  });
+  gtag('js', new Date());
+  const referrer = redirectedFrom();
+  gtag('config', ANALYTICS_ID, {
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    ...(referrer === null ? {} : { page_referrer: referrer }),
+  });
+  const inject = () => {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${ANALYTICS_ID}`;
+    document.head.append(script);
+  };
+  if (document.readyState === 'complete') inject();
+  else window.addEventListener('load', inject, { once: true });
+}
+
+/** 計測を止める。これ以降は何も送らず、Google Analytics が置いた Cookie も消す。 */
+function stop() {
+  window[`ga-disable-${ANALYTICS_ID}`] = true;
+  if (started) gtag('consent', 'update', { analytics_storage: 'denied' });
+  try {
+    const names = document.cookie.split(';').map((pair) => pair.split('=')[0].trim());
+    for (const name of names.filter((name) => /^_ga(_|$)/.test(name))) {
+      for (const domain of ['', `; domain=${location.hostname}`, `; domain=.${location.hostname}`]) {
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
+      }
+    }
+  } catch {
+    // 消せなくても、送信は止まっている
+  }
+}
+
+/** ページを開いたときに 1 度呼ぶ。計測してよい状態なら、始める。 */
+export function startAnalytics() {
+  if (!started && current() === 'on') begin();
+}
+
+/** 計測する・しないを選ぶ（同意の案内と、設定のスイッチから）。選んだ結果は、次に開いたときも引き継ぐ。 */
+export function setAnalytics(on: boolean) {
+  if (!available()) return;
+  choice = on ? 'granted' : 'denied';
+  try {
+    localStorage.setItem(CHOICE_KEY, choice);
+  } catch {
+    // 保存できなくても、このページを開いているあいだは選んだとおりになる
+  }
+  if (on) begin();
+  else stop();
+  for (const listener of listeners) listener();
+}
+
+/** 操作を 1 回数える。計測していないときは何もしない。名前と、数や種類だけを渡す（ファイル名や文章は渡さない）。 */
+export function track(name: string, params: Record<string, Param> = {}) {
+  if (!started || current() !== 'on') return;
+  gtag('event', name, params);
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** いまの計測の状態。書き出した HTML を引き継ぐあいだは off として扱い、そのあとで実際の状態に合わせる。 */
+export function useAnalytics(): AnalyticsState {
+  return useSyncExternalStore(subscribe, current, () => 'off' as const);
+}
+
+/** 画面と構造化データに出す「よくある質問」。計測しているときは、そのことを書いた項目を足す。 */
+export const faqOf = (t: Messages): [question: string, answer: string][] =>
+  ANALYTICS_ID ? [...t.about.faq, t.about.analytics] : t.about.faq;
+
+/** テスト用：覚えている状態を捨てて、はじめから決め直す。 */
+export function resetAnalytics() {
+  choice = undefined;
+  started = false;
+  listeners.clear();
+}

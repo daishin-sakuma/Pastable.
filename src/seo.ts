@@ -2,6 +2,7 @@
  * 検索エンジンと共有カードに向けた情報：<head> に入れるタグ、構造化データ、サイトマップ、robots.txt。
  * ビルドのときに、言語ごとの HTML（scripts/prerender.mjs）へ書き出す。
  */
+import { faqOf } from './analytics';
 import { languages, messages } from './i18n';
 import type { Lang } from './i18n';
 import { ORIGIN, REPOSITORY, urlOf } from './urls';
@@ -60,7 +61,7 @@ export function structuredData(lang: Lang, version: string) {
         '@type': 'FAQPage',
         '@id': `${url}#faq`,
         inLanguage: lang,
-        mainEntity: t.about.faq.map(([question, answer]) => ({
+        mainEntity: faqOf(t).map(([question, answer]) => ({
           '@type': 'Question',
           name: question,
           acceptedAnswer: { '@type': 'Answer', text: answer },

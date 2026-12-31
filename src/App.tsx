@@ -8,6 +8,7 @@ import {
 } from '@heroicons/react/16/solid';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { About } from '@/components/about';
+import { ConsentBanner } from '@/components/consent-banner';
 import { FileItem } from '@/components/file-item';
 import { FileList } from '@/components/file-list';
 import { Logo } from '@/components/logo';
@@ -16,11 +17,12 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
+import { track } from './analytics';
 import { defaultOptions, reflowPages, reflowText } from './core';
 import type { Options, ReflowStats } from './core';
 import { I18nProvider, useI18n } from './i18n';
 import type { Lang } from './i18n';
-import { progressOf, shareOf } from './process';
+import { isSupported, kindOf, progressOf, shareOf } from './process';
 import type { LoadStatus } from './process';
 import { useFiles } from './use-files';
 
@@ -121,9 +123,19 @@ function Pastable() {
   const output = edited ?? result.text;
 
   const addFiles = useCallback(
-    (list: File[]) => {
+    (list: File[], method: 'drop' | 'picker' | 'paste') => {
       // ファイルを読むときは、貼り付けてあった文章と入れ替える
       if (add(list)) setRaw('');
+      // 数えるのは、追加のしかたと、種類ごとの数だけ（ファイル名や中身は送らない）
+      const count = (kind: string) => list.filter((file) => isSupported(file) && kindOf(file) === kind).length;
+      track('add_files', {
+        method,
+        file_count: list.length,
+        pdf_count: count('pdf'),
+        image_count: count('image'),
+        text_count: count('text'),
+        unsupported_count: list.filter((file) => !isSupported(file)).length,
+      });
     },
     [add],
   );
@@ -136,7 +148,7 @@ function Pastable() {
       const pastedFiles = Array.from(data.files);
       if (pastedFiles.length) {
         e.preventDefault();
-        addFiles(pastedFiles);
+        addFiles(pastedFiles, 'paste');
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -146,6 +158,7 @@ function Pastable() {
         e.preventDefault();
         clearFiles();
         setRaw(text);
+        track('paste_text');
       }
     };
     window.addEventListener('paste', onPaste);
@@ -165,6 +178,7 @@ function Pastable() {
       outputRef.current?.select();
       document.execCommand('copy');
     }
+    track('copy_output', { source: entries.length ? 'files' : 'text', edited: edited !== null });
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -202,7 +216,7 @@ function Pastable() {
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        addFiles(Array.from(e.dataTransfer.files));
+        addFiles(Array.from(e.dataTransfer.files), 'drop');
       }}
     >
       {/* 最初の画面は、道具だけで埋める。説明は、その下へスクロールすると出てくる */}
@@ -259,7 +273,14 @@ function Pastable() {
               )}
               <div className="flex flex-wrap justify-end gap-1">
                 {!hasInput && (
-                  <Button variant="ghost" size="sm" onClick={() => setRaw(SAMPLE)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setRaw(SAMPLE);
+                      track('use_sample');
+                    }}
+                  >
                     <SparklesIcon data-icon="inline-start" />
                     {t.sample}
                   </Button>
@@ -283,7 +304,7 @@ function Pastable() {
                   onChange={(e) => {
                     const list = Array.from(e.target.files ?? []);
                     e.target.value = '';
-                    if (list.length) addFiles(list);
+                    if (list.length) addFiles(list, 'picker');
                   }}
                 />
               </div>
@@ -325,6 +346,9 @@ function Pastable() {
                 className={textClass}
                 value={raw}
                 onChange={(e) => setRaw(e.target.value)}
+                onPaste={(e) => {
+                  if (e.clipboardData.getData('text/plain')) track('paste_text');
+                }}
                 spellCheck={false}
                 aria-label={t.originalLabel}
                 placeholder={t.inputPlaceholder}
@@ -383,6 +407,7 @@ function Pastable() {
         </main>
       </div>
       <About />
+      <ConsentBanner />
     </div>
   );
 }
