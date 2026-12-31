@@ -52,7 +52,8 @@ export function About() {
   const [licensesOpen, setLicensesOpen] = useState(false);
   const licenses = useRef<HTMLButtonElement>(null);
   return (
-    <>
+    // 説明とフッターをまとめて、スクロールが吸い付く 1 つの区切りにする（この中では、どこにでも止まれる）
+    <div className="md:snap-start">
       <section className="border-t" aria-labelledby={`${id}-about`}>
         {/* 何をするものか。左に言葉、右に、入力と出力を見比べる例。見出しは、左の列に 1 行で収まる大きさにする */}
         <div className="grid items-center gap-8 py-12 lg:grid-cols-2 xl:gap-x-16">
@@ -191,6 +192,6 @@ export function About() {
         </nav>
       </footer>
       <LicensesDialog open={licensesOpen} onOpenChange={setLicensesOpen} returnFocusTo={licenses} />
-    </>
+    </div>
   );
 }

@@ -150,6 +150,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - アイコンは [Heroicons](https://heroicons.com) に統一しています。`npx shadcn add` で足したコンポーネントは lucide のアイコンを読み込むので、`@heroicons/react/16/solid` に差し替えてください
 - 並べ替えのつまみ（点が 6 つのアイコン）だけは Heroicons にない形なので、同じ寸法と塗り方に合わせて `src/components/icons/grip-vertical.tsx` に描いてあります
 - 書体は欧文が Figtree、和文が Zen Kaku Gothic New、ワードマークが NATS。どれも Fontsource のパッケージから自前で配信します
+- 最初の画面（道具）と、その下の説明とのあいだでは、スクロールが中途半端な位置に止まりません。途中で手を離すと、道具の画面の上端か、説明の先頭のどちらか近いほうに吸い付きます（CSS のスクロールスナップ）。説明の中では、どこにでも止まれます。道具が画面の高さにちょうど収まる幅（768px 以上）だけで、狭い画面では吸い付きません
 
 ### 検索エンジン向けの対応
 

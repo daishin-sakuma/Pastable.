@@ -97,6 +97,14 @@
   html.dark {
     color-scheme: dark;
   }
+  /* 最初の画面（道具）と、その下の説明とのあいだで、スクロールが中途半端な位置に止まらないようにする。
+     途中で手を離すと、道具の画面の上端か、説明の先頭のどちらかに吸い付く。説明の中では、どこにでも止まれる。
+     道具が画面の高さにちょうど収まる幅（md 以上）だけ。狭い画面では道具が画面より長くなるので、吸い付かせない */
+  @media (width >= 48rem) {
+    html {
+      scroll-snap-type: y mandatory;
+    }
+  }
   body {
     @apply bg-background text-foreground antialiased;
   }
