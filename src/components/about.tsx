@@ -29,10 +29,13 @@ const featureIcons = [
   LockClosedIcon,
 ];
 
+/** 説明の行の格子：左の列に見出し（冒頭の行ではロゴ）、右の列に中身。狭い画面では、縦に続く */
+const rowClass = 'grid gap-x-12 gap-y-6 lg:grid-cols-[15rem_minmax(0,1fr)]';
+
 /** 見出しを左、中身を右に置く 1 区画。狭い画面では、見出しの下に中身が続く。 */
 function Row({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-x-12 gap-y-6 border-t py-12 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className={`${rowClass} border-t py-12`}>
       {/* 和文は、文節の切れ目で折り返す（対応しているブラウザだけ） */}
       <h3 className="font-semibold tracking-tight text-balance [word-break:auto-phrase]">{title}</h3>
       <div className="min-w-0">{children}</div>
@@ -56,24 +59,33 @@ export function About() {
     <div className="md:snap-start">
       {/* 道具の画面との境の線は、スクロールが吸い付かない狭い画面だけに引く（吸い付く幅では、画面の切り替わりが境になる） */}
       <section className="border-t md:border-t-0" aria-labelledby={`${id}-about`}>
-        {/* 何をするものか。左にロゴと言葉、右に、入力と出力を見比べる例。見出しは、左の列に 1 行で収まる大きさにする */}
-        <div className="grid items-center gap-8 py-12 lg:grid-cols-2 xl:gap-x-16">
-          <div>
-            {/* 説明の入り口に、ロゴを大きく置く（72px。元の図柄のまま） */}
-            <Logo className="mb-6 size-18" />
+        {/*
+          何をするものか。下に続く行と同じ格子に載せる：左の列にロゴ、右の列に言葉と、入力と出力を見比べる例。
+          左右に 2 つの塊を並べないので、高さがずれない。例の枠の幅は、下の行の中身とそろう
+        */}
+        <div className={`${rowClass} py-12`}>
+          {/* 元の図柄のまま、大きく（72px） */}
+          <Logo className="size-18" />
+          <div className="min-w-0">
+            {/* 広い画面では、見出しの文字の上端がロゴの上端にそろうように、行の上の余白のぶん（6px）だけ引き上げる */}
             <h2
               id={`${id}-about`}
-              className="text-xl font-semibold tracking-tight text-balance [word-break:auto-phrase] sm:text-2xl lg:text-xl"
+              className="text-xl font-semibold tracking-tight text-balance [word-break:auto-phrase] sm:text-2xl lg:-mt-1.5"
             >
               {about.heading}
             </h2>
-            {about.lead.map((text) => (
-              <p key={text} className="mt-3 text-sm leading-6 text-muted-foreground [word-break:auto-phrase]">
-                {text}
-              </p>
-            ))}
+            {/* 困りごと（左）と、それをどうするか（右）。下の例の「入力」「出力」と同じ並び */}
+            <div className="mt-4 grid gap-x-10 gap-y-3 md:grid-cols-2">
+              {about.lead.map((text) => (
+                <p key={text} className="text-sm leading-6 text-muted-foreground">
+                  {text}
+                </p>
+              ))}
+            </div>
+            <div className="mt-8">
+              <Demo />
+            </div>
           </div>
-          <Demo />
         </div>
 
         <Row title={about.casesTitle}>
