@@ -55,9 +55,11 @@ export function About() {
     // 説明とフッターをまとめて、スクロールが吸い付く 1 つの区切りにする（この中では、どこにでも止まれる）
     <div className="md:snap-start">
       <section className="border-t" aria-labelledby={`${id}-about`}>
-        {/* 何をするものか。左に言葉、右に、入力と出力を見比べる例。見出しは、左の列に 1 行で収まる大きさにする */}
+        {/* 何をするものか。左にロゴと言葉、右に、入力と出力を見比べる例。見出しは、左の列に 1 行で収まる大きさにする */}
         <div className="grid items-center gap-8 py-12 lg:grid-cols-2 xl:gap-x-16">
           <div>
+            {/* 説明の入り口に、ロゴを大きく置く（72px。元の図柄のまま） */}
+            <Logo className="mb-6 size-18" />
             <h2
               id={`${id}-about`}
               className="text-xl font-semibold tracking-tight text-balance [word-break:auto-phrase] sm:text-2xl lg:text-xl"
