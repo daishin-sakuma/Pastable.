@@ -16,6 +16,7 @@ import { Logo } from '@/components/logo';
 import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
 import { languages, useI18n } from '@/i18n';
+import { glideToTop } from '@/scroll';
 import { paths, REPOSITORY, TOOL_ID } from '@/urls';
 
 const linkClass =
@@ -39,8 +40,7 @@ function backToTool(event: React.MouseEvent) {
   const tool = document.getElementById(TOOL_ID);
   if (!tool) return;
   event.preventDefault();
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  glideToTop();
   tool.focus({ preventScroll: true });
 }
 

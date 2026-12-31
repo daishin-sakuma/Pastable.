@@ -156,7 +156,7 @@ describe('画面', () => {
     expect(within(panel).getByText(`ver. ${version}`)).toBeTruthy();
   });
 
-  it('説明の冒頭といちばん下に、アプリ本体（最初の画面）に戻るリンクがある。押すと、いちばん上まで戻り、フォーカスも移る', () => {
+  it('説明の冒頭といちばん下に、アプリ本体（最初の画面）に戻るリンクがある。押すと、フォーカスが最初の画面に移る（動きは scroll.test.ts）', () => {
     render(<App />);
     const links = screen.getAllByRole('link', { name: 'Back to the app' });
     expect(links).toHaveLength(2);
@@ -164,18 +164,14 @@ describe('画面', () => {
     // 最初の画面（見出しと、入力・出力）を包んでいる
     expect(tool.querySelector('h1')).toBeTruthy();
     expect(tool.querySelector('main')).toBeTruthy();
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     for (const link of links) {
       // スクリプトが動かないときは、ページ内リンクとして働く
       expect(link.getAttribute('href')).toBe('#app');
       (document.activeElement as HTMLElement | null)?.blur();
       // 押しても、アドレスに # は付けない
       expect(fireEvent.click(link)).toBe(false);
-      expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
       expect(document.activeElement).toBe(tool);
     }
-    expect(scrollTo).toHaveBeenCalledTimes(2);
-    scrollTo.mockRestore();
   });
 
   it('右上のボタンは設定の 1 つだけで、言語とテーマもその中にある。ライセンスは、ページのいちばん下から開く', () => {
