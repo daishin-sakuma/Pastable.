@@ -1,6 +1,7 @@
 /** 検索エンジンと共有カードに向けた出力：言語ごとの URL、<head> のタグ、構造化データ、サイトマップ、書き出す HTML。 */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { faqOf } from '../src/analytics';
 import { files, pages } from '../src/entry-server';
 import { defaultOptions, reflowText } from '../src/core';
 import { messages } from '../src/i18n';
@@ -163,7 +164,7 @@ describe('構造化データ', () => {
     expect(JSON.stringify(graph)).not.toMatch(/aggregateRating|review/i);
     // 質問と答えは、画面に出しているものと同じ
     expect((faq as { mainEntity: { name: string; acceptedAnswer: { text: string } }[] }).mainEntity).toEqual(
-      messages.ja.about.faq.map(([name, text]) => ({
+      faqOf(messages.ja).map(([name, text]) => ({
         '@type': 'Question',
         name,
         acceptedAnswer: { '@type': 'Answer', text },
