@@ -20,3 +20,6 @@ export const urlOf = (lang: Lang) => ORIGIN + paths[lang];
 
 /** アドレスが言語を決めているとき、その言語。/ は、前に選んだ言語やブラウザの設定に合わせるので、決めない。 */
 export const pathLang = (pathname: string): Lang | null => (/^\/ja(\/|$)/.test(pathname) ? 'ja' : null);
+
+/** 最初の画面（道具）に付ける id。下の説明から「アプリに戻る」で戻る先 */
+export const TOOL_ID = 'app';

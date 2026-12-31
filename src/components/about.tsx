@@ -1,5 +1,6 @@
 import {
   ArrowTopRightOnSquareIcon,
+  ArrowUpIcon,
   BackspaceIcon,
   Bars3BottomLeftIcon,
   DocumentMinusIcon,
@@ -10,11 +11,12 @@ import {
 import { useId, useRef, useState } from 'react';
 import { Demo } from '@/components/demo';
 import { LicensesDialog } from '@/components/licenses-dialog';
+import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
 import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
 import { languages, useI18n } from '@/i18n';
-import { paths, REPOSITORY } from '@/urls';
+import { paths, REPOSITORY, TOOL_ID } from '@/urls';
 
 const linkClass =
   'rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring';
@@ -28,6 +30,19 @@ const featureIcons = [
   Square2StackIcon,
   LockClosedIcon,
 ];
+
+/**
+ * 「アプリに戻る」を押したとき：最初の画面（道具）まで、なめらかに戻る。アドレスに # は付けない。
+ * キーボードの続きがそこから始まるように、フォーカスも移す。スクリプトが動かないときは、ふつうのページ内リンクとして働く。
+ */
+function backToTool(event: React.MouseEvent) {
+  const tool = document.getElementById(TOOL_ID);
+  if (!tool) return;
+  event.preventDefault();
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  tool.focus({ preventScroll: true });
+}
 
 /** 説明の行の格子：左の列に見出し（冒頭の行ではロゴ）、右の列に中身。狭い画面では、縦に続く */
 const rowClass = 'grid gap-x-12 gap-y-6 lg:grid-cols-[15rem_minmax(0,1fr)]';
@@ -64,8 +79,16 @@ export function About() {
           左右に 2 つの塊を並べないので、高さがずれない。例の枠の幅は、下の行の中身とそろう
         */}
         <div className={`${rowClass} py-12`}>
-          {/* 元の図柄のまま、大きく（72px） */}
-          <Logo className="size-18" />
+          {/* ロゴ（元の図柄のまま、72px）と、アプリ本体に戻るボタン。狭い画面では、左右に並べる */}
+          <div className="flex items-center justify-between gap-6 lg:flex-col lg:items-start lg:justify-start">
+            <Logo className="size-18" />
+            <Button asChild variant="outline">
+              <a href={`#${TOOL_ID}`} onClick={backToTool}>
+                <ArrowUpIcon data-icon="inline-start" aria-hidden="true" />
+                {about.back}
+              </a>
+            </Button>
+          </div>
           <div className="min-w-0">
             {/* 広い画面では、見出しの文字の上端がロゴの上端にそろうように、行の上の余白のぶん（6px）だけ引き上げる */}
             <h2
@@ -172,6 +195,11 @@ export function About() {
           </span>
         </p>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+          {/* 読み終えたところからも、アプリ本体に戻れるようにする */}
+          <a className={`${linkClass} inline-flex items-center gap-1`} href={`#${TOOL_ID}`} onClick={backToTool}>
+            <ArrowUpIcon className="size-3" aria-hidden="true" />
+            {about.back}
+          </a>
           {/* このアプリと、使っている部品・アイコン・書体のライセンス表記を開く */}
           <button ref={licenses} type="button" className={linkClass} onClick={() => setLicensesOpen(true)}>
             {t.licenses}

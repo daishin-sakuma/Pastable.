@@ -156,6 +156,28 @@ describe('画面', () => {
     expect(within(panel).getByText(`ver. ${version}`)).toBeTruthy();
   });
 
+  it('説明の冒頭といちばん下に、アプリ本体（最初の画面）に戻るリンクがある。押すと、いちばん上まで戻り、フォーカスも移る', () => {
+    render(<App />);
+    const links = screen.getAllByRole('link', { name: 'Back to the app' });
+    expect(links).toHaveLength(2);
+    const tool = document.getElementById('app') as HTMLElement;
+    // 最初の画面（見出しと、入力・出力）を包んでいる
+    expect(tool.querySelector('h1')).toBeTruthy();
+    expect(tool.querySelector('main')).toBeTruthy();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    for (const link of links) {
+      // スクリプトが動かないときは、ページ内リンクとして働く
+      expect(link.getAttribute('href')).toBe('#app');
+      (document.activeElement as HTMLElement | null)?.blur();
+      // 押しても、アドレスに # は付けない
+      expect(fireEvent.click(link)).toBe(false);
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+      expect(document.activeElement).toBe(tool);
+    }
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    scrollTo.mockRestore();
+  });
+
   it('右上のボタンは設定の 1 つだけで、言語とテーマもその中にある。ライセンスは、ページのいちばん下から開く', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
@@ -164,7 +186,7 @@ describe('画面', () => {
     expect(document.querySelectorAll('footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
     const footer = within(document.querySelector('footer') as HTMLElement);
     expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
-    expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual(['Source on GitHub', '日本語']);
+    expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual(['Back to the app', 'Source on GitHub', '日本語']);
     // ロゴと名前、作者名を添える
     expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable. by Daishin Sakuma');
     openMenu('Settings');

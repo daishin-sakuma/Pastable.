@@ -205,6 +205,7 @@ const en = {
       'Does Pastable. collect any data?',
       'It counts visits and a few actions, such as adding a file or copying the result, with Google Analytics, which uses cookies. File names, file contents and your text are never included. In Europe this stays off until you allow it, and you can turn it off at any time in Settings.',
     ] as [question: string, answer: string],
+    back: 'Back to the app',
     source: 'Source on GitHub',
   },
   stats: (s: { paragraphs: number; chars: number; joined: number; removed: number }) =>
@@ -434,6 +435,7 @@ const ja: Messages = {
       '利用状況は記録されますか？',
       '訪問数と、ファイルの追加やコピーといった操作の回数を、Google Analyticsで数えています（Cookieを使います）。ファイル名、ファイルの中身、文章が含まれることはありません。ヨーロッパでは、許可をいただくまで記録しません。設定でいつでも止められます。',
     ],
+    back: 'アプリに戻る',
     source: 'ソースコード（GitHub）',
   },
   stats: (s) =>

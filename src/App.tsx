@@ -25,6 +25,7 @@ import { I18nProvider, useI18n } from './i18n';
 import type { Lang } from './i18n';
 import { isSupported, kindOf, progressOf, shareOf } from './process';
 import type { LoadStatus } from './process';
+import { TOOL_ID } from './urls';
 import { useFiles } from './use-files';
 
 /**
@@ -222,7 +223,11 @@ function Pastable() {
     >
       {/* 最初の画面は、道具だけで埋める。説明は、その下へスクロールすると出てくる。
           道具が画面にちょうど収まる幅（md 以上）では、スクロールをこの画面の上端に吸い付かせる（index.css の html の指定と組になっている） */}
-      <div className="flex min-h-svh flex-col gap-4 py-5 md:h-svh md:snap-start">
+      <div
+        id={TOOL_ID}
+        tabIndex={-1}
+        className="flex min-h-svh flex-col gap-4 py-5 outline-none md:h-svh md:snap-start"
+      >
         <header className="flex items-start justify-between gap-4">
           {/* ページの題は、名前と、何をするものかの 1 文を合わせたもの（名前だけでは、何のページかが伝わらない） */}
           <h1 className="flex flex-col gap-0.5">
