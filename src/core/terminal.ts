@@ -103,10 +103,12 @@ export function readTerminal(input: string[]): TerminalText {
   const filled = rows.map((row, i) => (row.trim() === '' ? -1 : i)).filter((i) => i >= 0);
   if (filled.length < 2) return { rows, mono: false };
   const [first, ...rest] = filled;
-  const indent = Math.min(...rest.map((i) => leading(rows[i])));
-  if (indent < 2) return { rows, mono: false };
-  // 1 行目は、字下げを含めずに選んでコピーされることがある。そのときは、ほかの行と同じ位置から始まっていたとみなす
+  if (Math.min(...rest.map((i) => leading(rows[i]))) < 2) return { rows, mono: false };
+  // 1 行目は、字下げを含めずに選んでコピーされることがある。そのときは、ほかの行のうち、
+  // いちばん浅い字下げと同じ位置から始まっていたとみなす。1 行目も字下げされていれば、1 行目も含めて共通の字下げを求める
+  // （コードでは、1 行目がいちばん浅いことが多い）
   const lead = leading(rows[first]);
+  const indent = Math.min(...(lead >= 2 ? filled : rest).map((i) => leading(rows[i])));
   return {
     rows: rows.map((row, i) => {
       if (row.trim() === '') return '';

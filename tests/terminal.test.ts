@@ -502,3 +502,86 @@ describe('端末での桁数', () => {
     expect(columns('\u200b')).toBe(0);
   });
 });
+
+describe('端末からコピーしたコード', () => {
+  /** 共通の字下げ（2 桁）を付けて貼り付け、字下げを除いたものがそのまま出ることを確かめる */
+  const kept = (rows: string[]) =>
+    expect(reflow(rows.map((row) => (row === '' ? '' : `  ${row}`)))).toBe(rows.join('\n'));
+
+  it('字下げの深さを、1 行目がいちばん浅くても、そのまま残す', () => {
+    kept([
+      'def resize(photo, widths=(320, 960)):',
+      '    """Create resized copies of a photo."""',
+      '    for width in widths:',
+      '        if photo.width <= width:   # already small enough',
+      '            continue',
+      '        save(photo.scaled(width))  # keeps the aspect ratio',
+      '',
+      '    return photo',
+    ]);
+  });
+
+  it('入れ子の設定（- で始まる行を含む）', () => {
+    kept([
+      'jobs:',
+      '  check:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v4',
+      '      - run: npm ci',
+    ]);
+  });
+
+  it('右端の近くまで届く行が続いても、; { } で終わる行の多いまとまりは、つながない', () => {
+    kept([
+      "import { createOrder, cancelOrder, listOrders } from '../services/order-service';",
+      "import { InsufficientStockError, OrderNotFoundError } from '../services/errors';",
+      "import { requireUser, requireAdmin, rateLimit } from '../middleware/authentication';",
+    ]);
+  });
+
+  it('差分：行頭の 1 桁の空白と、記号のあとの空白を残す', () => {
+    kept([
+      '@@ -12,7 +12,7 @@',
+      ' export function cacheKey(locale: string, path: string) {',
+      '-  return path;',
+      "+  return locale + ':' + path;",
+      ' }',
+    ]);
+  });
+
+  it('行末の \\ で続くコマンド', () => {
+    kept(['docker run --rm \\', '  --name preview \\', '  -p 4173:4173 \\', '  node:22 npx serve dist']);
+  });
+
+  it('; を含む文章は、コードとみなさずにつなぐ', () => {
+    const pasted = [
+      '  The lock is taken with a single compare-and-set; only one worker can win the race;',
+      '  the others log the event and move on. A worker that holds the lock renews it every',
+      '  ten seconds, so a job that runs longer than the time-to-live keeps it.',
+    ];
+    expect(reflow(pasted)).toBe(pasted.map((row) => row.trim()).join(' '));
+  });
+
+  it('文章とコードが空行で分かれていれば、文章はつなぎ、コードは残す', () => {
+    const pasted = [
+      '⏺ キーを作る関数を、次のように書き換えます。ロケールを先頭に付けるだけなので、呼び出す',
+      '  側は変えなくてかまいません。',
+      '',
+      '  export function cacheKey(locale: string, path: string): string {',
+      "    const normalized = path.replace(/\\/+$/, '');",
+      "    return locale + ':' + normalized;",
+      '  }',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        'キーを作る関数を、次のように書き換えます。ロケールを先頭に付けるだけなので、呼び出す側は変えなくてかまいません。',
+        '',
+        'export function cacheKey(locale: string, path: string): string {',
+        "  const normalized = path.replace(/\\/+$/, '');",
+        "  return locale + ':' + normalized;",
+        '}',
+      ].join('\n'),
+    );
+  });
+});

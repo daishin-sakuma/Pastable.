@@ -41,6 +41,8 @@ interface WorkLine extends Line {
   sole?: boolean;
   /** sole のうち、次の行へ文が続いていないもの（その行で段落が終わっている） */
   longest?: boolean;
+  /** 端末からコピーした行で、コードのまとまりの中にある（行をつながない） */
+  code?: boolean;
 }
 
 interface Group {
@@ -156,7 +158,7 @@ function modeLeft(lines: Line[]): number {
 /** 部首として符号化された字（康熙部首と、部首補助のうち漢字に対応づけられているもの） */
 const RADICALS = /[\u2e9f\u2ef3\u2f00-\u2fd5]/g;
 
-function tidy(text: string): string {
+function tidy(text: string, keepSpaces = false): string {
   return (
     text
       .replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, '')
@@ -169,7 +171,8 @@ function tidy(text: string): string {
       .replace(/\ufb02/g, 'fl')
       .replace(/\ufb03/g, 'ffi')
       .replace(/\ufb04/g, 'ffl')
-      .replace(/ {2,}/g, ' ')
+      // 端末からコピーした行では、続けて並ぶ空白を詰めない（コードの位置合わせに使われる）
+      .replace(/ {2,}/g, keepSpaces ? '$&' : ' ')
   );
 }
 
@@ -298,7 +301,7 @@ function normalize(line: Line, options: Options, source: SourceKind): Line | nul
   if (line.pre) return line.text.trim() === '' ? null : line;
   if (line.mono) {
     // 行頭の空白は、すでに位置に反映してある
-    const mono = tidy(line.text).replace(/[\s\u3000]+$/, '');
+    const mono = tidy(line.text, true).replace(/[\s\u3000]+$/, '');
     return mono === '' ? null : { ...line, text: fixCjkSpaces({ ...line, text: mono }, options, source) };
   }
   let text = tidy(line.text);
@@ -481,6 +484,7 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     }
     g.unwrapped = false;
     g.spaced = spacingHabit(mono);
+    markCode(mono);
   }
   measureLeads(work);
   return work;
@@ -496,6 +500,26 @@ const cols = (em: number) => Math.round(em / COL);
  * 短い行が 2 つ並んでいるだけでも「右端まで届いて折り返した」ことになってしまう。
  */
 const MIN_TERMINAL_COLUMNS = 40;
+
+/**
+ * コードのまとまりに印を付ける。
+ * 空行で区切られたまとまりのうち、半分以上の行が ; { } で終わっているものは、コード。
+ * 文章の行が、折り返しの位置でこれらの字で終わることは、ほとんどない。
+ */
+function markCode(lines: WorkLine[]): void {
+  let block: WorkLine[] = [];
+  const flush = () => {
+    const ended = block.filter((l) => /[;{}]$/.test(l.text)).length;
+    if (block.length >= 2 && ended * 2 >= block.length) for (const l of block) l.code = true;
+    block = [];
+  };
+  for (const l of lines) {
+    const prev = block[block.length - 1];
+    if (prev && l.y !== prev.y + 1) flush();
+    block.push(l);
+  }
+  flush();
+}
 
 /** 行の終わりから画面の右端までの桁数。 */
 const monoRoom = (l: WorkLine) => cols(l.right - l.x1);
@@ -592,9 +616,11 @@ function decideMono(para: Paragraph, a: WorkLine, b: WorkLine): Break | null {
   const first = para.lines[0];
   // 箇条書きの続きの行は、印の幅だけ字下げされる
   const hang = columns(first.text.slice(0, hangingMarkerLength(first.text)));
+  // コードの行は、右端まで届いていても、次の行とつながない
+  if (a.code && b.code) return 'line';
   const offset = cols(b.x0 - first.x0) - hang;
   // 前の行がちょうど右端まで埋まって折り返すと、語のあいだの空白が次の行の頭に残ることがある
-  const spaceBefore = offset === 1;
+  const spaceBefore = offset === 1 && monoRoom(a) === 0;
   const continues = offset === 0 || spaceBefore;
   const fits = !spaceBefore && monoFits(a, b);
   if (markerKind(b.text)) {
@@ -819,8 +845,7 @@ function indentPrefix(para: Paragraph, options: Options): string {
   if (first.pre) return '';
   if (first.mono) {
     // 端末からコピーした文章では、入れ子の箇条書きや引用の字下げを、そのまま残す
-    const indent = cols(first.x0);
-    return indent >= 2 ? ' '.repeat(indent) : '';
+    return first.spaceBefore ? '' : ' '.repeat(cols(first.x0));
   }
   // 箇条書きは、印が段落の始まりを示している。本文より右から始まっていても、字下げは付けない。
   if (markerKind(first.text) === 'bullet') return '';
