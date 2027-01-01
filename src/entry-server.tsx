@@ -1,14 +1,16 @@
-/** ビルドのときに、言語ごとの HTML と、サイトマップ・robots.txt を作る（scripts/prerender.mjs から呼ぶ）。 */
+/** ビルドのときに、言語と主題ごとの HTML と、サイトマップ・robots.txt を作る（scripts/prerender.mjs から呼ぶ）。 */
 import { renderToString } from 'react-dom/server';
 import App from './App';
 import { languages } from './i18n';
 import type { Lang } from './i18n';
 import { headTags, robots, sitemap } from './seo';
-import { paths } from './urls';
+import { pathOf, topics } from './urls';
+import type { Topic } from './urls';
 
 export interface Page {
   lang: Lang;
-  /** 書き出す場所（/ か /ja/） */
+  topic: Topic;
+  /** 書き出す場所（/、/ja/、/terminal/、/ja/terminal/） */
   path: string;
   /** <head> に入れるタグ */
   head: string;
@@ -17,12 +19,15 @@ export interface Page {
 }
 
 export function pages(): Page[] {
-  return languages.map(({ value: lang }) => ({
-    lang,
-    path: paths[lang],
-    head: headTags(lang, __APP_VERSION__),
-    body: renderToString(<App lang={lang} />),
-  }));
+  return topics.flatMap((topic) =>
+    languages.map(({ value: lang }) => ({
+      lang,
+      topic,
+      path: pathOf(lang, topic),
+      head: headTags(lang, __APP_VERSION__, topic),
+      body: renderToString(<App lang={lang} topic={topic} />),
+    })),
+  );
 }
 
 /** ページのほかに置くファイル。 */

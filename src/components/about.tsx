@@ -1,4 +1,5 @@
 import {
+  ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
   ArrowUpIcon,
   BackspaceIcon,
@@ -17,7 +18,8 @@ import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
 import { languages, useI18n } from '@/i18n';
 import { glideToTop } from '@/scroll';
-import { paths, REPOSITORY, TOOL_ID } from '@/urls';
+import { pathOf, REPOSITORY, TOOL_ID } from '@/urls';
+import type { Topic } from '@/urls';
 
 const linkClass =
   'rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring';
@@ -64,8 +66,18 @@ function Row({ title, children }: { title: string; children: React.ReactNode }) 
  * 検索から来た人と検索エンジンに、このページが何のページかを文章で伝える。
  */
 export function About() {
-  const { lang, setLang, t } = useI18n();
+  const { lang, setLang, topic, setTopic, t } = useI18n();
   const about = t.about;
+  /** もう 1 つのページ（PDF のページなら端末のページ、端末のページなら PDF のページ） */
+  const other: Topic = topic === 'pdf' ? 'terminal' : 'pdf';
+  // もう 1 つのページへ。押したときは読み込み直さずに切り替え（入力した内容を残すため）、いちばん上に戻る
+  const toOther = (event: React.MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setTopic(other);
+    glideToTop();
+    document.getElementById(TOOL_ID)?.focus({ preventScroll: true });
+  };
   const id = useId();
   const [licensesOpen, setLicensesOpen] = useState(false);
   const licenses = useRef<HTMLButtonElement>(null);
@@ -121,6 +133,18 @@ export function About() {
               </li>
             ))}
           </ul>
+          {/* もう 1 つのページへの案内 */}
+          <p className="mt-5 text-sm leading-6 text-muted-foreground">
+            {about.other[0]}{' '}
+            <a
+              className={`${linkClass} inline-flex items-center gap-1 font-medium text-foreground underline`}
+              href={pathOf(lang, other)}
+              onClick={toOther}
+            >
+              {about.other[1]}
+              <ArrowRightIcon className="size-3" aria-hidden="true" />
+            </a>
+          </p>
         </Row>
 
         <Row title={about.featuresTitle}>
@@ -200,6 +224,9 @@ export function About() {
             <ArrowUpIcon className="size-3" aria-hidden="true" />
             {about.back}
           </a>
+          <a className={linkClass} href={pathOf(lang, other)} onClick={toOther}>
+            {about.other[1]}
+          </a>
           {/* このアプリと、使っている部品・アイコン・書体のライセンス表記を開く */}
           <button ref={licenses} type="button" className={linkClass} onClick={() => setLicensesOpen(true)}>
             {t.licenses}
@@ -220,7 +247,7 @@ export function About() {
               <a
                 key={value}
                 className={linkClass}
-                href={paths[value]}
+                href={pathOf(value, topic)}
                 hrefLang={value}
                 lang={value}
                 onClick={(e) => {

@@ -1,7 +1,8 @@
 /** 画面の文言（英語・日本語）と、表示する言語の切り替え。 */
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { LoadedFile, LoadStatus } from './process';
-import { pathLang, paths, urlOf } from './urls';
+import { isPage, pathLang, pathOf, pathTopic, urlOf } from './urls';
+import type { Topic } from './urls';
 
 export type Lang = 'en' | 'ja';
 
@@ -15,7 +16,7 @@ const en = {
   // 検索結果と共有カードに出る題と説明
   title: 'Pastable. — Remove line breaks from copied PDF text',
   description:
-    'Remove stray line breaks and spaces from text copied out of a PDF, keeping paragraphs and indents. Reads images and scans too. Free, in your browser.',
+    'Remove stray line breaks and spaces from text copied from a PDF or terminal, keeping paragraphs and indents. Reads images too. Free, in your browser.',
   tagline: 'Copy text from PDFs and images without stray line breaks or spaces.',
   theme: 'Theme',
   light: 'Light',
@@ -97,6 +98,8 @@ const en = {
     demo: {
       label: 'Example: text copied from a PDF, before and after cleaning up',
       slider: 'Divider between the original and the cleaned-up text',
+      // 入力を等幅の書体で出すか（端末からコピーした文章の例は、桁をそろえて見せる）
+      mono: false,
       before: [
         'Text in a PDF is wrapped to fit the',
         'page. Copy it, and every line ends',
@@ -118,17 +121,22 @@ const en = {
       ],
       [
         'Quoting from papers and reports',
-        'Copy passages from a paper or a report into your notes with the paragraphs intact. Two-column pages are put back into reading order.',
+        'Copy passages from a paper or a report into your notes or an email with the paragraphs intact. Two-column pages are put back into reading order, and page numbers and running headers are left out.',
       ],
       [
         'Turning scans and photos into text',
         'Scanned documents, screenshots and photos of a page become text you can edit.',
       ],
       [
-        'Moving text into notes or email',
-        'Page numbers and running headers are left out, so there is less to tidy up after pasting.',
+        'Pasting what an AI CLI wrote',
+        'Text copied from Claude Code, Codex CLI, Gemini CLI or any other terminal comes with a line break at every wrap and spaces in front of each line. Those are removed too.',
       ],
     ] as [title: string, body: string][],
+    // もう 1 つのページ（端末からコピーした文章のページ）への案内：ひとこと、リンクの文字
+    other: [
+      'Copying from Claude Code, Codex CLI, Gemini CLI or another terminal tool?',
+      'Fix text copied from a terminal',
+    ] as [text: string, link: string],
     featuresTitle: 'What it does',
     features: [
       [
@@ -186,6 +194,10 @@ const en = {
       [
         'Which files can it read?',
         'PDFs, images (PNG, JPEG, GIF, WebP and BMP) and text files. Scanned PDFs with no text layer are read with OCR. Password-protected PDFs can’t be opened.',
+      ],
+      [
+        'Does it work on text copied from a terminal or an AI CLI?',
+        'Yes. Paste text copied from Claude Code, Codex CLI, Gemini CLI or another tool that runs in a terminal, and the line breaks and indents added by the width of the window are removed. Tables and code are left as they are.',
       ],
       [
         'Does it read Japanese and vertical text?',
@@ -258,7 +270,7 @@ export type Messages = typeof en;
 const ja: Messages = {
   title: 'Pastable. — PDFコピペの余計な改行を消す整形ツール',
   description:
-    'PDFからコピーした文章の余計な改行や空白を取り除き、貼り付けやすく整える無料の整形ツール。画像やスキャンしたPDFの文字認識、縦書きにも対応。登録不要で、ファイルは送信されません。',
+    'PDFやAIのCLIからコピーした文章の余計な改行や空白を取り除く、無料の整形ツール。画像やスキャンしたPDFの文字認識、縦書きにも対応。登録不要で、ファイルは送信されません。',
   tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
   theme: 'テーマ',
   light: 'ライト',
@@ -335,6 +347,7 @@ const ja: Messages = {
     demo: {
       label: '整形の例：PDFからコピーした文章と、整えたあとの文章',
       slider: '入力と出力の境目',
+      mono: false,
       before: [
         'PDFの文章は、紙面の幅に合わ',
         'せて折り返されています。その',
@@ -354,17 +367,21 @@ const ja: Messages = {
         '行の途中で文が切れていると、訳文や回答も不自然になります。先に改行をつないでおくと、文のまとまりが正しく伝わります。',
       ],
       [
-        '論文や資料から引用するとき',
-        '論文や報告書からコピーした文章を、段落の形を保ったままメモやレポートに貼り付けられます。二段組の紙面も、読む順に並べ直します。',
+        '論文や資料から書き写すとき',
+        '論文や報告書からコピーした文章を、段落の形を保ったままメモやメールに貼り付けられます。二段組の紙面は読む順に並べ直し、ページ番号やヘッダーは取り除きます。',
       ],
       [
         'スキャンした書類や写真を文字にするとき',
         '紙の書類のスキャン、スクリーンショット、写真に写った文章を、編集できる文字に変えられます。',
       ],
       [
-        'メモやメールに書き写すとき',
-        'ページ番号やヘッダーが混ざらないので、貼り付けたあとの手直しが少なくて済みます。',
+        'AIのCLIの出力を貼り付けるとき',
+        'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章には、画面の幅で折り返された改行と行頭の空白が付いてきます。これも取り除きます。',
       ],
+    ],
+    other: [
+      'Claude Code、Codex CLI、Gemini CLIなどの出力を貼り付けるときは、こちらもどうぞ。',
+      'ターミナルからコピーした文章を整える',
     ],
     featuresTitle: 'できること',
     features: [
@@ -417,6 +434,10 @@ const ja: Messages = {
       [
         'どんなファイルを読み込めますか？',
         'PDF、画像（PNG・JPEG・GIF・WebP・BMP）、テキストファイルです。文字の情報をもたないスキャンしたPDFは、文字認識で読み取ります。パスワードで保護されたPDFは開けません。',
+      ],
+      [
+        'ターミナルやAIのCLIからコピーした文章にも使えますか？',
+        'はい。Claude Code、Codex CLI、Gemini CLIなど、ターミナルで動くツールの出力をコピーして貼り付けると、画面の幅で折り返された改行と行頭の空白を取り除きます。表とコードはそのまま残ります。',
       ],
       [
         '縦書きの文章も読めますか？',
@@ -480,6 +501,229 @@ const ja: Messages = {
 
 export const messages: Record<Lang, Messages> = { en, ja };
 
+/** 主題ごとに差し替える文言。ここにないものは、PDF のページと同じものを使う。 */
+type TopicMessages = Pick<Messages, 'title' | 'description' | 'tagline' | 'inputPlaceholder'> & {
+  about: Pick<
+    Messages['about'],
+    'heading' | 'lead' | 'demo' | 'cases' | 'other' | 'steps' | 'rulesIntro' | 'rules' | 'faq'
+  >;
+};
+
+const FREE_EN = en.about.faq[1];
+const FREE_JA = ja.about.faq[1];
+
+/**
+ * 端末（AI の CLI など）からコピーした文章のページ（/terminal/ と /ja/terminal/）の文言。
+ * 例の「入力」は、Ink（端末の画面を描くライブラリ）と同じ折り返し方で、40 桁に折り返したもの。
+ */
+const terminal: Record<Lang, TopicMessages> = {
+  en: {
+    title: 'Pastable. — Fix line breaks copied from a terminal or AI CLI',
+    description:
+      'Fix text copied from Claude Code, Codex CLI, Gemini CLI or any terminal. Joins wrapped lines, keeps lists, tables and code. Free, in your browser.',
+    tagline: 'Copy text from a terminal or an AI CLI without stray line breaks or indents.',
+    inputPlaceholder: 'Paste text copied from a terminal, or drop a PDF or image.',
+    about: {
+      heading: 'Remove the line breaks a terminal adds to copied text',
+      lead: [
+        'AI tools that run in a terminal, such as Claude Code, Codex CLI and Gemini CLI, wrap their answers to the width of the window. Copy that text, and every line ends in a break and starts with the spaces that indented it.',
+        'Pastable. joins the breaks that only come from the width of the window, and removes the indent and the marker in front of the answer (such as ⏺). Paragraphs, lists, tables and code stay as they are, so there is less to fix by hand after pasting.',
+      ],
+      demo: {
+        label: 'Example: text copied from a terminal, before and after cleaning up',
+        slider: en.about.demo.slider,
+        mono: true,
+        before: [
+          '⏺ The test failed because the cache key',
+          '  left out the locale. I added it and',
+          '  wrote a test for both languages.',
+          '',
+          '  - Old cache entries are never read',
+          '    again. They simply expire.',
+          '  - Run npm test to check.',
+        ],
+        after:
+          'The test failed because the cache key left out the locale. I added it and wrote a test for both languages.\n\n- Old cache entries are never read again. They simply expire.\n- Run npm test to check.',
+      },
+      cases: [
+        [
+          'Pasting an answer into a document or a chat',
+          'Put an explanation or a summary written by an AI CLI into a pull request, a chat or an email without deleting the line breaks one by one.',
+        ],
+        [
+          'Handing text to another AI or a translator',
+          'Sentences broken mid-line confuse translation tools and chat assistants. Joining the lines first lets them read each sentence whole.',
+        ],
+        [
+          'Long URLs and file paths cut in two',
+          'A URL or a path cut at the right edge of the window is joined back together without a space.',
+        ],
+        [
+          'Answers with tables and code',
+          'Tables drawn with box characters or pipes and code inside ``` fences are kept as they are, indents included.',
+        ],
+      ],
+      other: ['Copying from a PDF, a scan or a photo instead?', 'Clean up text copied from a PDF'],
+      steps: [
+        'Select the text in your terminal, copy it, and paste it into the box on the left.',
+        en.about.steps[1],
+        en.about.steps[2],
+      ],
+      rulesIntro:
+        'A terminal gives every character a fixed width, so the length of a line can be counted exactly. Pastable. takes the end of the longest line as the right edge of the window and decides from there.',
+      rules: [
+        [
+          'The first word of the next line would not have fit on this one',
+          'Joined. English gets a single space; Japanese gets none.',
+        ],
+        [
+          'The first word of the next line would have fit, but the line ends anyway',
+          'Kept, as a break the writer intended.',
+        ],
+        ['A long URL or path is cut at the right edge', 'Joined without a space.'],
+        [
+          'A list item continues on a line indented by the width of its marker',
+          'Joined to the item. Nested items stay separate and keep their indent.',
+        ],
+        ['A table drawn with box characters or pipes, or code inside ``` fences', 'Left exactly as it is.'],
+        [
+          'Spaces at the start of every line, and the marker in front of an answer (such as ⏺)',
+          'The indent shared by all lines and the marker are removed. Deeper indents, as in code or a quote, are kept.',
+        ],
+      ],
+      faq: [
+        [
+          'Which tools does it work with?',
+          'Text copied from AI tools that run in a terminal, such as Claude Code, Codex CLI and Gemini CLI, and other text laid out the same way. Pastable. treats a paste as terminal text when every line after the first starts with two or more spaces.',
+        ],
+        [
+          'Why does copying from a terminal add line breaks?',
+          'A terminal shows text on a grid of fixed-width cells. A command-line tool wraps its text to that width before showing it, so when you copy, every wrap comes along as a line break.',
+        ],
+        [
+          'Are tables and code left alone?',
+          'Yes. Tables drawn with box characters (such as ┌─┐) or pipes (|) and code inside ``` fences are kept exactly as they are. Code without fences is also kept line by line where most lines end in a semicolon or a brace. Long lines of other code that reach the right edge can be mistaken for prose and joined.',
+        ],
+        [
+          'Is the text I paste sent anywhere?',
+          'No. Everything happens inside your browser. The text you paste is never sent to a server.',
+        ],
+        FREE_EN,
+        [
+          'What if the result isn’t what I expected?',
+          'You can edit the cleaned-up text in place. To stop lines from being joined at all, turn off joining lines in Settings at the top right.',
+        ],
+      ],
+    },
+  },
+  ja: {
+    title: 'Pastable. — AIのCLIやターミナルのコピペの改行を消す',
+    description:
+      'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章の、折り返しの改行と行頭の空白を取り除く無料の整形ツール。表とコードはそのまま。文章は送信されません。',
+    tagline: 'ターミナルやAIのCLIからコピーした文章から、余計な改行や空白を取り除きます。',
+    inputPlaceholder: 'ターミナルからコピーした文章を貼り付けるか、PDFや画像をドロップしてください。',
+    about: {
+      heading: 'ターミナルからのコピペで入る余計な改行を、きれいに取り除く',
+      lead: [
+        'Claude Code、Codex CLI、Gemini CLIのようにターミナルで動くAIのツールは、回答を画面の幅に合わせて折り返して表示します。それをコピーすると、行の終わりごとに改行が入り、行の頭には字下げの空白が付いてきます。',
+        'Pastable.は、画面の幅で折り返しただけの改行をつなぎ、行頭の空白と、回答の頭に付く印（⏺など）を取り除きます。段落、箇条書き、表、コードはそのまま残るので、貼り付けたあとの手直しが少なくて済みます。',
+      ],
+      demo: {
+        label: '整形の例：ターミナルからコピーした文章と、整えたあとの文章',
+        slider: ja.about.demo.slider,
+        mono: true,
+        before: [
+          '⏺ テストが落ちていた原因は、キャッシュの',
+          '  キーにロケールが入っていなかったことで',
+          '  す。キーの先頭にロケールを足しました。',
+          '',
+          '  - 古いキャッシュは読まれなくなり、期限',
+          '    が来ると消えます。',
+          '  - npm testで確かめられます。',
+        ],
+        after:
+          'テストが落ちていた原因は、キャッシュのキーにロケールが入っていなかったことです。キーの先頭にロケールを足しました。\n\n- 古いキャッシュは読まれなくなり、期限が来ると消えます。\n- npm testで確かめられます。',
+      },
+      cases: [
+        [
+          'AIの回答を、文書やチャットに貼るとき',
+          'AIのCLIが書いた説明や要約を、プルリクエストの説明、チャット、メールなどに貼り付けるとき、途中の改行を1つずつ消す手間がなくなります。',
+        ],
+        [
+          '別のAIや翻訳ツールに渡すとき',
+          '行の途中で文が切れていると、訳文や回答も不自然になります。先に改行をつないでおくと、文のまとまりが正しく伝わります。',
+        ],
+        [
+          '長いURLやファイルのパスが途中で切れたとき',
+          '画面の右端で切られた長いURLやパスを、スペースを入れずにつなぎ直します。',
+        ],
+        [
+          '表やコードが混ざっているとき',
+          '罫線や縦線で描かれた表と、```で囲まれたコードは、行をつながずにそのまま残します。字下げもくずれません。',
+        ],
+      ],
+      other: ['PDFや画像の文章を貼り付けるときは、こちらをどうぞ。', 'PDFからコピーした文章を整える'],
+      steps: ['ターミナルで文章を選んでコピーし、左の「入力」に貼り付けます。', ja.about.steps[1], ja.about.steps[2]],
+      rulesIntro:
+        'ターミナルでは文字の幅が決まっている（全角は2桁、半角は1桁）ので、行の長さを桁数で正確に測れます。Pastable.は、いちばん長い行の終わりを画面の右端とみて、次のように判断します。',
+      rules: [
+        [
+          '次の行の最初の語が、この行の残りに入らずに折り返している',
+          'つなぎます。和文はそのまま、英文はスペースを1つ入れます。',
+        ],
+        ['次の行の最初の語が入ったはずなのに、行が変わっている', '書き手が入れた改行とみて、残します。'],
+        ['長いURLやパスが、右端で切れている', 'スペースを入れずにつなぎます。'],
+        [
+          '箇条書きの続きの行が、記号の幅だけ字下げされている',
+          'その項目につなぎます。入れ子の項目は、字下げを残して分けます。',
+        ],
+        ['罫線や縦線で描かれた表、```で囲まれたコード', '行をつながずに、そのまま残します。'],
+        [
+          'すべての行の頭にある空白と、回答の頭に付く印（⏺など）',
+          '全体に共通する字下げと印を取り除きます。コードや引用のような、ほかより深い字下げは残します。',
+        ],
+      ],
+      faq: [
+        [
+          'どのツールからコピーした文章に使えますか？',
+          'Claude Code、Codex CLI、Gemini CLIのようにターミナルで動くAIのツールの出力と、同じ形で表示された文章に使えます。2行目からあとのすべての行が2文字以上の空白で始まっているとき、ターミナルからコピーした文章として扱います。',
+        ],
+        [
+          'ターミナルからコピーすると、なぜ改行が入るのですか？',
+          'ターミナルの画面は、文字を決まった幅のます目に並べて表示します。CLIは文章をその幅で折り返してから表示するので、コピーすると、折り返しの位置がすべて改行として付いてきます。',
+        ],
+        [
+          '表やコードはくずれませんか？',
+          '罫線（┌─┐など）や縦線（|）で描かれた表と、```で囲まれたコードは、手を加えずにそのまま残します。囲まれていないコードも、セミコロンや波かっこで終わる行が多いところは、行をつなぎません。それ以外のコードで、右端まで届く長い行が続くところは、文章と見分けられずにつながることがあります。',
+        ],
+        [
+          '貼り付けた文章は、どこかに送信されますか？',
+          'いいえ。整形はすべてブラウザの中で行います。貼り付けた文章がサーバーに送信されることはありません。',
+        ],
+        FREE_JA,
+        [
+          '思ったとおりに直らないときは？',
+          '右の「出力」は、その場で手直しできます。行をまったくつなぎたくないときは、右上の設定で、折り返しの改行をつなぐのをやめられます。',
+        ],
+      ],
+    },
+  },
+};
+
+const withTopic = (base: Messages, over: TopicMessages): Messages => ({
+  ...base,
+  ...over,
+  about: { ...base.about, ...over.about },
+});
+
+const byTopic: Record<Topic, Record<Lang, Messages>> = {
+  pdf: messages,
+  terminal: { en: withTopic(en, terminal.en), ja: withTopic(ja, terminal.ja) },
+};
+
+/** その言語・その主題のページの文言。 */
+export const messagesOf = (lang: Lang, topic: Topic = 'pdf'): Messages => byTopic[topic][lang];
+
 /** 言語の選択肢。それぞれの言語での呼び名で示す。 */
 export const languages: { value: Lang; label: string }[] = [
   { value: 'en', label: 'English' },
@@ -506,31 +750,77 @@ export function initialLang(): Lang {
   return preferred.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
 
-const I18nContext = createContext<{ lang: Lang; setLang: (lang: Lang) => void; t: Messages }>({
+/** 最初に表示する主題。アドレスで決まる（/terminal/ と /ja/terminal/ は、端末からコピーした文章のページ）。 */
+export const initialTopic = (): Topic => (typeof location === 'undefined' ? 'pdf' : pathTopic(location.pathname));
+
+const I18nContext = createContext<{
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  topic: Topic;
+  setTopic: (topic: Topic) => void;
+  t: Messages;
+}>({
   lang: 'en',
   setLang: () => {},
+  topic: 'pdf',
+  setTopic: () => {},
   t: en,
 });
 
-export function I18nProvider({ initial, children }: { initial?: Lang; children: React.ReactNode }) {
+export function I18nProvider({
+  initial,
+  topic: fixedTopic,
+  children,
+}: {
+  initial?: Lang;
+  topic?: Topic;
+  children: React.ReactNode;
+}) {
   const [lang, setLangState] = useState<Lang>(() => initial ?? initialLang());
-  const t = messages[lang];
+  const [topic, setTopicState] = useState<Topic>(() => fixedTopic ?? initialTopic());
+  const t = messagesOf(lang, topic);
 
-  // ページの言語・タイトル・説明・アドレスも、選んだ言語に合わせる
+  // ページの言語・タイトル・説明・アドレスも、選んだ言語と主題に合わせる
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = t.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href', urlOf(lang));
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', urlOf(lang, topic));
+    for (const link of document.querySelectorAll('link[rel="alternate"][hreflang]')) {
+      const hreflang = link.getAttribute('hreflang');
+      link.setAttribute('href', urlOf(hreflang === 'ja' ? 'ja' : 'en', topic));
+    }
     // アドレスは書き換えるだけで、読み込み直さない（入力した内容を残すため）
     try {
       const { pathname, search, hash } = location;
-      const known = pathname === paths.en || pathLang(pathname) !== null;
-      if (known && pathname !== paths[lang]) history.replaceState(history.state, '', paths[lang] + search + hash);
+      const path = pathOf(lang, topic);
+      if (isPage(pathname) && pathname !== path) history.replaceState(history.state, '', path + search + hash);
     } catch {
       // 書き換えられなくても、表示は切り替わる
     }
-  }, [lang, t]);
+  }, [lang, topic, t]);
+
+  // 「戻る」「進む」で、もう 1 つの主題のページへ移ったとき（下の setTopic が履歴に足したもの）
+  useEffect(() => {
+    const sync = () => {
+      setTopicState(pathTopic(location.pathname));
+      const fixed = pathLang(location.pathname);
+      if (fixed) setLangState(fixed);
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  /** もう 1 つの主題のページへ移る。読み込み直さずに切り替え（入力した内容を残すため）、履歴には 1 つ足す（「戻る」で戻れる）。 */
+  const setTopic = (next: Topic) => {
+    if (next === topic) return;
+    try {
+      if (isPage(location.pathname)) history.pushState(null, '', pathOf(lang, next));
+    } catch {
+      // 履歴に足せなくても、表示は切り替わる
+    }
+    setTopicState(next);
+  };
 
   const setLang = (next: Lang) => {
     try {
@@ -541,7 +831,7 @@ export function I18nProvider({ initial, children }: { initial?: Lang; children: 
     setLangState(next);
   };
 
-  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
+  return <I18nContext.Provider value={{ lang, setLang, topic, setTopic, t }}>{children}</I18nContext.Provider>;
 }
 
 export const useI18n = () => useContext(I18nContext);

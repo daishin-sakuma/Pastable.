@@ -382,7 +382,7 @@ describe('よくある質問', () => {
       const page = pages().find((entry) => entry.lang === lang)!;
       expect(page.body).toContain(question);
       const graph = structuredData(lang, '0.0.0')['@graph'];
-      const faq = graph[2] as { mainEntity: { name: string }[] };
+      const faq = graph.find((node) => node['@type'] === 'FAQPage') as unknown as { mainEntity: { name: string }[] };
       expect(faq.mainEntity.at(-1)?.name).toBe(question);
     }
   });

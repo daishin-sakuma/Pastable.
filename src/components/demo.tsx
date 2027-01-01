@@ -18,7 +18,7 @@ function capture(target: Element, pointerId: number) {
 }
 
 /**
- * 整形の例。PDF からコピーしたままの文章（入力）と、整えたあとの文章（出力）を同じ場所に重ね、
+ * 整形の例。PDF や端末からコピーしたままの文章（入力）と、整えたあとの文章（出力）を同じ場所に重ね、
  * 境目を左右に動かして見比べる。境目の左が入力、右が出力。つまみはロゴで、見出しの行に置く。
  * マウスでは枠のどこを押しても境目がそこへ動き、そのまま引ける。指では横になぞると動く（縦になぞるとページが動く）。
  * つまみにフォーカスを置けば、← → と Home・End でも動かせる。
@@ -26,7 +26,7 @@ function capture(target: Element, pointerId: number) {
  */
 export function Demo() {
   const { t } = useI18n();
-  const { label, slider, before, after } = t.about.demo;
+  const { label, slider, mono, before, after } = t.about.demo;
   /** 境目の位置。枠の左端から何 % か */
   const [position, setPosition] = useState(50);
   const [dragging, setDragging] = useState(false);
@@ -113,7 +113,8 @@ export function Demo() {
       {/* 入力：境目より左だけを見せる */}
       <div className={`${layer} bg-muted/50`} style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}>
         <p className={caption}>{t.original}</p>
-        <p className="mt-3 text-sm leading-6">
+        {/* 端末からコピーした文章は、等幅の書体で出す（行頭の空白と折り返しの位置が、端末で見たとおりにそろう） */}
+        <p className={`mt-3 leading-6 ${mono ? 'font-mono text-xs' : 'text-sm'}`}>
           {before.map((line, index) => (
             <span key={index} className="flex min-h-6 items-center gap-1.5 whitespace-pre">
               {/* ページ番号（数字と記号だけの行）は、取り除かれるものとして薄く出す */}

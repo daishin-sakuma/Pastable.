@@ -25,35 +25,10 @@ import { I18nProvider, useI18n } from './i18n';
 import type { Lang } from './i18n';
 import { isSupported, kindOf, progressOf, shareOf } from './process';
 import type { LoadedFile, LoadStatus } from './process';
+import { samples } from './samples';
 import { TOOL_ID } from './urls';
+import type { Topic } from './urls';
 import { useFiles } from './use-files';
-
-/**
- * サンプル。紙面の 1 行の長さで折り返し、途中にページの切れ目（ページ番号）をはさんだ文章。
- * 和文の折り返し、字下げ、ページをまたぐ文、意図した空行、行末のハイフンで分かれた英単語を含む。
- */
-const SAMPLE = [
-  '　PDFの文章をコピーするとき、紙面の都合で挿入され',
-  'た行の折り返しが「改行」として解釈されてしまうこと',
-  'があります。そのため、ただ行が変わっただけなのに改',
-  '行や空白が入り込み、ひと続きの文章がこま切れになっ',
-  'てしまいます。',
-  '　Pastable.は、こうした紙面の都合による改行を見分け',
-  'て、文章をもとのなめらかな形に戻します。ページ番号',
-  'やヘッダーのように、PDF上でしか意味を持たないもの',
-  '',
-  '- 12 -',
-  '',
-  'も取り除くことができます。',
-  '',
-  'When text is set on a page, each line breaks where',
-  'the column ends. Those breaks help the eye; the',
-  'writer never put them there. Pastable. joins the',
-  'lines again, mends words split by a hyphen, and',
-  'leaves out page numbers and running headers. Every',
-  'paragraph, indent and blank line the writer in-',
-  'tended stays in place.',
-].join('\n');
 
 const OPTIONS_KEY = 'pastable:options';
 
@@ -105,7 +80,7 @@ const textClass =
   'min-h-64 flex-1 field-sizing-fixed resize-none rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-7 focus-visible:ring-2 focus-visible:ring-inset md:text-[15px] dark:bg-transparent';
 
 function Pastable() {
-  const { t } = useI18n();
+  const { t, topic } = useI18n();
   const [raw, setRaw] = useState('');
   const { entries, statuses, activeId, add, remove, move, clear: clearFiles } = useFiles();
   const [options, setOptions] = useState<Options>(loadOptions);
@@ -353,7 +328,7 @@ function Pastable() {
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      setRaw(SAMPLE);
+                      setRaw(samples[topic]);
                       track('use_sample');
                     }}
                   >
@@ -491,10 +466,10 @@ function Pastable() {
   );
 }
 
-/** lang は、ビルドのときに言語ごとの HTML を書き出すために渡す。画面では、アドレスや前の選択から決まる。 */
-export default function App({ lang }: { lang?: Lang }) {
+/** lang と topic は、ビルドのときにページごとの HTML を書き出すために渡す。画面では、アドレスや前の選択から決まる。 */
+export default function App({ lang, topic }: { lang?: Lang; topic?: Topic }) {
   return (
-    <I18nProvider initial={lang}>
+    <I18nProvider initial={lang} topic={topic}>
       <ThemeProvider>
         <Pastable />
       </ThemeProvider>

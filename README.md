@@ -1,12 +1,19 @@
 # Pastable.
 
-PDF や画像の文章を、余計な改行や空白のない、そのまま貼り付けられる形に整えるウェブアプリです。
+PDF や画像の文章、ターミナル（Claude Code・Codex CLI・Gemini CLI などの AI の CLI）からコピーした文章を、余計な改行や空白のない、そのまま貼り付けられる形に整えるウェブアプリです。
+
+> **Pastable.** is a free, open-source web app that removes the stray line breaks and spaces from text copied out of a PDF, an image or a terminal. It joins the lines wrapped by the width of a page or a terminal window (for example, text copied from Claude Code, Codex CLI or Gemini CLI), keeps paragraphs, lists, tables and code as they are, reads scans and photos with OCR, and runs entirely in your browser: nothing is uploaded. → https://prorsus.vercel.app
 
 名前は「Pastable.」で、最後のピリオドまでが名前です（ピリオドを省いた形では書きません）。
 
-https://prorsus.vercel.app （日本語のページは https://prorsus.vercel.app/ja/ ）
+| ページ | English | 日本語 |
+| --- | --- | --- |
+| PDF や画像の文章 | https://prorsus.vercel.app/ | https://prorsus.vercel.app/ja/ |
+| ターミナルからコピーした文章 | https://prorsus.vercel.app/terminal/ | https://prorsus.vercel.app/ja/terminal/ |
 
 PDF から文章をコピーすると、紙面の幅やページの切り替わりの都合で入った改行・空白がそのまま付いてきます。Pastable. は、紙面の都合の改行だけをつなぎ、書き手が意図した段落・改行・空行・字下げは残します。
+
+ターミナルで動く AI のツール（Claude Code・Codex CLI・Gemini CLI など）の出力をコピーしたときも同じで、画面の幅で折り返された行がそのまま改行になり、行頭には字下げの空白が付いてきます。これもつないで取り除き、表とコードはそのまま残します。
 
 ## 使い方
 
@@ -38,6 +45,8 @@ PDF から文章をコピーすると、紙面の幅やページの切り替わ�
 | 日本語の文字間の半角スペース | 自動 | 紙面の都合で入ったスペースだけを取り除く・すべて取り除く・すべて残す、から選ぶ |
 
 画面は日本語と英語に対応しています。ページは言語ごとに分かれていて、`/` が英語、`/ja/` が日本語です。`/` を開くと、前に選んだ言語（なければブラウザの言語設定）に合わせ、日本語なら `/ja/` へ移ります。同じ設定のメニューでいつでも切り替えられ、切り替えてもページは読み込み直さないので、入力した内容は残ります。テーマ（ライト・ダーク・端末の設定に合わせる）も、このメニューにあります。ライセンスの一覧は、ページのいちばん下の「ライセンス」から開きます。
+
+ターミナルからコピーした文章のためのページ（`/terminal/` と `/ja/terminal/`）もあります。道具は同じで、題・見出し・説明・整形の例・サンプル・よくある質問が、ターミナルからコピーした文章に合わせたものになっています。2 つのページは、「こんなときに」の下とページのいちばん下のリンクで行き来でき、押しても読み込み直さないので、入力した内容は残ります（ブラウザの「戻る」で戻れます）。
 
 ファイルと文章はブラウザの中だけで処理され、サーバーには送信されません。訪問の数と操作の回数だけを Google Analytics で数えています（ファイル名や文章は含みません。設定で止められます）。画像とスキャンした PDF の文字認識もブラウザの中で行います。初回だけ認識用のデータをダウンロードします（和文の場合は最大で約 160MB。2 回目からはブラウザに保存したものを使います）。
 
@@ -174,14 +183,15 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 - `src/App.tsx` — 画面
 - `src/components/about.tsx` — 道具の下に置く説明（冒頭の大きなロゴ・整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）
 - `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは押した場所へ動いてそのまま引け、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
-- `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
+- `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs`・`scripts/indexnow.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
+- `src/samples.ts` — 「サンプル」を押したときに入れる文章（ページの主題ごと）
 - `src/analytics.ts`・`src/components/consent-banner.tsx` — 利用状況の計測と、同意を尋ねる案内（下の「利用状況の計測」を参照）
 - `src/use-files.ts` — ファイルの一覧（すぐ一覧に載せ、上から順に読み込む。並べ替えと、外したときの中断もここ）
 - `src/components/file-list.tsx` — 並べ替えできる一覧（dnd kit）
 - `src/components/logo.tsx` — 見出しの左に置くアイコン（`public/favicon.svg` と同じ図柄）
 - `src/components/wordmark.tsx`・`src/wordmark.css` — 文字で組んだ「Pastable.」（下の「ワードマーク」を参照）
 - `brand/` — ロゴの元データ（下の「ロゴとアイコン」を参照）
-- `src/i18n.tsx` — 画面の文言（英語・日本語）と言語の切り替え
+- `src/i18n.tsx` — 画面の文言（英語・日本語）、言語の切り替え、ページの主題（PDF・ターミナル）ごとの文言の差し替え
 - `src/components/ui/` — shadcn/ui のコンポーネント（アイコンは Heroicons に差し替えてあります）
 - `src/licenses.ts`・`scripts/build-licenses.mjs` — ライセンス表記
 
@@ -204,15 +214,20 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
 | --- | --- |
 | `dist/index.html` | 英語のページ。どの言語にも当てはまらない人にも見せる（`hreflang="x-default"`） |
 | `dist/ja/index.html` | 日本語のページ |
-| `dist/sitemap.xml` | 2 つのページと、その対応（`hreflang`）。更新日はビルドした日 |
+| `dist/terminal/index.html`・`dist/ja/terminal/index.html` | ターミナルからコピーした文章のページ（英語・日本語） |
+| `dist/sitemap.xml` | 4 つのページと、ほかの言語の同じ主題のページとの対応（`hreflang`）。更新日はビルドした日 |
 | `dist/robots.txt` | すべてのページの巡回を認め、サイトマップの場所を知らせる |
 
-- それぞれのページの `<head>` に、その言語の題・説明・正規の URL（`canonical`）・ほかの言語のページとの対応・共有カード（OG）・構造化データ（サイト名、アプリの種類と機能、よくある質問）を入れます。中身は `src/seo.ts` が作ります
+- それぞれのページの `<head>` に、その言語の題・説明・正規の URL（`canonical`）・ほかの言語のページとの対応・共有カード（OG）・構造化データ（サイト名、ページの題と説明、アプリの種類と機能、よくある質問）を入れます。中身は `src/seo.ts` が作ります
+- ページは、検索する人の目的ごとに分けています（`src/urls.ts` の `Topic`）。PDF のコピペで困っている人と、ターミナルのコピペで困っている人とでは、探す言葉が違うので、題・見出し・説明・例をそれぞれに合わせたページを用意し、互いにリンクしています。主題ごとに差し替える文言は `src/i18n.tsx` の `terminal` にあり、そこにないものは最初のページと同じものを使います。主題を足すときは、`Topic` と `topicPaths`、差し替える文言、`index.html` の先頭のスクリプト（日本語のページへ送る条件）を足します
+- ターミナルのページでは、対応するツールの名前（Claude Code・Codex CLI・Gemini CLI）を、説明・見出しの下の文章・よくある質問に書いています（その名前で探す人に見つけてもらうため）。折り返しのしかたは上の「端末からコピーした文章」のとおりに確かめたもので、それぞれのツールの実際の画面からコピーしたものすべてを確かめたわけではありません
 - ページの題（`h1`）は、名前の「Pastable.」と、その下の 1 文を合わせたものです（名前だけでは、何のページかが伝わらないため）
-- 題と説明の文言は `src/i18n.tsx` の `title`・`description`、説明の文章は同じファイルの `about` にあります。説明は、検索結果で途中までしか出ないことがないように、英語で 150 字、日本語で 90 字ほどに収めています。構造化データの「よくある質問」は、画面に出しているものをそのまま使います（画面にない評価や件数は入れません）
+- 題と説明の文言は `src/i18n.tsx` の `title`・`description`、説明の文章は同じファイルの `about` にあります。説明は、検索結果で途中までしか出ないことがないように、英語で 150 字、日本語で 90 字ほど（和文の中の英数字は半分として数える）に収めています。構造化データの「よくある質問」は、画面に出しているものをそのまま使います（画面にない評価や件数は入れません）
 - 読み込んだあと、画面は書き出した HTML をそのまま引き継ぎます（`src/main.tsx`）。書き出した HTML と画面の最初の描画が食い違わないように、最初の描画では保存した設定に左右されるものを出さないでください
 - 本番の URL は `src/urls.ts` の `ORIGIN` に書いてあります。URL が変わったら、ここを書き換えます
 - `vercel.json` で、`/ja` を `/ja/` にそろえ、名前に内容のハッシュが入るファイル（`/assets/`）を長く保存させています
+
+公開したあとに `npm run indexnow` を実行すると、サイトマップに載っているページを更新したことを、IndexNow に対応した検索エンジン（Bing など）に知らせます（`scripts/indexnow.mjs`）。送り主がこのサイトの持ち主であることは、`public/` に置いた鍵のファイル（鍵を名前にした `.txt`。だれでも読める場所に置くもので、秘密ではありません）で確かめられます。Google は IndexNow に対応していないので、サイトマップの更新日を見てもらうか、Search Console の「URL 検査」から登録を頼みます。
 
 Google や Bing に登録を促すには、[Google Search Console](https://search.google.com/search-console) と [Bing Webmaster Tools](https://www.bing.com/webmasters) に URL を登録し、サイトマップ（`/sitemap.xml`）を送信します。Google Search Console の所有の確認には、`index.html` の `<head>` にある `google-site-verification` のタグを使っています（外すと確認が取り消されます）。
 
@@ -245,7 +260,7 @@ Google や Bing に登録を促すには、[Google Search Console](https://searc
 - ほかの地域では、はじめから計測します。どの地域でも、設定の「利用状況を送信する」で入・切を変えられます。切にすると、それ以降は送らず、Google Analytics の Cookie も消します
 - 広告のための保存や送信（Google シグナル、広告のパーソナライズ）は使いません
 - 計測していることは、ページの下の「よくある質問」にも書いてあります（測定 ID が空なら出ません）
-- `/` から `/ja/` へ送るときは、もとの参照元を次のページへ渡します（そのままだと、参照元が `/` になってしまうため）。送るまでのあいだ、`/` の側では画面も計測も始めません（始めると、渡すはずの参照元を `/` の側で使ってしまうため）
+- `/` から `/ja/` へ（`/terminal/` から `/ja/terminal/` へ）送るときは、もとの参照元を次のページへ渡します（そのままだと、参照元が `/` になってしまうため）。送るまでのあいだ、`/` の側では画面も計測も始めません（始めると、渡すはずの参照元を `/` の側で使ってしまうため）
 
 ### バージョン
 

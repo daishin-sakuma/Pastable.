@@ -16,7 +16,26 @@ export const REPOSITORY = 'https://github.com/daishin-sakuma/Pastable.';
 /** 言語ごとのページ。/ は英語（どの言語にも当てはまらない人にも見せるページ）、/ja/ は日本語。 */
 export const paths: Record<Lang, string> = { en: '/', ja: '/ja/' };
 
-export const urlOf = (lang: Lang) => ORIGIN + paths[lang];
+/**
+ * ページの主題。道具は同じで、題・見出し・説明・整形の例が違う（検索する人の目的ごとに、ページを分けている）。
+ * pdf は PDF や画像の文章、terminal は端末（AI の CLI など）からコピーした文章。
+ */
+export type Topic = 'pdf' | 'terminal';
+
+export const topics: Topic[] = ['pdf', 'terminal'];
+
+const topicPaths: Record<Topic, string> = { pdf: '', terminal: 'terminal/' };
+
+/** 言語と主題ごとのページの場所（/、/ja/、/terminal/、/ja/terminal/）。 */
+export const pathOf = (lang: Lang, topic: Topic = 'pdf') => paths[lang] + topicPaths[topic];
+
+export const urlOf = (lang: Lang, topic: Topic = 'pdf') => ORIGIN + pathOf(lang, topic);
+
+/** このサイトのページのアドレスか（最後の / がなくても、そうみなす）。 */
+export const isPage = (pathname: string) => /^\/(ja(\/|$))?(terminal\/?)?$/.test(pathname);
+
+/** アドレスから決まる、ページの主題。 */
+export const pathTopic = (pathname: string): Topic => (/^(\/ja)?\/terminal(\/|$)/.test(pathname) ? 'terminal' : 'pdf');
 
 /** アドレスが言語を決めているとき、その言語。/ は、前に選んだ言語やブラウザの設定に合わせるので、決めない。 */
 export const pathLang = (pathname: string): Lang | null => (/^\/ja(\/|$)/.test(pathname) ? 'ja' : null);

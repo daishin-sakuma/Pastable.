@@ -32,6 +32,6 @@ describe('ページを開いたとき', () => {
     const script = readFileSync('index.html', 'utf8');
     const flag = script.indexOf('window.__pastableLeaving = true');
     expect(flag).toBeGreaterThan(-1);
-    expect(flag).toBeLessThan(script.indexOf("location.replace('/ja/'"));
+    expect(flag).toBeLessThan(script.indexOf("location.replace('/ja' + location.pathname"));
   });
 });

@@ -8,6 +8,8 @@
     <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <meta name="application-name" content="Pastable." />
     <meta name="apple-mobile-web-app-title" content="Pastable." />
+    <!-- 検索結果に、大きい画像と、長さを限らない抜粋を出してよいと伝える -->
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <!-- Google Search Console の所有の確認。外すと確認が取り消されるので、消さない -->
     <meta name="google-site-verification" content="MCN1raVXt2U8joKXYgoH-eq2MUiK6QPpRsqedar1ItI" />
     <!-- ファビコン：SVG を使えないブラウザと検索結果のための PNG、ブラウザの配色に合わせる SVG、古いブラウザのための ICO -->
@@ -38,8 +40,9 @@
         if (lang !== 'en' && lang !== 'ja') {
           lang = /^ja/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'ja' : 'en';
         }
-        // / は英語のページ。日本語で表示する人は、日本語のページへ送る（送るまでのあいだ、英語の画面は出さない）
-        if (lang === 'ja' && location.pathname === '/') {
+        // / と /terminal/ は英語のページ。日本語で表示する人は、日本語のページ（/ja/ と /ja/terminal/）へ送る
+        // （送るまでのあいだ、英語の画面は出さない）
+        if (lang === 'ja' && (location.pathname === '/' || location.pathname === '/terminal/')) {
           root.style.display = 'none';
           // 利用状況の計測（src/analytics.ts）のために、もとの参照元を次のページへ渡す（送ったあとは、参照元がこのページになってしまう）。
           // 計測しないとき（止めてある、または同意を得てから計測する地域で、まだ同意がない）は、何も置かない
@@ -58,7 +61,7 @@
           // 移るまでのあいだに、このページで画面のコードが動き出さないようにする（src/main.tsx が見る）。
           // 動き出すと、上で置いた参照元を、このページの側で使って消してしまう
           window.__pastableLeaving = true;
-          location.replace('/ja/' + location.search + location.hash);
+          location.replace('/ja' + location.pathname + location.search + location.hash);
         }
         root.lang = lang;
         var theme = read('pastable:theme');

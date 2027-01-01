@@ -1,7 +1,7 @@
 {
   "name": "Pastable.",
   "short_name": "Pastable.",
-  "description": "Remove stray line breaks and spaces from text copied out of a PDF.",
+  "description": "Remove stray line breaks and spaces from text copied out of a PDF or a terminal.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { featureIcons } from '../src/components/about';
-import { messages } from '../src/i18n';
+import { messagesOf } from '../src/i18n';
+import { topics } from '../src/urls';
 
 /** ページのアドレスを変える（言語ごとにページが分かれているので、どのページを開いたかで表示が変わる）。 */
 const visit = (path: string) => window.history.replaceState(null, '', path);
@@ -32,7 +33,9 @@ const output = () => document.querySelector('textarea[aria-label="Cleaned-up tex
 
 describe('説明', () => {
   it('「できること」の項目には、どの言語でも、1 つずつアイコンがある', () => {
-    for (const t of Object.values(messages)) expect(t.about.features).toHaveLength(featureIcons.length);
+    for (const lang of ['en', 'ja'] as const) {
+      for (const topic of topics) expect(messagesOf(lang, topic).about.features).toHaveLength(featureIcons.length);
+    }
   });
 });
 
@@ -186,11 +189,16 @@ describe('画面', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
     expect(buttons).toEqual(['Settings']);
-    // ページのいちばん下には、ライセンス・ソースコード・ほかの言語のページへのリンクがある（設定を変えるものは置かない）
+    // ページのいちばん下には、もう 1 つのページ・ライセンス・ソースコード・ほかの言語のページへのリンクがある（設定を変えるものは置かない）
     expect(document.querySelectorAll('footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
     const footer = within(document.querySelector('footer') as HTMLElement);
     expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
-    expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual(['Back to the app', 'Source on GitHub', '日本語']);
+    expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'Back to the app',
+      'Fix text copied from a terminal',
+      'Source on GitHub',
+      '日本語',
+    ]);
     // ロゴと名前、作者名を添える
     expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable. by Daishin Sakuma');
     openMenu('Settings');

@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { faqOf } from '../src/analytics';
 import { files, pages } from '../src/entry-server';
 import { defaultOptions, reflowText } from '../src/core';
-import { messages } from '../src/i18n';
+import { messages, messagesOf } from '../src/i18n';
 import { headTags, robots, sitemap, structuredData } from '../src/seo';
-import { pathLang, paths, urlOf } from '../src/urls';
+import { isPage, pathLang, pathOf, paths, pathTopic, topics, urlOf } from '../src/urls';
 
 /** タグを取り除いた、画面に出る文字。行の中の区切り（span）は語を分けないので、ブラウザと同じく、つなげて読む。 */
 const textOf = (html: string) =>
@@ -29,8 +29,10 @@ describe('説明のセクションの例', () => {
   });
 
   it('例は図として出し、入力と出力の境目にロゴを置く。書き出した HTML では、境目はまんなか', () => {
-    for (const { lang, body } of pages()) {
-      const { demo } = messages[lang].about;
+    const all = pages();
+    expect(all.map((page) => page.path)).toEqual(['/', '/ja/', '/terminal/', '/ja/terminal/']);
+    for (const { lang, topic, body } of all) {
+      const { demo } = messagesOf(lang, topic).about;
       const figure = body.match(/<figure[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/figure>/s);
       expect(figure?.[1]).toBe(demo.label);
       expect(figure?.[2]).toContain(demo.before[0]);
@@ -56,6 +58,23 @@ describe('言語ごとの URL', () => {
     expect(paths).toEqual({ en: '/', ja: '/ja/' });
     expect(urlOf('en')).toBe('https://prorsus.vercel.app/');
     expect(urlOf('ja')).toBe('https://prorsus.vercel.app/ja/');
+  });
+
+  it('端末からコピーした文章のページは、それぞれの言語のページの下の terminal/ にある', () => {
+    expect(topics).toEqual(['pdf', 'terminal']);
+    expect(pathOf('en')).toBe('/');
+    expect(pathOf('ja', 'pdf')).toBe('/ja/');
+    expect(pathOf('en', 'terminal')).toBe('/terminal/');
+    expect(urlOf('ja', 'terminal')).toBe('https://prorsus.vercel.app/ja/terminal/');
+    for (const path of ['/terminal/', '/terminal', '/ja/terminal/', '/ja/terminal'])
+      expect(pathTopic(path)).toBe('terminal');
+    for (const path of ['/', '/ja/', '/terminals/', '/ja/x/terminal/']) expect(pathTopic(path)).toBe('pdf');
+    expect(pathLang('/ja/terminal/')).toBe('ja');
+    expect(pathLang('/terminal/')).toBeNull();
+    // アドレスを書き換えるのは、このサイトのページを開いているときだけ
+    for (const path of ['/', '/ja', '/ja/', '/terminal', '/terminal/', '/ja/terminal/'])
+      expect(isPage(path)).toBe(true);
+    for (const path of ['/japan/', '/ja/x', '/terminal/x', '/index.html']) expect(isPage(path)).toBe(false);
   });
 
   it('アドレスが /ja/ のときだけ、アドレスから言語が決まる', () => {
@@ -98,11 +117,38 @@ describe('<head> のタグ', () => {
     expect(en).toContain('<meta name="twitter:image" content="https://prorsus.vercel.app/og.png" />');
   });
 
+  it('端末からコピーした文章のページには、そのページの題・説明・正規の URL・言語の対応を入れる', () => {
+    const ja = headTags('ja', '1.2.3', 'terminal');
+    expect(ja).toContain(`<title>${messagesOf('ja', 'terminal').title}</title>`);
+    expect(ja).toContain(`<meta name="description" content="${messagesOf('ja', 'terminal').description}" />`);
+    expect(ja).toContain('<link rel="canonical" href="https://prorsus.vercel.app/ja/terminal/" />');
+    expect(ja).toContain('<meta property="og:url" content="https://prorsus.vercel.app/ja/terminal/" />');
+    // 言語の対応は、同じ主題のページどうしで指し合う
+    expect(ja.match(/<link rel="alternate"[^>]+>/g)).toEqual([
+      '<link rel="alternate" hreflang="en" href="https://prorsus.vercel.app/terminal/" />',
+      '<link rel="alternate" hreflang="ja" href="https://prorsus.vercel.app/ja/terminal/" />',
+      '<link rel="alternate" hreflang="x-default" href="https://prorsus.vercel.app/terminal/" />',
+    ]);
+    expect(headTags('en', '1.2.3', 'terminal').match(/<link rel="alternate"[^>]+>/g)).toEqual(
+      ja.match(/<link rel="alternate"[^>]+>/g),
+    );
+    // 題と説明は、もう 1 つのページと重ならない
+    expect(messagesOf('ja', 'terminal').title).not.toBe(messages.ja.title);
+    expect(messagesOf('en', 'terminal').description).not.toBe(messages.en.description);
+    // 共有カードの画像は同じものなので、画像の説明も同じ
+    expect(ja).toContain(`<meta property="og:image:alt" content="Pastable. ${messages.ja.tagline}" />`);
+  });
+
   it('題と説明は、検索結果で途中までしか出ない長さにしない', () => {
-    // 目安：題は英語で 60 字、日本語で 30 字ほど。説明は英語で 150 字、日本語で 90 字ほど（幅にして 1000px ほど）
-    expect(messages.en.title.length).toBeLessThanOrEqual(60);
-    expect(messages.en.description.length).toBeLessThanOrEqual(150);
-    expect(messages.ja.title.length).toBeLessThanOrEqual(34);
+    // 目安：題は英語で 60 字、日本語で 30 字ほど。説明は英語で 150 字、日本語で 90 字ほど（幅にして 1000px ほど）。
+    // 和文の中の英数字は、幅が全角の半分なので、半分として数える
+    const width = (text: string) => [...text].reduce((sum, ch) => sum + (ch.charCodeAt(0) < 0x2000 ? 0.5 : 1), 0);
+    for (const topic of topics) {
+      expect(messagesOf('en', topic).title.length).toBeLessThanOrEqual(60);
+      expect(messagesOf('en', topic).description.length).toBeLessThanOrEqual(150);
+      expect(messagesOf('ja', topic).title.length).toBeLessThanOrEqual(34);
+      expect(width(messagesOf('ja', topic).description)).toBeLessThanOrEqual(95);
+    }
     expect(messages.ja.description.length).toBeLessThanOrEqual(95);
   });
 });
@@ -149,11 +195,17 @@ describe('アイコンとウェブアプリマニフェスト', () => {
 });
 
 describe('構造化データ', () => {
-  it('サイト・アプリ・よくある質問を伝える', () => {
+  it('サイト・ページ・アプリ・よくある質問を伝える', () => {
     const graph = structuredData('ja', '1.2.3')['@graph'];
-    expect(graph.map((node) => node['@type'])).toEqual(['WebSite', 'WebApplication', 'FAQPage']);
-    const [site, app, faq] = graph;
+    expect(graph.map((node) => node['@type'])).toEqual(['WebSite', 'WebPage', 'WebApplication', 'FAQPage']);
+    const [site, page, app, faq] = graph;
     expect(site).toMatchObject({ name: 'Pastable.', url: 'https://prorsus.vercel.app/' });
+    expect(page).toMatchObject({
+      url: 'https://prorsus.vercel.app/ja/',
+      name: messages.ja.title,
+      description: messages.ja.description,
+      about: { '@id': 'https://prorsus.vercel.app/ja/#app' },
+    });
     expect(app).toMatchObject({
       url: 'https://prorsus.vercel.app/ja/',
       inLanguage: 'ja',
@@ -176,20 +228,42 @@ describe('構造化データ', () => {
   it('JSON として読める形で <head> に入る', () => {
     const json = headTags('en', '1.2.3').match(/<script type="application\/ld\+json">(.*)<\/script>/s)?.[1] ?? '';
     expect(json).not.toContain('<');
-    expect(JSON.parse(json)['@graph']).toHaveLength(3);
+    expect(JSON.parse(json)['@graph']).toHaveLength(4);
+  });
+
+  it('端末からコピーした文章のページでは、そのページの題と質問を伝え、アプリは最初のページと同じものを指す', () => {
+    const [, page, app, faq] = structuredData('ja', '1.2.3', 'terminal')['@graph'];
+    const t = messagesOf('ja', 'terminal');
+    expect(page).toMatchObject({
+      '@id': 'https://prorsus.vercel.app/ja/terminal/#page',
+      url: 'https://prorsus.vercel.app/ja/terminal/',
+      name: t.title,
+      description: t.description,
+      about: { '@id': 'https://prorsus.vercel.app/ja/#app' },
+    });
+    expect(app).toEqual(structuredData('ja', '1.2.3')['@graph'][2]);
+    expect(faq).toMatchObject({ '@id': 'https://prorsus.vercel.app/ja/terminal/#faq' });
+    expect((faq as { mainEntity: { name: string }[] }).mainEntity.map((q) => q.name)).toEqual(
+      faqOf(t).map(([question]) => question),
+    );
   });
 });
 
 describe('サイトマップと robots.txt', () => {
-  it('言語ごとのページと、その対応を載せる', () => {
+  it('言語と主題ごとのページと、その対応を載せる', () => {
     const xml = sitemap(new Date('2026-12-30T12:00:00Z'));
     expect(xml.match(/<loc>[^<]+<\/loc>/g)).toEqual([
       '<loc>https://prorsus.vercel.app/</loc>',
       '<loc>https://prorsus.vercel.app/ja/</loc>',
+      '<loc>https://prorsus.vercel.app/terminal/</loc>',
+      '<loc>https://prorsus.vercel.app/ja/terminal/</loc>',
     ]);
-    expect(xml.match(/<lastmod>2026-12-30<\/lastmod>/g)).toHaveLength(2);
+    expect(xml.match(/<lastmod>2026-12-30<\/lastmod>/g)).toHaveLength(4);
+    // 言語の対応は、同じ主題のページどうし
     expect(xml.match(/hreflang="ja" href="https:\/\/prorsus\.vercel\.app\/ja\/"/g)).toHaveLength(2);
-    expect(xml.match(/hreflang="x-default"/g)).toHaveLength(2);
+    expect(xml.match(/hreflang="ja" href="https:\/\/prorsus\.vercel\.app\/ja\/terminal\/"/g)).toHaveLength(2);
+    expect(xml.match(/hreflang="x-default" href="https:\/\/prorsus\.vercel\.app\/terminal\/"/g)).toHaveLength(2);
+    expect(xml.match(/hreflang="x-default"/g)).toHaveLength(4);
   });
 
   it('すべてのページの巡回を認め、サイトマップの場所を知らせる', () => {

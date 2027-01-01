@@ -1,5 +1,6 @@
 /**
- * ビルドの仕上げ：言語ごとの HTML（dist/index.html と dist/ja/index.html）、サイトマップ、robots.txt を書き出す。
+ * ビルドの仕上げ：言語と主題ごとの HTML（dist/index.html、dist/ja/index.html、dist/terminal/index.html、
+ * dist/ja/terminal/index.html）、サイトマップ、robots.txt を書き出す。
  *
  * 画面は JavaScript で描くので、そのままだと HTML の中身は空で、検索エンジンや共有カードの取得には
  * 何のページかが伝わらない。そこで、最初の画面をここで HTML にして入れておく。

@@ -3,10 +3,11 @@
  * ビルドのときに、言語ごとの HTML（scripts/prerender.mjs）へ書き出す。
  */
 import { faqOf } from './analytics';
-import { languages, messages } from './i18n';
+import { languages, messages, messagesOf } from './i18n';
 import type { Lang } from './i18n';
 import { APP_NAME } from './name';
-import { ORIGIN, REPOSITORY, urlOf } from './urls';
+import { ORIGIN, REPOSITORY, topics, urlOf } from './urls';
+import type { Topic } from './urls';
 
 const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -16,19 +17,21 @@ const locales: Record<Lang, string> = { en: 'en_US', ja: 'ja_JP' };
 /** 共有カードの画像。文言が入っているので、言語ごとに用意している。 */
 const ogImage = (lang: Lang) => `${ORIGIN}/${lang === 'en' ? 'og' : `og-${lang}`}.png`;
 
-/** ほかの言語のページとの対応。どの言語にも当てはまらない人には、英語のページを見せる。 */
-const alternates: { hreflang: string; href: string }[] = [
-  ...languages.map(({ value }) => ({ hreflang: value, href: urlOf(value) })),
-  { hreflang: 'x-default', href: urlOf('en') },
+/** ほかの言語の同じ主題のページとの対応。どの言語にも当てはまらない人には、英語のページを見せる。 */
+const alternatesOf = (topic: Topic): { hreflang: string; href: string }[] => [
+  ...languages.map(({ value }) => ({ hreflang: value, href: urlOf(value, topic) })),
+  { hreflang: 'x-default', href: urlOf('en', topic) },
 ];
 
 /**
- * 構造化データ（schema.org）。サイトの名前、アプリの種類と機能、画面に出している「よくある質問」を伝える。
+ * 構造化データ（schema.org）。サイトの名前、そのページの題と説明、アプリの種類と機能、画面に出している「よくある質問」を伝える。
  * 評価や件数のような、画面にない情報は入れない。
+ * アプリは 1 つなので、どの主題のページでも同じもの（その言語の最初のページのもの）として書く。
  */
-export function structuredData(lang: Lang, version: string) {
-  const t = messages[lang];
-  const url = urlOf(lang);
+export function structuredData(lang: Lang, version: string, topic: Topic = 'pdf') {
+  const t = messagesOf(lang, topic);
+  const url = urlOf(lang, topic);
+  const app = urlOf(lang);
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -40,11 +43,23 @@ export function structuredData(lang: Lang, version: string) {
         inLanguage: languages.map(({ value }) => value),
       },
       {
-        '@type': 'WebApplication',
-        '@id': `${url}#app`,
-        name: APP_NAME,
+        '@type': 'WebPage',
+        '@id': `${url}#page`,
         url,
+        name: t.title,
         description: t.description,
+        inLanguage: lang,
+        isPartOf: { '@id': `${ORIGIN}/#website` },
+        about: { '@id': `${app}#app` },
+        mainEntity: { '@id': `${app}#app` },
+        primaryImageOfPage: ogImage(lang),
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${app}#app`,
+        name: APP_NAME,
+        url: app,
+        description: messages[lang].description,
         inLanguage: lang,
         applicationCategory: 'UtilitiesApplication',
         operatingSystem: 'Any',
@@ -52,7 +67,7 @@ export function structuredData(lang: Lang, version: string) {
         softwareVersion: version,
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-        featureList: t.about.features.map(([title]) => title),
+        featureList: messages[lang].about.features.map(([title]) => title),
         image: ogImage(lang),
         license: 'https://opensource.org/license/mit',
         sameAs: [REPOSITORY],
@@ -72,10 +87,10 @@ export function structuredData(lang: Lang, version: string) {
   };
 }
 
-/** そのページの <head> に入れる、言語ごとのタグ。 */
-export function headTags(lang: Lang, version: string): string {
-  const t = messages[lang];
-  const url = urlOf(lang);
+/** そのページの <head> に入れる、言語と主題ごとのタグ。 */
+export function headTags(lang: Lang, version: string, topic: Topic = 'pdf'): string {
+  const t = messagesOf(lang, topic);
+  const url = urlOf(lang, topic);
   const image = ogImage(lang);
   const meta = (key: 'name' | 'property', name: string, content: string) =>
     `<meta ${key}="${name}" content="${escape(content)}" />`;
@@ -83,7 +98,9 @@ export function headTags(lang: Lang, version: string): string {
     `<title>${escape(t.title)}</title>`,
     meta('name', 'description', t.description),
     `<link rel="canonical" href="${url}" />`,
-    ...alternates.map(({ hreflang, href }) => `<link rel="alternate" hreflang="${hreflang}" href="${href}" />`),
+    ...alternatesOf(topic).map(
+      ({ hreflang, href }) => `<link rel="alternate" hreflang="${hreflang}" href="${href}" />`,
+    ),
     meta('property', 'og:title', t.title),
     meta('property', 'og:description', t.description),
     meta('property', 'og:url', url),
@@ -94,23 +111,29 @@ export function headTags(lang: Lang, version: string): string {
     meta('property', 'og:image', image),
     meta('property', 'og:image:width', '1200'),
     meta('property', 'og:image:height', '630'),
-    meta('property', 'og:image:alt', `${APP_NAME} ${t.tagline}`),
+    // 画像に入っている文言は、どの主題のページでも同じ（最初のページのもの）
+    meta('property', 'og:image:alt', `${APP_NAME} ${messages[lang].tagline}`),
     meta('name', 'twitter:title', t.title),
     meta('name', 'twitter:description', t.description),
     meta('name', 'twitter:image', image),
     // JSON の中の「<」は、script 要素を閉じてしまわないように書き換える
-    `<script type="application/ld+json">${JSON.stringify(structuredData(lang, version)).replace(/</g, '\\u003c')}</script>`,
+    `<script type="application/ld+json">${JSON.stringify(structuredData(lang, version, topic)).replace(/</g, '\\u003c')}</script>`,
   ].join('\n    ');
 }
 
-/** サイトマップ。言語ごとのページと、その対応を載せる。 */
+/** サイトマップ。言語と主題ごとのページと、ほかの言語の同じ主題のページとの対応を載せる。 */
 export function sitemap(modified: Date): string {
   const day = modified.toISOString().slice(0, 10);
-  const links = alternates
-    .map(({ hreflang, href }) => `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}" />`)
-    .join('\n');
-  const urls = languages
-    .map(({ value }) => `  <url>\n    <loc>${urlOf(value)}</loc>\n    <lastmod>${day}</lastmod>\n${links}\n  </url>`)
+  const urls = topics
+    .flatMap((topic) => {
+      const links = alternatesOf(topic)
+        .map(({ hreflang, href }) => `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}" />`)
+        .join('\n');
+      return languages.map(
+        ({ value }) =>
+          `  <url>\n    <loc>${urlOf(value, topic)}</loc>\n    <lastmod>${day}</lastmod>\n${links}\n  </url>`,
+      );
+    })
     .join('\n');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
