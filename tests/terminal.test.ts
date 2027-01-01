@@ -1,0 +1,504 @@
+/**
+ * 端末（AI の CLI など）からコピーした文章：画面の幅で折り返された行を、もとの段落に戻す。
+ *
+ * 貼り付ける文章は、Ink（端末の画面を描くライブラリ）が使う wrap-ansi で実際に折り返して作った。
+ * 行頭の 2 桁の字下げと、発言の頭の印（⏺）は、CLI の画面をまねたもの。
+ */
+import { describe, expect, it } from 'vitest';
+import { defaultOptions, reflowText } from '../src/core';
+import { charColumns, columns, preformattedRows, readTerminal } from '../src/core/terminal';
+
+const reflow = (rows: string[], options = defaultOptions) => reflowText(rows.join('\n'), options).text;
+
+describe('端末からコピーした和文', () => {
+  it('空白のない和文：右端で切れた行をつなぎ、箇条書きの続きの行を項目に戻す', () => {
+    // 「約1 / 8秒」のように、数字の途中で切れた行も、空白を入れずにつなぐ
+    const pasted = [
+      '⏺ レビューの21件のうち19件に対応し、1.20.0として本番に反映しました。残る2件のう',
+      '  ち、Medium-7はscript-srcの指定だけを見送り、Low-3の後半（100字を超える縦の行）',
+      '  はコードを入れたものの実際には直っていません。',
+      '',
+      '  型の検査とテスト（265件）は通り、新しく入れたCIも成功しています。本番でも、和',
+      '  文・欧文の文字認識と縦書きPDFが、エラーなしで動くことを確かめました。',
+      '',
+      '  対応したもの',
+      '',
+      '  - High-1（Tesseractが止まったままになる）: 認識用データを取得できないとき、約1',
+      '    8秒で「必要なデータを読み込めませんでした」と出るようになりました。',
+      '  - High-2（手直しが消える）: 出力欄の手直しは、もとの文章が変わるまで残ります。',
+      '    次のファイルが読み終わると、その文章は後ろに足されます。',
+      '  - High-3（大きな画像）: 画像は1,600万画素までに縮めてから読みます。',
+      '  - High-4（外部CDNのプログラム）: Tesseractのプログラムは、このサイトから配るよ',
+      '    うにしました。認識用データ（言語データ）だけはjsDelivrのままです。',
+      '',
+      '  確かめていないこと',
+      '',
+      '  実機のSafari・iOS・Firefoxでは試していません（確認はEdgeのヘッドレスだけです）',
+      '  。Safariはcredentiallessに対応していないはずで、その場合は従来どおり1スレッド',
+      '  で動きます。',
+    ];
+    const restored = [
+      'レビューの21件のうち19件に対応し、1.20.0として本番に反映しました。残る2件のうち、Medium-7はscript-srcの指定だけを見送り、Low-3の後半（100字を超える縦の行）はコードを入れたものの実際には直っていません。',
+      '',
+      '型の検査とテスト（265件）は通り、新しく入れたCIも成功しています。本番でも、和文・欧文の文字認識と縦書きPDFが、エラーなしで動くことを確かめました。',
+      '',
+      '対応したもの',
+      '',
+      '- High-1（Tesseractが止まったままになる）: 認識用データを取得できないとき、約18秒で「必要なデータを読み込めませんでした」と出るようになりました。',
+      '- High-2（手直しが消える）: 出力欄の手直しは、もとの文章が変わるまで残ります。次のファイルが読み終わると、その文章は後ろに足されます。',
+      '- High-3（大きな画像）: 画像は1,600万画素までに縮めてから読みます。',
+      '- High-4（外部CDNのプログラム）: Tesseractのプログラムは、このサイトから配るようにしました。認識用データ（言語データ）だけはjsDelivrのままです。',
+      '',
+      '確かめていないこと',
+      '',
+      '実機のSafari・iOS・Firefoxでは試していません（確認はEdgeのヘッドレスだけです）。Safariはcredentiallessに対応していないはずで、その場合は従来どおり1スレッドで動きます。',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+
+  it('英数字の前後に空白を置く和文：折り返しで消えた空白を戻し、URL とパスを 1 語として扱う', () => {
+    // 「詳しくは」だけの短い行は、次の語（URL）が入らずに折り返したもの。URL の次の行の頭に残った空白は、
+    // 前の行がちょうど右端まで埋まっていたしるし
+    const pasted = [
+      '⏺ 依存を入れ直すには、プロジェクトのフォルダで npm install を実行し、そのあと',
+      '  npm run build で確かめてください。設定は vercel.json と package.json',
+      '  にあります。Vite',
+      '  の設定を変えたときは、開発サーバーを再起動しないと反映されません。',
+      '',
+      '  今回の変更では、React のコンポーネントを 3 つに分け、状態の管理を useReducer',
+      '  に寄せました。テストは Vitest で 42 件を追加し、すべて通っています。CI は',
+      '  GitHub Actions で動かしています。',
+      '',
+      '  1. ブランチを作り、変更をコミットします。コミットのメッセージは、何を直したか',
+      '     が分かる 1 行にしてください。',
+      '  2. プルリクエストを開き、CI が通るのを待ちます。',
+      '  3. レビューを受けて、問題がなければ main にマージします。マージのあと、Vercel',
+      '     が自動で本番に反映します。',
+      '',
+      '  詳しくは',
+      '  https://example.com/docs/guides/getting-started/installation-and-configuration',
+      '   を見てください。設定のファイルは',
+      '  /Users/name/Documents/projects/example/config/settings.json です。',
+    ];
+    const restored = [
+      '依存を入れ直すには、プロジェクトのフォルダで npm install を実行し、そのあと npm run build で確かめてください。設定は vercel.json と package.json にあります。Vite の設定を変えたときは、開発サーバーを再起動しないと反映されません。',
+      '',
+      '今回の変更では、React のコンポーネントを 3 つに分け、状態の管理を useReducer に寄せました。テストは Vitest で 42 件を追加し、すべて通っています。CI は GitHub Actions で動かしています。',
+      '',
+      '1. ブランチを作り、変更をコミットします。コミットのメッセージは、何を直したかが分かる 1 行にしてください。',
+      '2. プルリクエストを開き、CI が通るのを待ちます。',
+      '3. レビューを受けて、問題がなければ main にマージします。マージのあと、Vercel が自動で本番に反映します。',
+      '',
+      '詳しくは https://example.com/docs/guides/getting-started/installation-and-configuration を見てください。設定のファイルは /Users/name/Documents/projects/example/config/settings.json です。',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+
+  it('和文の字のあいだでも折り返す道具（行が右端まで詰まる）', () => {
+    const pasted = [
+      '  依存を入れ直すには、プロジェクトのフォルダで npm install を',
+      '  実行し、そのあと npm run build で確かめてください。設定は',
+      '  vercel.json と package.json にあります。Vite の設定を変えた',
+      '  ときは、開発サーバーを再起動しないと反映されません。',
+      '',
+      '  今回の変更では、React のコンポーネントを 3 つに分け、状態の',
+      '  管理を useReducer に寄せました。テストは Vitest で 42 件を追',
+      '  加し、すべて通っています。CI は GitHub Actions で動かしてい',
+      '  ます。',
+      '',
+      '  1. ブランチを作り、変更をコミットします。コミットのメッセー',
+      '     ジは、何を直したかが分かる 1 行にしてください。',
+      '  2. プルリクエストを開き、CI が通るのを待ちます。',
+      '  3. レビューを受けて、問題がなければ main にマージします。',
+      '     マージのあと、Vercel が自動で本番に反映します。',
+      '',
+      '  詳しくは',
+      '  https://example.com/docs/guides/getting-started/installation',
+      '  -and-configuration を見てください。設定のファイルは',
+      '  /Users/name/Documents/projects/example/config/settings.json',
+      '  です。',
+    ];
+    const restored = [
+      '依存を入れ直すには、プロジェクトのフォルダで npm install を実行し、そのあと npm run build で確かめてください。設定は vercel.json と package.json にあります。Vite の設定を変えたときは、開発サーバーを再起動しないと反映されません。',
+      '',
+      '今回の変更では、React のコンポーネントを 3 つに分け、状態の管理を useReducer に寄せました。テストは Vitest で 42 件を追加し、すべて通っています。CI は GitHub Actions で動かしています。',
+      '',
+      '1. ブランチを作り、変更をコミットします。コミットのメッセージは、何を直したかが分かる 1 行にしてください。',
+      '2. プルリクエストを開き、CI が通るのを待ちます。',
+      '3. レビューを受けて、問題がなければ main にマージします。マージのあと、Vercel が自動で本番に反映します。',
+      '',
+      '詳しくは https://example.com/docs/guides/getting-started/installation-and-configuration を見てください。設定のファイルは /Users/name/Documents/projects/example/config/settings.json です。',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+
+  it('表・コード・入れ子の箇条書きは、形を変えない', () => {
+    const pasted = [
+      '⏺ 原因は、キャッシュのキーにロケールが入っていなかったことです。そのため、ある言',
+      '  語で作った応答が、別の言語のリクエストに返されることがありました。',
+      '',
+      '  次の2点を直しました。',
+      '',
+      '  - キーにロケールを入れる（src/cache/key.ts）',
+      '  - 英語と日本語の両方で同じページを描き、それぞれの言語で返ることを確かめるテス',
+      '    トを足す（tests/cache.test.ts）',
+      '    - テストでは時計を差し替えているので、キャッシュの保持時間には左右されません',
+      '      。',
+      '',
+      '  npm ci',
+      '  npm run typecheck',
+      '  npm test -- --run tests/cache.test.ts',
+      '',
+      '  失敗したときは、出力の最後の20行ほどを貼ってください。原因の見当がつきやすくな',
+      '  ります。',
+      '',
+      '  ┌──────────┬──────────┐',
+      '  │ 項目     │ 結果     │',
+      '  ├──────────┼──────────┤',
+      '  │ テスト   │ 265件    │',
+      '  │ ビルド   │ 成功     │',
+      '  └──────────┴──────────┘',
+      '',
+      '  以上です。',
+    ];
+    const restored = [
+      '原因は、キャッシュのキーにロケールが入っていなかったことです。そのため、ある言語で作った応答が、別の言語のリクエストに返されることがありました。',
+      '',
+      '次の2点を直しました。',
+      '',
+      '- キーにロケールを入れる（src/cache/key.ts）',
+      '- 英語と日本語の両方で同じページを描き、それぞれの言語で返ることを確かめるテストを足す（tests/cache.test.ts）',
+      '  - テストでは時計を差し替えているので、キャッシュの保持時間には左右されません。',
+      '',
+      'npm ci',
+      'npm run typecheck',
+      'npm test -- --run tests/cache.test.ts',
+      '',
+      '失敗したときは、出力の最後の20行ほどを貼ってください。原因の見当がつきやすくなります。',
+      '',
+      '┌──────────┬──────────┐',
+      '│ 項目     │ 結果     │',
+      '├──────────┼──────────┤',
+      '│ テスト   │ 265件    │',
+      '│ ビルド   │ 成功     │',
+      '└──────────┴──────────┘',
+      '',
+      '以上です。',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+});
+
+describe('端末からコピーした英文', () => {
+  it('語のあいだに空白を入れてつなぎ、入れ子の箇条書きの字下げを残す', () => {
+    const pasted = [
+      "⏺ I've fixed the failing test. The root cause was that the cache key did",
+      '   not include the locale, so a request made in one language could be',
+      '  served a response rendered in another. I added the locale to the key',
+      '  and a regression test that covers both languages.',
+      '',
+      '  Nothing else in the module depends on the old key format, so no',
+      '  migration is needed.',
+      '',
+      '  What changed',
+      '',
+      '  - The cache key now includes the locale, which means entries written',
+      '    before this change are never read again and simply expire on their',
+      '    own.',
+      '  - A regression test renders the same page in English and Japanese and',
+      '    checks that each response comes back in the language that was asked',
+      '    for.',
+      '    - The test uses a fake clock, so it does not depend on how long the',
+      '      cache keeps an entry.',
+      '  - The README explains the new key format.',
+      '',
+      '  See https://example.com/docs/guides/caching/keys-and-invalidation-stra',
+      '  tegies-for-multilingual-sites for the background. You can run the',
+      '  tests with npm test and the build with npm run build.',
+    ];
+    const restored = [
+      "I've fixed the failing test. The root cause was that the cache key did not include the locale, so a request made in one language could be served a response rendered in another. I added the locale to the key and a regression test that covers both languages.",
+      '',
+      'Nothing else in the module depends on the old key format, so no migration is needed.',
+      '',
+      'What changed',
+      '',
+      '- The cache key now includes the locale, which means entries written before this change are never read again and simply expire on their own.',
+      '- A regression test renders the same page in English and Japanese and checks that each response comes back in the language that was asked for.',
+      '  - The test uses a fake clock, so it does not depend on how long the cache keeps an entry.',
+      '- The README explains the new key format.',
+      '',
+      'See https://example.com/docs/guides/caching/keys-and-invalidation-strategies-for-multilingual-sites for the background. You can run the tests with npm test and the build with npm run build.',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+
+  it('空行なしで並ぶ短い行（ファイルの一覧など）は、つながない', () => {
+    const pasted = [
+      '⏺ The flaky test turned out to be a real bug, not a',
+      '  timing problem in the test itself. When two workers',
+      '  pick up the same job within a few milliseconds of each',
+      '   other, both of them pass the "is this job already',
+      '  running?" check before either one has written its',
+      '  lock.',
+      '',
+      '  Summary',
+      '',
+      '  Files changed:',
+      '  lib/queue/worker.ts',
+      '  lib/queue/lock.ts',
+      '  test/queue/worker.test.ts',
+      '',
+      '  Details',
+      '',
+      '  1. The lock is now taken with a single atomic',
+      '     compare-and-set, so only one worker can win.',
+      '  2. A worker that loses the race logs the event at',
+      '     debug level and moves on to the next job instead of',
+      '      retrying.',
+      '  3. The test starts 20 workers against one job and',
+      '     asserts that the handler runs exactly once.',
+      '  - Well-known caveat: the lock has a time-to-live of 30',
+      '     seconds, so a job that runs longer than that must',
+      '    renew it.',
+      '    - Renewal happens every 10 seconds - see the',
+      '      heartbeat option in lib/queue/worker.ts for',
+      '      details.',
+      '',
+      '  I ran the whole suite 200 times in a loop and saw no',
+      '  failures. Before the change it failed roughly once in',
+      '  every 40 runs.',
+    ];
+    const restored = [
+      'The flaky test turned out to be a real bug, not a timing problem in the test itself. When two workers pick up the same job within a few milliseconds of each other, both of them pass the "is this job already running?" check before either one has written its lock.',
+      '',
+      'Summary',
+      '',
+      'Files changed:',
+      'lib/queue/worker.ts',
+      'lib/queue/lock.ts',
+      'test/queue/worker.test.ts',
+      '',
+      'Details',
+      '',
+      '1. The lock is now taken with a single atomic compare-and-set, so only one worker can win.',
+      '2. A worker that loses the race logs the event at debug level and moves on to the next job instead of retrying.',
+      '3. The test starts 20 workers against one job and asserts that the handler runs exactly once.',
+      '- Well-known caveat: the lock has a time-to-live of 30 seconds, so a job that runs longer than that must renew it.',
+      '  - Renewal happens every 10 seconds - see the heartbeat option in lib/queue/worker.ts for details.',
+      '',
+      'I ran the whole suite 200 times in a loop and saw no failures. Before the change it failed roughly once in every 40 runs.',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+});
+
+describe('意図した改行', () => {
+  it('空行なしで並ぶ文、見出しのすぐ下の本文は、そのままにする', () => {
+    const pasted = [
+      '⏺ 確認しました。',
+      '  問題は見つかりませんでした。',
+      '  次の作業に進みます。',
+      '',
+      '  原因',
+      '  キャッシュのキーにロケールが入っていなかったため、ある言語で作った応答が、別の言語のリクエストに返',
+      '  されることがありました。',
+      '',
+      '  Done.',
+      '  All 42 tests pass.',
+      '  Nothing else needed changing.',
+      '',
+      '  結論: 今回の変更で直ります。',
+      '  理由: ロックを取る前に在庫を読んでいたことが原因で、その順番を入れ替えたためです。',
+      '  影響: 注文の処理が、1件あたり数ミリ秒だけ遅くなります。',
+    ];
+    const restored = [
+      '確認しました。',
+      '問題は見つかりませんでした。',
+      '次の作業に進みます。',
+      '',
+      '原因',
+      'キャッシュのキーにロケールが入っていなかったため、ある言語で作った応答が、別の言語のリクエストに返されることがありました。',
+      '',
+      'Done.',
+      'All 42 tests pass.',
+      'Nothing else needed changing.',
+      '',
+      '結論: 今回の変更で直ります。',
+      '理由: ロックを取る前に在庫を読んでいたことが原因で、その順番を入れ替えたためです。',
+      '影響: 注文の処理が、1件あたり数ミリ秒だけ遅くなります。',
+    ];
+    expect(reflow(pasted)).toBe(restored.join('\n'));
+  });
+});
+
+describe('発言の頭の印', () => {
+  it('⏺ は取り除く（1 行だけでも）', () => {
+    expect(reflow(['⏺ 確認しました。'])).toBe('確認しました。');
+  });
+
+  it('いくつもの発言をまとめてコピーしたときは、それぞれの印を取り除く', () => {
+    const pasted = [
+      '⏺ テストはすべて通りました。型の検査も通っています。次に、本番と同じ応答ヘッダーを付け',
+      '  たサーバーで、実際のブラウザから動きを確かめます。',
+      '',
+      '⏺ 確かめました。問題はありません。',
+    ];
+    expect(reflow(pasted)).toBe(
+      'テストはすべて通りました。型の検査も通っています。次に、本番と同じ応答ヘッダーを付けたサーバーで、実際のブラウザから動きを確かめます。\n\n確かめました。問題はありません。',
+    );
+  });
+
+  it('● や • は、ほかの行がどれも字下げされているときだけ、発言の頭とみなす', () => {
+    const pasted = [
+      '• 原因は、キャッシュのキーにロケールが入っていなかったことです。そのため、ある言語',
+      '  で作った応答が、別の言語のリクエストに返されることがありました。',
+      '',
+      '  • キーにロケールを入れる',
+      '  • 英語と日本語の両方で同じページを描き、それぞれの言語で返ることを確かめるテスト',
+      '    を足す',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        '原因は、キャッシュのキーにロケールが入っていなかったことです。そのため、ある言語で作った応答が、別の言語のリクエストに返されることがありました。',
+        '',
+        '• キーにロケールを入れる',
+        '• 英語と日本語の両方で同じページを描き、それぞれの言語で返ることを確かめるテストを足す',
+      ].join('\n'),
+    );
+  });
+
+  it('ふつうの箇条書きの ● は、そのまま残す', () => {
+    const list = ['● 最初の項目です', '● 二つめの項目です', '● 三つめの項目です'];
+    expect(reflow(list)).toBe(list.join('\n'));
+    expect(reflow(['● 項目が 1 つだけ'])).toBe('● 項目が 1 つだけ');
+  });
+});
+
+describe('端末からのコピーの見分け', () => {
+  it('2 行目からのすべての行が字下げされていれば、端末からのコピー', () => {
+    expect(readTerminal(['  一行目', '  二行目']).mono).toBe(true);
+    expect(readTerminal(['一行目', '  二行目', '', '  三行目']).mono).toBe(true);
+    expect(readTerminal(['一行目', '二行目']).mono).toBe(false);
+    expect(readTerminal(['  一行目', '二行目']).mono).toBe(false);
+    expect(readTerminal(['  一行だけ']).mono).toBe(false);
+  });
+
+  it('共通の字下げを取り除く。1 行目を字下げなしで選んでコピーしても、同じ結果になる', () => {
+    const rest = [
+      '  ち、Medium-7はscript-srcの指定だけを見送り、Low-3の後半（100字を超える縦の行）',
+      '  はコードを入れたものの実際には直っていません。',
+    ];
+    const first = 'レビューの21件のうち19件に対応し、1.20.0として本番に反映しました。残る2件のう';
+    const restored =
+      'レビューの21件のうち19件に対応し、1.20.0として本番に反映しました。残る2件のうち、Medium-7はscript-srcの指定だけを見送り、Low-3の後半（100字を超える縦の行）はコードを入れたものの実際には直っていません。';
+    expect(reflow([first, ...rest])).toBe(restored);
+    expect(reflow([`  ${first}`, ...rest])).toBe(restored);
+    expect(reflow([`⏺ ${first}`, ...rest])).toBe(restored);
+  });
+
+  it('行末に詰められた空白は、ないものとして扱う', () => {
+    const pasted = [
+      '  この変更で、一覧のページの表示は約2.3秒から0.4秒になりました。画像の変換を、表示の      ',
+      '  たびにではなく、アップロードのときに済ませるようにしたためです。                      ',
+    ];
+    expect(reflow(pasted)).toBe(
+      'この変更で、一覧のページの表示は約2.3秒から0.4秒になりました。画像の変換を、表示のたびにではなく、アップロードのときに済ませるようにしたためです。',
+    );
+  });
+
+  it('短い行しかないときは、折り返しとみなさない（画面の右端がどこか分からない）', () => {
+    expect(reflow(['  確認しました。', '  問題ありません。'])).toBe('確認しました。\n問題ありません。');
+    expect(reflow(['  Done.', '  All 42 tests pass.'])).toBe('Done.\nAll 42 tests pass.');
+  });
+
+  it('数字だけの行を、ページ番号として取り除かない', () => {
+    const pasted = ['  テストの件数は次のとおりです。', '  265', '  すべて通っています。'];
+    expect(reflow(pasted)).toBe('テストの件数は次のとおりです。\n265\nすべて通っています。');
+  });
+
+  it('字下げされたコードは、行ごとに残し、字下げも残す', () => {
+    const pasted = [
+      '  次のように書き換えます。',
+      '',
+      '    function key(locale: string, path: string) {',
+      '      return locale + path;',
+      '    }',
+      '',
+      '  呼び出す側は変えなくてかまいません。',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        '次のように書き換えます。',
+        '',
+        '  function key(locale: string, path: string) {',
+        '    return locale + path;',
+        '  }',
+        '',
+        '呼び出す側は変えなくてかまいません。',
+      ].join('\n'),
+    );
+  });
+
+  it('行をつながない設定では、折り返しの改行も残す', () => {
+    const pasted = [
+      '  この変更で、一覧のページの表示は約2.3秒から0.4秒になりました。画像の変換を、表示の',
+      '  たびにではなく、アップロードのときに済ませるようにしたためです。',
+    ];
+    expect(reflow(pasted, { ...defaultOptions, joinLines: false })).toBe(pasted.map((row) => row.trim()).join('\n'));
+  });
+});
+
+describe('そのまま残す行', () => {
+  it('``` で囲んだコードは、長い行でもつながない（端末からのコピーでなくても）', () => {
+    const pasted = [
+      '次のコマンドを実行してください。これは紙面の都合で折り返された文章で、',
+      '行の終わりは意図した改行ではありません。',
+      '```',
+      'npm ci && npm run build && npm test -- --run tests/cache.test.ts --reporter verbose',
+      '  npm run preview',
+      '```',
+      '以上です。',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        '次のコマンドを実行してください。これは紙面の都合で折り返された文章で、行の終わりは意図した改行ではありません。',
+        '```',
+        'npm ci && npm run build && npm test -- --run tests/cache.test.ts --reporter verbose',
+        '  npm run preview',
+        '```',
+        '以上です。',
+      ].join('\n'),
+    );
+  });
+
+  it('閉じていない ``` は、囲みとして扱わない', () => {
+    expect([...preformattedRows(['```', 'a', '```', 'b', '```', 'c'])]).toEqual([]);
+    expect([...preformattedRows(['```sh', 'a', '', 'b', '```', 'c'])]).toEqual([0, 1, 3, 4]);
+  });
+
+  it('罫線の表と、| で区切った表は、行ごとに残す', () => {
+    const table = ['┌──────┬──────┐', '│ 項目 │ 結果 │', '└──────┴──────┘'];
+    expect(reflow(table)).toBe(table.join('\n'));
+    const pipes = ['| 項目   | 結果 |', '| ------ | ---- |', '| テスト | 成功 |'];
+    expect(reflow(pipes)).toBe(pipes.join('\n'));
+  });
+});
+
+describe('端末での桁数', () => {
+  it('全角は 2 桁、半角は 1 桁', () => {
+    expect(columns('abc')).toBe(3);
+    expect(columns('和文')).toBe(4);
+    expect(columns('（ア）ＡＢ')).toBe(10);
+    expect(columns('ｶﾅ')).toBe(2);
+    expect(columns('⏺ ─│')).toBe(4);
+    expect(columns('𠮷')).toBe(2);
+  });
+
+  it('結合文字と字形の選択は、桁を取らない', () => {
+    expect(charColumns('\u0301')).toBe(0);
+    expect(columns('e\u0301')).toBe(1);
+    expect(columns('✅')).toBe(2);
+    expect(columns('\u200b')).toBe(0);
+  });
+});

@@ -4,6 +4,7 @@
  */
 import { isCJK, median, textWidthEm } from './chars';
 import { isPageNumber } from './headerFooter';
+import { columns, preformattedRows, readTerminal } from './terminal';
 import type { Line, Options } from './types';
 
 const stripEnd = (s: string) => s.replace(/[\s\u3000]+$/, '');
@@ -114,9 +115,11 @@ function removeWrapSpaces(rows: string[]): { rows: string[]; wrap: number | null
 }
 
 export function linesFromText(raw: string, options: Options): { lines: Line[]; removed: number } {
-  let rows = raw.replace(/\r\n?/g, '\n').split('\n');
+  const terminal = readTerminal(raw.replace(/\r\n?/g, '\n').split('\n'));
+  const mono = terminal.mono;
+  let rows = terminal.rows;
   let wrap: number | null = null;
-  if (options.cjkSpaces === 'smart') ({ rows, wrap } = removeWrapSpaces(rows));
+  if (options.cjkSpaces === 'smart' && !mono) ({ rows, wrap } = removeWrapSpaces(rows));
 
   // 改ページ文字は、その位置でページを区切る
   const breakBefore = new Set<number>();
@@ -130,13 +133,17 @@ export function linesFromText(raw: string, options: Options): { lines: Line[]; r
   }
   rows = split;
 
-  const widths = rows.map((r) => textWidthEm(stripEnd(r)));
+  const pre = preformattedRows(rows);
+  // 端末からコピーした行は、桁数で長さを測る（全角 1 字 = 1）
+  const widths = rows.map((r) => (mono ? columns(stripEnd(r)) / 2 : textWidthEm(stripEnd(r))));
   const sorted = widths.filter((w) => w > 0).sort((a, b) => b - a);
   // 本文の行の長さ（上位 1 割あたり）
   const full = sorted.length ? sorted[Math.floor(sorted.length * 0.1)] : 0;
   // 紙面の 1 行よりずっと長い行は、すでに 1 段落が 1 行にまとまっている
   const soloOver = wrap ? Math.min(60, 1.5 * wrap) : 60;
-  const pageNumbers = options.stripHeaderFooter ? findPageNumbers(rows, widths, full) : new Set<number>();
+  // 端末の画面にページ番号はない。数字だけの行も、文章の一部として残す
+  const pageNumbers = options.stripHeaderFooter && !mono ? findPageNumbers(rows, widths, full) : new Set<number>();
+  for (const i of pre) pageNumbers.delete(i);
 
   interface Entry {
     row: number;
@@ -175,15 +182,13 @@ export function linesFromText(raw: string, options: Options): { lines: Line[]; r
 
   const lines: Line[] = entries
     .filter((e) => !dropped.has(e))
-    .map((e) => ({
-      text: e.text,
-      x0: 0,
-      x1: widths[e.row],
-      y: e.y,
-      size: 1,
-      page: e.page,
-      col: 0,
-      solo: widths[e.row] > soloOver,
-    }));
+    .map((e) => {
+      const line: Line = { text: e.text, x0: 0, x1: widths[e.row], y: e.y, size: 1, page: e.page, col: 0 };
+      if (pre.has(e.row)) return { ...line, text: stripEnd(e.text), pre: true, mono };
+      if (!mono) return { ...line, solo: widths[e.row] > soloOver };
+      // 行頭の空白は、字下げの量として位置に反映する（1 桁 = 0.5）
+      const lead = /^ */.exec(e.text)![0].length;
+      return { ...line, text: e.text.slice(lead), x0: lead / 2, mono };
+    });
   return { lines, removed: pageNumbers.size + dropped.size };
 }

@@ -33,6 +33,10 @@ export interface Line {
   solo?: boolean;
   /** 文字認識（OCR）で読み取った行 */
   ocr?: boolean;
+  /** 端末（等幅の画面）からコピーした行。x0・x1 は桁数 ÷ 2（全角 1 字 = 1）で、行頭の空白は x0 に含めてある */
+  mono?: boolean;
+  /** そのまま残す行（コードや表）。ほかの行とつながず、空白も詰めない */
+  pre?: boolean;
 }
 
 export type CjkSpaceMode = 'smart' | 'remove' | 'keep';

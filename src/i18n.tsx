@@ -133,7 +133,7 @@ const en = {
     features: [
       [
         'Joins wrapped lines',
-        'Line breaks left by the width of the page are joined. Paragraph breaks, blank lines and indents stay where the writer put them.',
+        'Line breaks left by the width of the page are joined. Paragraph breaks, blank lines and indents stay where the writer put them. It also works on text copied from a terminal, such as the output of an AI coding tool.',
       ],
       [
         'Removes headers and page numbers',
@@ -370,7 +370,7 @@ const ja: Messages = {
     features: [
       [
         '折り返しの改行をつなぐ',
-        '紙面の幅で折り返しただけの改行をつなぎます。段落の切れ目、空行、字下げはそのまま残ります。',
+        '紙面の幅で折り返しただけの改行をつなぎます。段落の切れ目、空行、字下げはそのまま残ります。ターミナルからコピーした文章（AIツールの出力など）にも使えます。',
       ],
       ['ヘッダーとページ番号を取り除く', '各ページに繰り返し出る行を取り除き、ページをまたいで続く文をつなぎます。'],
       [

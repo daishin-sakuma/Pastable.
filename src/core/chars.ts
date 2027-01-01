@@ -109,6 +109,17 @@ export function markerKind(s: string): MarkerKind {
   return null;
 }
 
+/** Markdown の箇条書きの印（- や 1. と、それを描き直した •）。端末では、続きの行がこの幅だけ字下げされる */
+const HANGING_MARKER = /^(?:[-*+•◦▪‣⁃]|\d{1,3}[.)])\s+/;
+
+/**
+ * 行頭の箇条書きの印と、そのあとの空白を合わせた長さ（文字数）。
+ * 続きの行が印の幅だけ字下げされる種類の印（Markdown の箇条書き）でなければ 0。
+ */
+export function hangingMarkerLength(s: string): number {
+  return HANGING_MARKER.exec(s)?.[0].length ?? 0;
+}
+
 /**
  * 行頭の「分割できないひとかたまり」の幅 (em)。
  * 前の行の余白にこれが収まるなら、前の行は紙面の都合ではなく意図して改行されている。

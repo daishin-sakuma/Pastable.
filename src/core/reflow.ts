@@ -10,12 +10,14 @@ import {
   endsSentence,
   firstChar,
   firstTokenWidthEm,
+  hangingMarkerLength,
   isCJK,
   lastChar,
   markerKind,
   median,
   textWidthEm,
 } from './chars';
+import { charColumns, columns } from './terminal';
 import type { Line, Options, ReflowResult, SourceKind } from './types';
 
 interface WorkLine extends Line {
@@ -28,6 +30,17 @@ interface WorkLine extends Line {
   /** 中央揃えで組まれている行 */
   centered: boolean;
   group: Group;
+  /**
+   * 端末からコピーした行で、行頭の「空白で区切られたひとかたまり」の桁数。
+   * かたまりが行の終わりまで続き、次の行へ折り返しているときは、その先も合わせた桁数。
+   */
+  lead: number;
+  /** 端末からコピーした行で、前の行とのあいだ（折り返しの位置）に空白があったと分かっている */
+  spaceBefore?: boolean;
+  /** 端末からコピーした行で、この行だけが、ほかのどの行よりも長い（画面の右端を、この行の長さから決めている） */
+  sole?: boolean;
+  /** sole のうち、次の行へ文が続いていないもの（その行で段落が終わっている） */
+  longest?: boolean;
 }
 
 interface Group {
@@ -48,6 +61,8 @@ interface Group {
    * 行が端まで届いていても、折り返しではない。
    */
   unwrapped: boolean;
+  /** 和文と英字・数字のあいだに、空白を入れる書き方をしているか（端末からコピーした文章で、折り返しをつなぐときに使う） */
+  spaced: { alpha: boolean; digit: boolean; punct: boolean };
 }
 
 type Break = 'line' | 'blank' | 'auto';
@@ -280,6 +295,12 @@ export function widenSymbols(text: string): string {
 
 /** 行頭・行末の空白を取り、行頭の空白は字下げの量として位置に反映する。 */
 function normalize(line: Line, options: Options, source: SourceKind): Line | null {
+  if (line.pre) return line.text.trim() === '' ? null : line;
+  if (line.mono) {
+    // 行頭の空白は、すでに位置に反映してある
+    const mono = tidy(line.text).replace(/[\s\u3000]+$/, '');
+    return mono === '' ? null : { ...line, text: fixCjkSpaces({ ...line, text: mono }, options, source) };
+  }
   let text = tidy(line.text);
   let x0 = line.x0;
   const lead = /^[\s\u3000]+/.exec(text);
@@ -313,10 +334,11 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
         col: l.col,
         centered: false,
         unwrapped: false,
+        spaced: { alpha: false, digit: false, punct: true },
       };
       groups.set(key, g);
     }
-    const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, centered: false, group: g };
+    const w: WorkLine = { ...l, right: 0, left: 0, pitch: NaN, centered: false, group: g, lead: 0 };
     g.lines.push(w);
     work.push(w);
   }
@@ -324,7 +346,7 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
   const allPitches: number[] = [];
   for (const g of groups.values()) {
     // 折り返されていない行は、版面の幅を測る材料にしない
-    const wrapped = g.lines.filter((l) => !l.solo);
+    const wrapped = g.lines.filter((l) => !l.solo && !l.pre);
     const basis = wrapped.length ? wrapped : g.lines;
     g.right = robustRight(basis);
     g.left = modeLeft(basis);
@@ -425,7 +447,8 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     for (let i = 1; i < g.lines.length; i++) {
       const a = g.lines[i - 1];
       const b = g.lines[i];
-      if (a.solo || b.solo || b.y <= a.y || !strongCenteredPair(a, b)) continue;
+      if (a.solo || b.solo || a.mono || b.mono || a.pre || b.pre) continue;
+      if (b.y <= a.y || !strongCenteredPair(a, b)) continue;
       a.centered = true;
       b.centered = true;
     }
@@ -434,7 +457,202 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
 
   // 行ごとに改行して組まれた文章に印を付ける
   for (const g of groups.values()) g.unwrapped = isUnwrapped(g);
+
+  // 端末からコピーした行は、画面の右端（いちばん長い行の終わり）を版面の右端とする。
+  // 字下げされた行も、折り返すのは同じ右端
+  for (const g of groups.values()) {
+    const mono = g.lines.filter((l) => l.mono && !l.pre);
+    if (mono.length === 0) continue;
+    const right = Math.max(MIN_TERMINAL_COLUMNS * COL, ...mono.map((l) => l.x1));
+    const reaching = mono.filter((l) => l.x1 === right);
+    for (const l of mono) {
+      l.right = right;
+      l.left = 0;
+    }
+    // いちばん長い行が 1 つだけで、その次の行へ文が続いていない（その行で段落が終わっている）なら、
+    // その行が右端まで届いていたとは言えない
+    if (reaching.length === 1) {
+      const [longest] = reaching;
+      const next = g.lines[g.lines.indexOf(longest) + 1];
+      const wrapped =
+        next?.mono && !next.pre && next.y === longest.y + 1 && next.x0 >= longest.x0 && !markerKind(next.text);
+      longest.sole = true;
+      longest.longest = !wrapped;
+    }
+    g.unwrapped = false;
+    g.spaced = spacingHabit(mono);
+  }
+  measureLeads(work);
   return work;
+}
+
+/** 端末の 1 桁の幅（全角 1 字 = 1） */
+const COL = 0.5;
+const cols = (em: number) => Math.round(em / COL);
+
+/**
+ * 端末の幅として見込む、いちばん小さい桁数。
+ * 短い行しかないと、画面の右端がどこかは分からない。いちばん長い行を右端とすると、
+ * 短い行が 2 つ並んでいるだけでも「右端まで届いて折り返した」ことになってしまう。
+ */
+const MIN_TERMINAL_COLUMNS = 40;
+
+/** 行の終わりから画面の右端までの桁数。 */
+const monoRoom = (l: WorkLine) => cols(l.right - l.x1);
+
+/** 行が画面の右端まで埋まっているか（次の字が入る桁が残っていない）。 */
+function isFullMono(l: WorkLine, next: WorkLine): boolean {
+  const ch = firstChar(next.text);
+  return monoRoom(l) < (ch ? charColumns(ch) : 1);
+}
+
+/** 行頭の、空白で区切られたひとかたまりの桁数を測る。 */
+function measureLeads(lines: WorkLine[]): void {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!l.mono || l.pre) continue;
+    const chunk = /^\S*/.exec(l.text)![0];
+    l.lead = columns(chunk);
+    const next = lines[i + 1];
+    // かたまりが行の終わりまで続き、右端で切れて、次の行の同じ位置から続いている
+    const continued =
+      chunk.length === l.text.length &&
+      next !== undefined &&
+      next.mono &&
+      !next.pre &&
+      next.group === l.group &&
+      next.y === l.y + 1 &&
+      next.x0 === l.x0 &&
+      isFullMono(l, next);
+    if (continued) l.lead += next.lead;
+  }
+}
+
+/** かな・漢字（約物と中黒は除く） */
+const KANA_KANJI = '[\\u3040-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff]';
+
+/** 半角の句読点 */
+const ASCII_PUNCT = '[,:;!?]';
+
+/** 和文と英字・数字のあいだに、空白を入れて書いているか。 */
+function spacingHabit(lines: Line[]): { alpha: boolean; digit: boolean; punct: boolean } {
+  const count = (pattern: RegExp) => lines.reduce((n, l) => n + (l.text.match(pattern)?.length ?? 0), 0);
+  const around = (ascii: string, gap: string) =>
+    count(new RegExp(`(?<=${KANA_KANJI})${gap}(?=${ascii})|(?<=${ascii})${gap}(?=${KANA_KANJI})`, 'g'));
+  const habit = (ascii: string) => {
+    const spaced = around(ascii, ' ');
+    return spaced >= 2 && spaced >= 3 * around(ascii, '');
+  };
+  // 半角の句読点（: , など）のあとは、ふつう空白を置く。詰めて書いているところのほうが多いときだけ、詰める
+  const after = (gap: string) => count(new RegExp(`(?<=${ASCII_PUNCT})${gap}(?=${KANA_KANJI})`, 'g'));
+  return { alpha: habit('[A-Za-z]'), digit: habit('[0-9]'), punct: after(' ') >= after('') };
+}
+
+/**
+ * 行頭の、どんな道具でも途中で折り返さないひとかたまりの桁数。
+ * 開き括弧、そのあとの英数字の語（和文なら 1 字）、行頭に来られない約物（閉じ括弧や句読点）。
+ */
+function unbreakableColumns(text: string): number {
+  const unit = /^[（「『【〔《〈([]*(?:[!-~]+|.)?[、。，．）」』】〕》〉！？ー々ゃゅょっャュョッ)\]]*/u.exec(text);
+  return columns(unit ? unit[0] : '');
+}
+
+/**
+ * 前の行の残りの桁に、次の行の頭のかたまりが入ったはずか（入ったはずなら、折り返しではなく、意図した改行）。
+ * 端末で動く道具の多くは、空白で区切った語の単位で折り返す。1 行より長いかたまり（空白のない和文など）は、
+ * 右端で切って次の行へ送るが、次の行から始めたほうが切る回数が減るときは、行を改めてから始める。
+ */
+function monoFits(a: WorkLine, b: WorkLine): boolean {
+  // 和文の字のあいだでも折り返す道具では、行頭の分けられないひとかたまりが入らなければ、行が変わる
+  if (unbreakableColumns(b.text) > monoRoom(a)) return false;
+  // 語のあいだの空白に 1 桁使う
+  const room = monoRoom(a) - 1;
+  if (room <= 0) return false;
+  // 画面の右端を b の長さから決めているときは、b がどこで終わっていても「右端まで届いた」ことになり、
+  // その前の行は、どれも折り返したように見える。b よりずっと短い行（見出しなど）は、折り返しとみなさない
+  if (b.longest && a.x1 - a.x0 < 0.4 * (b.x1 - b.x0)) return true;
+  const width = cols(a.right - b.x0);
+  if (b.lead <= width) return b.lead <= room;
+  // 1 行に入らない長さの語（URL など）は、行を改めてから始める道具もある。前の行に入ったはずだとは言えない
+  if (startsWithLongWord(b)) return false;
+  // 残りが 1 字ぶんほどしかなければ、長いかたまりをそこから始めることはない（行頭に来られない字の調整と区別できない）
+  if (room < 4) return false;
+  return Math.floor((b.lead - 1) / width) >= 1 + Math.floor((b.lead - room - 1) / width);
+}
+
+/** 行頭の語が、半角の字だけでできていて（URL やパスなど）、1 行に入らない長さか。 */
+function startsWithLongWord(b: WorkLine): boolean {
+  return /^[!-~]+(?: |$)/.test(b.text) && b.lead > cols(b.right - b.x0);
+}
+
+/** 端末からコピーした行の並びで、行 a と行 b のあいだをどうするか。null ならつなぐ。 */
+function decideMono(para: Paragraph, a: WorkLine, b: WorkLine): Break | null {
+  if (a.group !== b.group || b.y <= a.y) return 'auto';
+  if (gapRatio(a, b) > 1.3) return 'blank';
+  const first = para.lines[0];
+  // 箇条書きの続きの行は、印の幅だけ字下げされる
+  const hang = columns(first.text.slice(0, hangingMarkerLength(first.text)));
+  const offset = cols(b.x0 - first.x0) - hang;
+  // 前の行がちょうど右端まで埋まって折り返すと、語のあいだの空白が次の行の頭に残ることがある
+  const spaceBefore = offset === 1;
+  const continues = offset === 0 || spaceBefore;
+  const fits = !spaceBefore && monoFits(a, b);
+  if (markerKind(b.text)) {
+    // 同じ深さの、次の項目
+    if (hang > 0 && b.x0 === first.x0) return 'line';
+    // Markdown の箇条書きの印（- や 1. のあとに空白）で始まる行は、入れ子の項目
+    if (hangingMarkerLength(b.text) > 0) return 'line';
+    // それ以外の印は、折り返した行の頭が、たまたま同じ字で始まっただけのことがある（「・」など）
+    if (!continues || fits || endsClause(a.text)) return 'line';
+  }
+  if (!continues || fits) return 'line';
+  // 空白のない半角の語（ファイルの名前など）が、前の行のすぐ下に 1 行で置かれている。
+  // 次の行の語が入らなかったように見えても、同じように並べた次の行とみなす
+  if (para.lines.length === 1 && para.before === 'line' && /^[!-~]+$/.test(a.text) && !isFullMono(a, b)) return 'line';
+  // 1 行に入らない長さの語（URL など）が、文の終わりのあとで行を改めて始まっていれば、意図した改行
+  if (startsWithLongWord(b) && endsClause(a.text)) return 'line';
+  // 和文は、字のあいだに空白を置かない（語の単位で折り返す道具でも、空白のないところでは行を変えない）。
+  // 和文どうしの境目で、右端まで余裕があるのに行が変わっていれば、意図した改行
+  const room = monoRoom(a);
+  const betweenWide = !spaceBefore && isCJK(lastChar(a.text)) && isCJK(firstChar(b.text));
+  if (betweenWide && room >= 5 && unbreakableColumns(b.text) <= room) return 'line';
+  // 画面の右端を a の長さから決めているときは、a が右端まで届いていたとは言い切れない。
+  // 文が終わり、次の行が和文で始まっていれば、意図した改行とみなす
+  if (betweenWide && a.sole && /[。！？][」』）】〕》〉]*$/.test(a.text)) return 'line';
+  b.spaceBefore = spaceBefore;
+  return null;
+}
+
+/** 端末からコピーした行をつなぐ。 */
+function joinMono(body: string, a: WorkLine, b: WorkLine): string {
+  const la = lastChar(body);
+  const fb = firstChar(b.text);
+  if (la === '\u00ad') return body.slice(0, -1) + b.text;
+  if (b.spaceBefore) return body + ' ' + b.text;
+  const wideA = isCJK(la);
+  const wideB = isCJK(fb);
+  if (wideA || wideB) {
+    if (wideA && wideB) return body + b.text;
+    // 和文と英数字の境目。折り返しの位置にあった空白は消えているので、その文章の書き方に合わせる
+    const [wide, ascii] = wideA ? [la, fb] : [fb, la];
+    if (!wide || !ascii || !new RegExp(KANA_KANJI).test(wide)) return body + b.text;
+    const { spaced } = a.group;
+    let habit: boolean;
+    if (/[0-9]/.test(ascii)) habit = spaced.digit;
+    // 半角の句読点のあとに和文が続くところ。行が右端まで埋まっていれば、語の途中で切れただけかもしれない
+    else if (new RegExp(ASCII_PUNCT).test(ascii)) habit = wideB && spaced.punct && !isFullMono(a, b);
+    // 英字と、そのほかの半角の記号（パスの / や括弧など）
+    else habit = /[!-~]/.test(ascii) && spaced.alpha;
+    return habit ? body + ' ' + b.text : body + b.text;
+  }
+  if (/\S[\u2013\u2014/]$/.test(body)) return body + b.text;
+  // 端末は、折り返しのためにハイフンを足さない。行末のハイフンは、もとからある
+  if (/[A-Za-z0-9][-\u2010]$/.test(body)) return body + b.text;
+  // 1 行に入らない長さの語（URL など）は、右端で切られる。行が右端まで埋まっていて、
+  // 前後を合わせると 1 行より長ければ、語の途中
+  const word = columns(/\S*$/.exec(a.text)![0]) + b.lead;
+  if (isFullMono(a, b) && word > cols(a.right - b.x0)) return body + b.text;
+  return body + ' ' + b.text;
 }
 
 /**
@@ -444,7 +662,10 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
  */
 function isUnwrapped(g: Group): boolean {
   if (g.lines.length < 3) return false;
-  const text = g.lines.map((l) => l.text).join('');
+  const text = g.lines
+    .filter((l) => !l.pre)
+    .map((l) => l.text)
+    .join('');
   if (!isMostlyCJK(text) || /[。．]/.test(text)) return false;
   const width = Math.max(...g.lines.map((l) => l.x1)) - Math.min(...g.lines.map((l) => l.x0));
   // 短い行は、右寄せで右端に届いていることがある（「敬白」「以上」など）。折り返しの手がかりにしない。
@@ -493,6 +714,13 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
   const marker = markerKind(b.text);
   const startsList = marker === 'bullet' || (marker === 'number' && (endsClause(a.text) || short));
   const sameFlow = a.group === b.group && b.y > a.y;
+
+  // コードや表の行は、前後の行とつながない
+  if (a.pre || b.pre) {
+    if (!sameFlow) return 'auto';
+    return gapRatio(a, b) > 1.3 ? 'blank' : 'line';
+  }
+  if (a.mono && b.mono) return decideMono(para, a, b);
 
   if (a.solo || b.solo) {
     if (!sameFlow) return 'auto';
@@ -588,6 +816,12 @@ function joinText(a: string, b: string, options: Options): string {
 function indentPrefix(para: Paragraph, options: Options): string {
   if (!options.keepIndent) return '';
   const first = para.lines[0];
+  if (first.pre) return '';
+  if (first.mono) {
+    // 端末からコピーした文章では、入れ子の箇条書きや引用の字下げを、そのまま残す
+    const indent = cols(first.x0);
+    return indent >= 2 ? ' '.repeat(indent) : '';
+  }
   // 箇条書きは、印が段落の始まりを示している。本文より右から始まっていても、字下げは付けない。
   if (markerKind(first.text) === 'bullet') return '';
   // 中央揃えの行の左の空きは、字下げではない
@@ -636,7 +870,10 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
   let text = '';
   for (const para of paragraphs) {
     let body = '';
-    for (const l of para.lines) body = joinText(body, l.text, options);
+    para.lines.forEach((l, i) => {
+      const prev = para.lines[i - 1];
+      body = prev?.mono && l.mono ? joinMono(body, prev, l) : joinText(body, l.text, options);
+    });
     const br = para.before === 'auto' ? autoBreak : para.before;
     if (br !== null) text += br === 'blank' && options.keepBlankLines ? '\n\n' : '\n';
     if (options.wideSymbols && para.lines[0].ocr) body = widenSymbols(body);
