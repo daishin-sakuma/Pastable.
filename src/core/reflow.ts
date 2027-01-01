@@ -20,6 +20,7 @@ import {
   spacingHabit,
   textWidthEm,
 } from './chars';
+import { markdownRow, markdownRule } from './table';
 import { charColumns, columns } from './terminal';
 import type { Line, Options, ReflowResult, SourceKind } from './types';
 
@@ -232,6 +233,15 @@ function fixCjkSpaces(line: Line, options: Options, source: SourceKind): string 
   }
   const perSpace = ((line.x1 - line.x0) / line.size - natural) / Math.max(1, spaces);
   return source === 'text' || perSpace < 0.3 ? removeCjkSpaces(text) : text;
+}
+
+/**
+ * 画像から読み取った表の 1 行を書き出す。Markdown の表にしない設定では、セルをタブで区切る。
+ */
+function tableRow(cells: string[], head: boolean, options: Options, ocr: boolean): string {
+  const texts = options.wideSymbols && ocr ? cells.map(widenSymbols) : cells;
+  if (!options.markdownTables) return texts.join('\t');
+  return markdownRow(texts) + (head ? `\n${markdownRule(texts.length)}` : '');
 }
 
 /**
@@ -729,6 +739,8 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
 
   // コードや表の行は、前後の行とつながない
   if (a.pre || b.pre) {
+    // 画像から読み取った表は、前後の文章と空行で分ける（Markdown の表として読めるように）
+    if (!a.cells !== !b.cells) return 'blank';
     if (!sameFlow) return 'auto';
     return gapRatio(a, b) > 1.3 ? 'blank' : 'line';
   }
@@ -887,7 +899,9 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
     });
     const br = para.before === 'auto' ? autoBreak : para.before;
     if (br !== null) text += br === 'blank' && options.keepBlankLines ? '\n\n' : '\n';
-    if (options.wideSymbols && para.lines[0].ocr) body = widenSymbols(body);
+    const [first] = para.lines;
+    if (first.cells) body = tableRow(first.cells, first.head === true, options, first.ocr === true);
+    else if (options.wideSymbols && first.ocr) body = widenSymbols(body);
     text += indentPrefix(para, options) + body;
   }
   stats.paragraphs = paragraphs.length;

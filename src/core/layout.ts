@@ -62,7 +62,13 @@ function clusterRows(runs: Run[]): Row[] {
     const deduped: Run[] = [];
     for (const r of sortedRuns) {
       const prev = deduped[deduped.length - 1];
-      if (prev && !isBlank(r.str) && prev.str === r.str && Math.abs(prev.x - r.x) < 0.2 * r.size && Math.abs(prev.y - r.y) < 0.2 * r.size) {
+      if (
+        prev &&
+        !isBlank(r.str) &&
+        prev.str === r.str &&
+        Math.abs(prev.x - r.x) < 0.2 * r.size &&
+        Math.abs(prev.y - r.y) < 0.2 * r.size
+      ) {
         continue;
       }
       deduped.push(r);
@@ -245,10 +251,27 @@ function lineFromRow(row: Row, page: number, col: number, ocr: boolean): Line | 
 
 /** 1 ページ分の文字列片を、読む順に並んだ行にする。 */
 export function layoutPage(input: PageInput, page: number): Line[] {
-  const runs = input.runs.filter((r) => r.str !== '' && r.size > 0 && Number.isFinite(r.x) && Number.isFinite(r.y));
-  if (runs.length === 0) return [];
+  const all = input.runs.filter((r) => r.str !== '' && r.size > 0 && Number.isFinite(r.x) && Number.isFinite(r.y));
+  const ocr = input.ocr === true;
+  // そのまま残す行（表の行）は、ほかの文字列片とまとめずに、あとで読む順のところに差し込む
+  const fixed = all.filter((r) => r.pre).sort((a, b) => a.y - b.y);
+  const asLine = (r: Run, col: number): Line => ({
+    text: r.str,
+    x0: r.x,
+    x1: r.x + r.w,
+    y: r.y,
+    size: r.size,
+    page,
+    col,
+    pre: true,
+    ...(r.cells && { cells: r.cells }),
+    ...(r.head && { head: true }),
+    ...(ocr && { ocr }),
+  });
+  const runs = all.filter((r) => !r.pre);
+  if (runs.length === 0) return fixed.map((r) => asLine(r, 0));
   const rows = clusterRows(runs);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return fixed.map((r) => asLine(r, 0));
   const em = median(rows.map((r) => r.size));
   const groups = splitColumns(buildSegments(rows), em);
 
@@ -256,9 +279,25 @@ export function layoutPage(input: PageInput, page: number): Line[] {
   groups.forEach((group, col) => {
     const groupRows = clusterRows(group.flatMap((s) => s.runs));
     for (const row of groupRows) {
-      const line = lineFromRow(row, page, col, input.ocr === true);
+      const line = lineFromRow(row, page, col, ocr);
       if (line) lines.push(line);
     }
   });
+  for (const r of fixed) {
+    // 横に重なりのいちばん大きい段に入れる（段組のない紙面では、段は 1 つ）
+    const overlap = (group: Seg[]) =>
+      Math.min(r.x + r.w, Math.max(...group.map((s) => s.x1))) - Math.max(r.x, Math.min(...group.map((s) => s.x0)));
+    let col = 0;
+    groups.forEach((group, i) => {
+      if (overlap(group) > overlap(groups[col])) col = i;
+    });
+    // その段の、この行より下にある最初の行の前。なければ、その段の最後
+    let at = lines.findIndex((l) => l.col === col && l.y > r.y);
+    if (at < 0) {
+      at = lines.findIndex((l) => l.col > col);
+      if (at < 0) at = lines.length;
+    }
+    lines.splice(at, 0, asLine(r, col));
+  }
   return lines;
 }

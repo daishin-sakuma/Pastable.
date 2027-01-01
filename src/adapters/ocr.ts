@@ -6,11 +6,15 @@
 import type { Worker } from 'tesseract.js';
 import { firstChar, isCJK, lastChar, median } from '../core/chars';
 import { HEADER_ZONE } from '../core/headerFooter';
+import { fixOcrText } from '../core/reflow';
+import { joinCellLines, markdownRow } from '../core/table';
 import type { PageInput, Run } from '../core/types';
 import { abortable, UnavailableError } from '../errors';
 import { fitScale } from './canvas';
 import type { ReadLine } from './ndl/pipeline';
+import type { Table } from './tables';
 import { guessVertical, invertDarkRegions } from './preprocess';
+import { findTables } from './tables';
 import type { Region } from './preprocess';
 
 interface Bbox {
@@ -262,7 +266,9 @@ function sureChars(lines: OcrLine[]): number {
  * 縦書きの紙面は、横書きと同じ形に置き換える（rotateVerticalLines）。
  * 紙面の向きと違う向きの行（縦書きの紙面にある横書きの見出しなど）は、それぞれ独立した段落として本文の前後に置く。
  */
-export function pageFromNdlLines(lines: ReadLine[], width: number, height: number, unit = 1): PageInput {
+export function pageFromNdlLines(read: ReadLine[], width: number, height: number, unit = 1): PageInput {
+  // 表のセルの中の行は、表としてまとめて、あとで足す
+  const lines = read.filter((l) => !l.cell);
   const weight = (l: ReadLine) => l.segments.reduce((n, s) => n + Array.from(s.text).length, 0);
   const total = lines.reduce((n, l) => n + weight(l), 0);
   const vertical = lines.filter((l) => l.vertical).reduce((n, l) => n + weight(l), 0) > total / 2;
@@ -313,7 +319,153 @@ export function pageFromNdlLines(lines: ReadLine[], width: number, height: numbe
   } else if (!main.length) {
     main.push(...stray.map(toOcr));
   }
-  return { width: pageWidth / unit, height: pageHeight / unit, runs: runsFromOcrLines(main, unit), ocr: true };
+  const runs = runsFromOcrLines(main, unit);
+  const cells = read.filter((l) => l.cell);
+  runs.push(...tableRuns(tablesFromNdlLines(cells), main, vertical, unit));
+  return { width: pageWidth / unit, height: pageHeight / unit, runs, ocr: true };
+}
+
+/** 読み取った表。rows は、行ごと・セルごとの文字列 */
+interface ReadTable {
+  /** 表の中の字のある範囲 */
+  box: Bbox;
+  rows: string[][];
+}
+
+/** NDLOCR-Lite で読んだ、表のセルの中の行を、表ごとにまとめる。 */
+function tablesFromNdlLines(cells: ReadLine[]): ReadTable[] {
+  const groups = new Map<number, ReadLine[]>();
+  for (const line of cells) groups.set(line.cell!.table, [...(groups.get(line.cell!.table) ?? []), line]);
+  return [...groups.values()].map((group) => {
+    const { rows, columns } = group[0].cell!;
+    const grid = Array.from({ length: rows }, () => Array.from({ length: columns }, (): ReadLine[] => []));
+    for (const line of group) grid[line.cell!.row][line.cell!.column].push(line);
+    return {
+      box: union(group.map((l) => l.box)),
+      rows: grid.map((row) =>
+        row.map((cell) => {
+          const inOrder = cell.sort((a, b) => a.box.y0 - b.box.y0);
+          return fixOcrText(joinCellLines(inOrder.map((l) => l.segments.map((s) => s.text).join(' '))));
+        }),
+      ),
+    };
+  });
+}
+
+const union = (boxes: Bbox[]): Bbox => ({
+  x0: Math.min(...boxes.map((b) => b.x0)),
+  y0: Math.min(...boxes.map((b) => b.y0)),
+  x1: Math.max(...boxes.map((b) => b.x1)),
+  y1: Math.max(...boxes.map((b) => b.y1)),
+});
+
+/**
+ * 読み取った表を、文字列片にする。表の 1 行が、そのまま残す 1 つの文字列片になる。
+ * 表は、紙面の中でのもとの位置に置く。縦書きの紙面では、本文を横書きの形に置き換えてあるので、本文のあとに置く。
+ */
+function tableRuns(tables: ReadTable[], main: OcrLine[], vertical: boolean, unit: number): Run[] {
+  if (tables.length === 0) return [];
+  const heights = main.length
+    ? main.map((l) => l.bbox.y1 - l.bbox.y0)
+    : tables.map((t) => (t.box.y1 - t.box.y0) / t.rows.length);
+  const em = median(heights);
+  let below = main.length ? Math.max(...main.map((l) => l.bbox.y1)) + 3 * em : 0;
+  const left = main.length ? Math.min(...main.map((l) => l.bbox.x0)) : 0;
+  const runs: Run[] = [];
+  for (const table of [...tables].sort((a, b) => a.box.y0 - b.box.y0)) {
+    // 表の行は、行間を詰めて、もとの表の高さの中に収める（行のあいだに空行が入らず、下に続く文章より前に来るように）
+    const pitch = vertical ? em : Math.min(em, (table.box.y1 - table.box.y0) / table.rows.length);
+    const x = vertical ? left : table.box.x0;
+    const y = vertical ? below : table.box.y0;
+    table.rows.forEach((row, i) => {
+      const str = markdownRow(row);
+      runs.push({
+        str,
+        x: x / unit,
+        y: (y + (i + 1) * pitch) / unit,
+        w: (Array.from(str).length * em * 0.6) / unit,
+        size: em / unit,
+        pre: true,
+        cells: row,
+        ...(i === 0 && { head: true }),
+      });
+    });
+    below += (table.rows.length + 3) * em;
+  }
+  return runs;
+}
+
+/** 読み取った行（Tesseract）の文字列。和文の字のあいだの空白は詰める。 */
+const lineText = (line: OcrLine) =>
+  line.words
+    .map((w) => w.text.trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(new RegExp(`(?<=${CJK_CHAR}) (?=${CJK_CHAR})`, 'g'), '');
+const CJK_CHAR = '[\\u3000-\\u30ff\\u3400-\\u9fff\\uff00-\\uffef]';
+
+/**
+ * Tesseract で読んだ行から、罫線で囲まれた表の中のものを取り出して、表としてまとめる。
+ * 紙面全体の認識は、となりのセルの字を 1 つの行として読むので、読めた語を位置でセルに割り振る。
+ * セルの枠をまたいで読まれた語のあるセルと、語が 1 つも割り振られなかったセルは、そのセルだけを切り出して読み直す。
+ */
+export async function takeTables(
+  lines: OcrLine[],
+  tables: Table[],
+  reread: (box: Bbox) => Promise<OcrLine[]>,
+): Promise<{ lines: OcrLine[]; tables: ReadTable[] }> {
+  if (tables.length === 0) return { lines, tables: [] };
+  const inside = (box: Bbox, outer: Bbox) => {
+    const x = (box.x0 + box.x1) / 2;
+    const y = (box.y0 + box.y1) / 2;
+    return x >= outer.x0 && x <= outer.x1 && y >= outer.y0 && y <= outer.y1;
+  };
+  const words = lines.flatMap((l) => l.words).filter((w) => w.text.trim());
+  const read: ReadTable[] = [];
+  for (const table of tables) {
+    const rows = Array.from({ length: table.rows }, () => Array<string>(table.columns).fill(''));
+    const inked: Bbox[] = [];
+    for (const cell of table.cells) {
+      if (cell.lines.length === 0) continue;
+      inked.push(...cell.lines);
+      const own = words.filter((w) => inside(w.bbox, cell.box));
+      // 枠をまたいでいる語（となりのセルの字とつながって読まれたもの）
+      const slack = 0.25 * (cell.lines[0].y1 - cell.lines[0].y0);
+      const crossing = words.some(
+        (w) =>
+          w.bbox.y0 < cell.box.y1 &&
+          w.bbox.y1 > cell.box.y0 &&
+          w.bbox.x0 < cell.box.x1 &&
+          w.bbox.x1 > cell.box.x0 &&
+          (w.bbox.x0 < cell.box.x0 - slack || w.bbox.x1 > cell.box.x1 + slack),
+      );
+      let texts: string[];
+      if (own.length === 0 || crossing) {
+        texts = (await reread(cell.box)).map(lineText);
+      } else {
+        // セルの中の行（字のある高さ）ごとに、左から並べる
+        const byLine = cell.lines.map((): OcrWord[] => []);
+        for (const word of own) {
+          const y = (word.bbox.y0 + word.bbox.y1) / 2;
+          const distance = (box: Bbox) => (y < box.y0 ? box.y0 - y : y > box.y1 ? y - box.y1 : 0);
+          let at = 0;
+          cell.lines.forEach((box, i) => {
+            if (distance(box) < distance(cell.lines[at])) at = i;
+          });
+          byLine[at].push(word);
+        }
+        texts = byLine.map((ws) => lineText({ bbox: cell.box, words: ws.sort((a, b) => a.bbox.x0 - b.bbox.x0) }));
+      }
+      rows[cell.row][cell.column] = joinCellLines(texts);
+    }
+    if (inked.length) read.push({ box: union(inked), rows });
+  }
+  // 表の中の行は、本文から外す（語の単位で外す。行が表の外まで続いていることがあるため）
+  const outside = lines
+    .map((line) => ({ ...line, words: line.words.filter((w) => !tables.some((t) => inside(w.bbox, t.box))) }))
+    .filter((line) => line.words.length > 0)
+    .map((line) => ({ ...line, bbox: union(line.words.map((w) => w.bbox)) }));
+  return { lines: outside, tables: read };
 }
 
 /** 単語をつないで 1 つの文字列にする。和文どうしは詰め、それ以外は空白で区切る。 */
@@ -419,6 +571,8 @@ export type OcrReader = (langs: string[], rectangle?: { left: number; top: numbe
 /** 読み取った結果。座標は読む向きにそろえてある（縦書きは左へ 90 度回した座標）。 */
 interface Reading {
   lines: OcrLine[];
+  /** 罫線で囲まれた表（lines には含めない） */
+  tables: ReadTable[];
   width: number;
   height: number;
   /** はっきり読めた字の数 */
@@ -440,12 +594,21 @@ export async function readPage(
   unit = 1,
   /** 欧文だけの紙面だと分かっているとき。はじめから英語だけで読む。 */
   latin = false,
+  /** 画像から、罫線で囲まれた表を探すもの（em は、読み取った行の高さ） */
+  findTablesIn?: (em: number) => Table[],
 ): Promise<PageInput> {
-  const reading = (raw: OcrLine[], lines: OcrLine[], width: number, height: number): Reading => ({
+  const reading = (
+    raw: OcrLine[],
+    lines: OcrLine[],
+    width: number,
+    height: number,
+    tables: ReadTable[] = [],
+  ): Reading => ({
     lines,
+    tables,
     width,
     height,
-    sure: sureChars(lines),
+    sure: sureChars(lines) + tables.reduce((n, t) => n + t.rows.flat().join('').length, 0),
     total: charCount(raw.flatMap((l) => l.words)),
   });
 
@@ -463,7 +626,14 @@ export async function readPage(
       const rectangle = { left: region.x0, top: region.y0, width: region.x1 - region.x0, height: region.y1 - region.y0 };
       lines = mergeRegionLines(lines, region, await read(langs, rectangle));
     }
-    return reading(raw, cleanOcrLines(lines, size.width), size.width, size.height);
+    const cleaned = cleanOcrLines(lines, size.width);
+    if (!findTablesIn || cleaned.length === 0) return reading(raw, cleaned, size.width, size.height);
+    // 罫線で囲まれた表は、セルごとにまとめる
+    const found = findTablesIn(median(cleaned.map((l) => l.bbox.y1 - l.bbox.y0)));
+    const reread = (box: Bbox) =>
+      read(langs, { left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 });
+    const taken = await takeTables(cleaned, found, reread);
+    return reading(raw, taken.lines, size.width, size.height, taken.tables);
   };
   const vertical = async (): Promise<Reading> => {
     const raw = await read(VERTICAL_LANGS);
@@ -478,7 +648,9 @@ export async function readPage(
     const other = direction.vertical ? await horizontal() : await vertical();
     if (other.sure > best.sure) best = other;
   }
-  return { width: best.width / unit, height: best.height / unit, runs: runsFromOcrLines(best.lines, unit), ocr: true };
+  const runs = runsFromOcrLines(best.lines, unit);
+  runs.push(...tableRuns(best.tables, best.lines, false, unit));
+  return { width: best.width / unit, height: best.height / unit, runs, ocr: true };
 }
 
 /**
@@ -572,12 +744,14 @@ export async function recognize(
     // 濃い地に白抜きの文字は、白地に黒い文字へ直してから認識する
     let regions: Region[] = [];
     let direction = { vertical: false, possible: false };
+    let findTablesIn: ((em: number) => Table[]) | undefined;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
       regions = invertDarkRegions(pixels);
       if (regions.length) ctx.putImageData(pixels, 0, 0);
       if (ndlFailed) direction = guessVertical(pixels);
+      findTablesIn = (em) => findTables(pixels.data, canvas.width, canvas.height, em);
     }
     const read: OcrReader = async (langs, rectangle) => {
       // 一部分だけの認識し直しでは、進みぐあいを巻き戻さない
@@ -589,7 +763,7 @@ export async function recognize(
         progressListener = listener;
       }
     };
-    return await readPage(read, canvas, regions, direction, unit, latin);
+    return await readPage(read, canvas, regions, direction, unit, latin, findTablesIn);
   } finally {
     signal?.removeEventListener('abort', stop);
     progressListener = null;

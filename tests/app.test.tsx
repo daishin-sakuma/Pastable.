@@ -89,7 +89,7 @@ describe('画面', () => {
       'Remove headers and page numbers',
       'Rejoin words split across lines',
       'Full-width symbols in scanned Japanese',
-      'Turn box-drawn tables into Markdown',
+      'Turn ruled tables into Markdown',
     ]);
     // 折り返しをつながない設定にすると、行ごとの改行がそのまま残る
     const join = () => screen.getByRole('switch', { name: 'Join wrapped lines' });

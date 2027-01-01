@@ -3,7 +3,9 @@
  * 行の検出（DEIMv2）と、行ごとの文字認識（PARSeq）の 2 段階になっている。
  * ここには計算の手順だけを置き、推論の実行と画像の描画は外から受け取る（ブラウザでもテストでも同じ手順を使うため）。
  */
-import { isCJK } from '../../core/chars';
+import { isCJK, median } from '../../core/chars';
+import { findTables } from '../tables';
+import type { Table } from '../tables';
 
 export interface Box {
   x0: number;
@@ -63,9 +65,26 @@ export type CreateSurface = (width: number, height: number) => Surface;
 
 const context = (surface: Surface) => surface.getContext('2d', { willReadFrequently: true }) as Context;
 
+/** 表の中での位置 */
+export interface CellPosition {
+  /** その画像の中の、何番目の表か */
+  table: number;
+  row: number;
+  column: number;
+  /** 表の行と列の数 */
+  rows: number;
+  columns: number;
+}
+
 /** 見つかった行 */
 export interface DetectedLine {
   box: Box;
+  /** 表のセルの中の行 */
+  cell?: CellPosition;
+  /** 表の中の、1〜3 字ほどの短い行 */
+  short?: boolean;
+  /** 表の中の、まるい 1 字（文字認識は「○」を数字の 0 と読むので、読んだあとで直す） */
+  round?: boolean;
   /** 見つけた確からしさ（0〜1） */
   score: number;
   /** 字数の目安から選んだ、最初に試す認識モデル */
@@ -77,6 +96,8 @@ export interface DetectedLine {
 /** 読み取った行 */
 export interface ReadLine {
   box: Box;
+  /** 表のセルの中の行 */
+  cell?: CellPosition;
   vertical: boolean;
   score: number;
   /** 読み取りの確からしさ（0〜1） */
@@ -740,6 +761,205 @@ export interface ReadOptions {
   checkpoint?: () => Promise<void> | void;
 }
 
+/** これより幅の狭い行（高さに対する比）は、短い行（1〜3 字ほど）として扱う */
+const SHORT = 2.6;
+/** 表の中の短い行で、読み取りの確からしさがこれより低いものは、となりの行と並べて読み直す */
+const SURE = 0.95;
+
+/** 表の中の行を読んだ結果 */
+interface CellRead {
+  line: DetectedLine;
+  text: string;
+  confidence: number;
+  /** lines の中の位置。読み取れなかったものとして捨てたときは -1 */
+  at: number;
+}
+
+/**
+ * 表の中の短い行を、確かに読めた行と並べて読み直す。
+ * 文字認識のモデルは、1〜2 字だけの行をよく読み違える（まわりに字がないと、字の大きさや上下の位置が分からないため。
+ * 「/」を「-」、「×」を「x」と読むなど）。同じ行に並ぶとなりのセルの字を左に置いて 1 つの行として読ませ、
+ * 読み取った並びから、左に置いた字を除いた残りを採る。
+ */
+async function rereadDoubtful(
+  image: unknown,
+  height: number,
+  reads: CellRead[],
+  lines: ReadLine[],
+  engine: Engine,
+  options: ReadOptions,
+): Promise<void> {
+  const sure = reads.filter((r) => r.at >= 0 && r.confidence >= SURE && count(r.text) >= 2 && count(r.text) <= 12);
+  for (const read of reads) {
+    if (!read.line.short || (read.at >= 0 && read.confidence >= SURE)) continue;
+    // 並べる相手を変えて、2 回まで読む
+    const results: Reread[] = [];
+    for (const beside of contextsFor(read.line, sure)) {
+      await options.checkpoint?.();
+      const result = await readBeside(image, height, beside, read.line, engine, options.createSurface);
+      if (result) results.push(result);
+      if (results.length === 2 || (result && (result.confidence >= 0.9 || result.text === read.text))) break;
+    }
+    const result = settle(read.at >= 0 ? read : null, results);
+    if (!result) continue;
+    const { box, score, cell } = read.line;
+    const entry = { box, segments: [{ box, text: result.text }], vertical: false, score, cell, ...result };
+    if (read.at >= 0) lines[read.at] = entry;
+    else read.at = lines.push(entry) - 1;
+    read.text = result.text;
+    read.confidence = result.confidence;
+  }
+}
+
+interface Reread {
+  text: string;
+  confidence: number;
+}
+
+/**
+ * そのまま読んだ結果と、並べて読んだ結果（2 つまで）から、採るものを決める。そのまま読んだ結果のままでよければ null。
+ * 並べて読んだほうが、字の大きさや位置が分かるぶん確か。2 つが食い違うときは、そのまま読んだ結果と合うほうを採る。
+ */
+export function settle(plain: Reread | null, results: Reread[]): Reread | null {
+  const [first, second] = results;
+  if (!first) return null;
+  if (first.text === plain?.text) return null;
+  if (first.confidence >= 0.9 || second?.text === first.text) return first;
+  if (!second) return first.confidence >= 0.6 ? first : null;
+  if (second.text === plain?.text) return null;
+  const better = second.confidence > first.confidence ? second : first;
+  return better.confidence >= 0.6 ? better : null;
+}
+
+interface Beside {
+  line: DetectedLine;
+  text: string;
+  /** 読み直す行と、上下の位置がそろっている（同じ行に並んでいる） */
+  aligned: boolean;
+}
+
+/**
+ * 並べて読むための行を、よいものから順に選ぶ（3 つまで）。
+ * 同じセルのすぐ上の行（折り返す前の、もとは左に続いていた字）がいちばんよく、
+ * 次が同じ行に並ぶとなりのセルの行、その次が同じ表の近くの行。
+ */
+export function contextsFor(line: DetectedLine, sure: { line: DetectedLine; text: string }[]): Beside[] {
+  const { cell, box } = line;
+  const middle = (box.y0 + box.y1) / 2;
+  const center = (b: Box) => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  const distance = (b: Box) => Math.hypot(center(b)[0] - center(box)[0], center(b)[1] - center(box)[1]);
+  const inCell = (r: (typeof sure)[number]) => r.line.cell!.row === cell!.row && r.line.cell!.column === cell!.column;
+  const rank = (r: (typeof sure)[number]) => {
+    if (inCell(r) && r.line.box.y1 <= middle) return 0;
+    return !inCell(r) && r.line.box.y0 <= middle && r.line.box.y1 >= middle ? 1 : 2;
+  };
+  return sure
+    .filter((r) => r.line !== line && r.line.cell?.table === cell?.table)
+    .sort((p, q) => rank(p) - rank(q) || distance(p.line.box) - distance(q.line.box))
+    .slice(0, 3)
+    .map((r) => ({ line: r.line, text: r.text, aligned: rank(r) === 1 }));
+}
+
+/** beside の行の右に line を並べて読み、line のぶんの読み取りを返す。並べて読めなかったときは null。 */
+async function readBeside(
+  image: unknown,
+  height: number,
+  beside: Beside,
+  line: DetectedLine,
+  engine: Engine,
+  createSurface: CreateSurface,
+): Promise<{ text: string; confidence: number } | null> {
+  const a = beside.line.box;
+  const b = line.box;
+  // 上下の位置がそろっているときは、同じ高さの範囲を切り出す。そうでなければ、それぞれの行のまんなかをそろえる
+  let tall = Math.max(a.y1 - a.y0, b.y1 - b.y0);
+  let top = (box: Box) => Math.round((box.y0 + box.y1 - tall) / 2);
+  if (beside.aligned) {
+    const y0 = Math.min(a.y0, b.y0);
+    tall = Math.max(a.y1, b.y1) - y0;
+    top = () => y0;
+  }
+  const widths = [a.x1 - a.x0, b.x1 - b.x0];
+  const surface = createSurface(widths[0] + widths[1], tall);
+  const ctx = context(surface);
+  // 画像の外にはみ出すぶんは、地の色で埋める
+  const [red, green, blue] = Array.from(context(image as Surface).getImageData(b.x0, b.y0, 1, 1).data);
+  ctx.fillStyle = `rgb(${red},${green},${blue})`;
+  ctx.fillRect(0, 0, widths[0] + widths[1], tall);
+  [a, b].forEach((box, i) => {
+    const y0 = Math.max(0, top(box));
+    const y1 = Math.min(height, top(box) + tall);
+    ctx.drawImage(image as never, box.x0, y0, widths[i], y1 - y0, i * widths[0], y0 - top(box), widths[i], y1 - y0);
+  });
+  const whole = { x0: 0, y0: 0, x1: widths[0] + widths[1], y1: tall };
+  const reading = await createReader(surface, engine, createSurface).read(whole, 30);
+  return afterPrefix(reading.chars, beside.text);
+}
+
+/** 読み取った字の並びから、先頭の prefix を除いた残り。先頭が prefix でなければ null（空白の有無は問わない）。 */
+export function afterPrefix(chars: Char[], prefix: string): { text: string; confidence: number } | null {
+  let at = 0;
+  for (const ch of prefix.replace(/\s+/g, '')) {
+    while (chars[at]?.ch === ' ') at++;
+    if (chars[at]?.ch !== ch) return null;
+    at++;
+  }
+  const rest = chars.slice(at);
+  const solid = rest.filter((c) => c.ch !== ' ');
+  if (solid.length === 0) return null;
+  return {
+    text: rest
+      .map((c) => c.ch)
+      .join('')
+      .trim(),
+    confidence: solid.reduce((sum, c) => sum + c.p, 0) / solid.length,
+  };
+}
+
+/**
+ * 表の中の行を、セルごとに切り出した行に置き換える。
+ * 行を見つけるモデルは、表の中では、となりのセルの文字や上下の行を 1 つの行にまとめたり、短い行を見落としたりするため。
+ */
+export function withTableLines(found: DetectedLine[], tables: Table[], em: number): DetectedLine[] {
+  if (tables.length === 0) return found;
+  const inside = (line: DetectedLine) => {
+    const x = (line.box.x0 + line.box.x1) / 2;
+    const y = (line.box.y0 + line.box.y1) / 2;
+    return tables.some(({ box }) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1);
+  };
+  const lines = found.filter((line) => !inside(line));
+  const pad = Math.max(2, Math.round(0.12 * em));
+  tables.forEach((table, index) => {
+    for (const cell of table.cells) {
+      for (const ink of cell.lines) {
+        const width = ink.x1 - ink.x0;
+        const tall = ink.y1 - ink.y0;
+        // 字のまわりに余白をつける。短い行は、左右を広めにとる（字が行の端まで詰まっていると、読み違えやすい）
+        const height = tall + 2 * pad;
+        const short = width < SHORT * height;
+        const extra = short ? Math.round(0.25 * height) : pad;
+        const chars = (2 * width) / tall;
+        lines.push({
+          box: {
+            x0: Math.max(cell.box.x0, ink.x0 - extra),
+            y0: Math.max(cell.box.y0, ink.y0 - pad),
+            x1: Math.min(cell.box.x1, ink.x1 + extra),
+            y1: Math.min(cell.box.y1, ink.y1 + pad),
+          },
+          ...(short && { short }),
+          // まるい 1 字（「○」）。数字の 0 は縦に長い
+          ...(width >= 0.88 * tall && width <= 1.15 * tall && width >= 0.5 * em && { round: true }),
+          score: 1,
+          tier: chars <= 25 ? 30 : chars <= 45 ? 50 : 100,
+          title: false,
+          cell: { table: index, row: cell.row, column: cell.column, rows: table.rows, columns: table.columns },
+        });
+      }
+    }
+  });
+  return lines;
+}
+
 /** 様子を見るために最初に読む行の数 */
 const SAMPLE = 6;
 
@@ -765,9 +985,19 @@ export async function readLines(
     await engine.prepare();
     await options.checkpoint?.();
   }
-  const detected = linesFromDetections(await engine.detect(input), scale, width, height);
+  const found = linesFromDetections(await engine.detect(input), scale, width, height);
+  // 罫線で囲まれた表があれば、その中は、セルごとに切り出した行を読む
+  const em = median(found.map((line) => Math.min(line.box.x1 - line.box.x0, line.box.y1 - line.box.y0)));
+  // 縦書きの紙面の表は、セルの中も縦書きのことが多く、行を切り出せないので、扱わない
+  const upright = found.filter((line) => isVertical(line.box)).length * 2 > found.length;
+  const tables =
+    found.length && !upright
+      ? findTables(context(source).getImageData(0, 0, width, height).data, width, height, em)
+      : [];
+  const detected = withTableLines(found, tables, em);
   const reader = createReader(image, engine, options.createSurface);
   const lines: ReadLine[] = [];
+  const reads: CellRead[] = [];
   // 長い行から読む（最初の数行で紙面のようすを確かめるので、手がかりの多い行を先にする）
   const order = [...detected].sort((a, b) => longer(b.box) - longer(a.box));
   for (let i = 0; i < order.length; i++) {
@@ -779,13 +1009,38 @@ export async function readLines(
     // 飾りや図を行として拾ったものは、読み取りの確からしさが低い
     const junk = !text || whole.confidence < 0.5 || (line.score < 0.5 && whole.confidence < 0.9);
     if (!junk) {
-      const read = await readInPieces(image, line, trimmed(whole), reader, options.createSurface);
+      const read = line.short
+        ? { box: line.box, segments: [{ box: line.box, text }] }
+        : await readInPieces(image, line, trimmed(whole), reader, options.createSurface);
       // 縦か横かは、見つけたときの箱で決める（箇条書きの印のぶん箱を広げても変わらないように）
-      lines.push({ ...read, vertical: isVertical(line.box), score: line.score, confidence: whole.confidence });
+      const vertical = !line.cell && isVertical(line.box);
+      lines.push({
+        ...read,
+        vertical,
+        score: line.score,
+        confidence: whole.confidence,
+        ...(line.cell && { cell: line.cell }),
+      });
     }
+    if (line.cell) reads.push({ line, text, confidence: whole.confidence, at: junk ? -1 : lines.length - 1 });
     if (i + 1 === Math.min(SAMPLE, order.length) && options.proceed) {
       if (!options.proceed(lines.map((l) => l.segments.map((s) => s.text).join(' ')))) return null;
     }
+  }
+  await rereadDoubtful(image, height, reads, lines, engine, options);
+  // 文字認識は、まるを数字の 0、ばつを英字の x と読むことがある
+  const marked = new Set<number>();
+  for (const { line, at } of reads) {
+    const segment = line.round && at >= 0 ? lines[at].segments[0] : null;
+    if (segment && /^[0OoＯ〇○]$/.test(segment.text)) {
+      segment.text = '○';
+      marked.add(line.cell!.table);
+    }
+  }
+  for (const { line, at } of reads) {
+    // まるのある表の、x だけのセルは、ばつ
+    const segment = at >= 0 && line.short && marked.has(line.cell!.table) ? lines[at].segments[0] : null;
+    if (segment && /^[xX]$/.test(segment.text)) segment.text = '×';
   }
   options.onProgress?.(order.length, order.length);
   return lines;

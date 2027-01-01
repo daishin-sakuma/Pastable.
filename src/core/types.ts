@@ -9,6 +9,12 @@ export interface Run {
   w: number;
   /** 文字サイズ（1em の長さ） */
   size: number;
+  /** それだけで 1 行になり、そのまま残すもの（画像から読み取った表の 1 行。str は Markdown の表の形） */
+  pre?: boolean;
+  /** 表の 1 行の、セルごとの文字列 */
+  cells?: string[];
+  /** 表の見出しの行 */
+  head?: boolean;
 }
 
 export interface PageInput {
@@ -37,6 +43,10 @@ export interface Line {
   mono?: boolean;
   /** そのまま残す行（コードや表）。ほかの行とつながず、空白も詰めない */
   pre?: boolean;
+  /** 画像から読み取った表の 1 行の、セルごとの文字列（書き出す形は、設定に合わせて最後に決める） */
+  cells?: string[];
+  /** 表の見出しの行 */
+  head?: boolean;
 }
 
 export type CjkSpaceMode = 'smart' | 'remove' | 'keep';

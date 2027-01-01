@@ -68,7 +68,7 @@ const en = {
   stripHeaderFooter: 'Remove headers and page numbers',
   dehyphenate: 'Rejoin words split across lines',
   wideSymbols: 'Full-width symbols in scanned Japanese',
-  markdownTables: 'Turn box-drawn tables into Markdown',
+  markdownTables: 'Turn ruled tables into Markdown',
   cjkSpaces: 'Spaces between Japanese characters',
   cjkSmart: 'Auto',
   cjkRemove: 'Remove',
@@ -800,6 +800,10 @@ const ocr: Record<Lang, TopicMessages> = {
         ],
         shared(en, 'Does it read Japanese'),
         [
+          'Can it read tables?',
+          'Yes, when the table is drawn with ruled lines. Each cell is read on its own and the table is written out as a Markdown table. Turn off “Turn ruled tables into Markdown” in the settings to get the cells separated by tabs instead. Tables without ruled lines, and tables with merged cells, are read as ordinary lines of text.',
+        ],
+        [
           'Which images can it read?',
           'PNG, JPEG, GIF, WebP and BMP images, and PDFs. Screenshots can be pasted straight in with ⌘V (Ctrl+V).',
         ],
@@ -869,6 +873,10 @@ const ocr: Record<Lang, TopicMessages> = {
           'いいえ。文字認識はブラウザの中で行います。画像や読み取った文章がサーバーに送信されることはありません。',
         ],
         shared(ja, '縦書きの文章も'),
+        [
+          '表は読み取れますか？',
+          '罫線で囲まれた表は、セルごとに読み取って、Markdownの表にします。設定の「罫線の表をMarkdownの表にする」を切ると、セルをタブで区切ります。罫線のない表や、セルが結合された表は、ふつうの文章として読み取ります。',
+        ],
         [
           'どんな画像を読み込めますか？',
           'PNG・JPEG・GIF・WebP・BMPの画像と、PDFです。スクリーンショットは、⌘V（Ctrl+V）でそのまま貼り付けられます。',

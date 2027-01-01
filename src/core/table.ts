@@ -115,6 +115,32 @@ function looksLikeSeparateRows(rows: Row[], cols: Column[]): boolean {
 
 const escapeCell = (text: string) => text.replace(/\|/g, '\\|');
 
+/** Markdown の表の 1 行 */
+export const markdownRow = (cells: string[], indent = '') =>
+  `${indent}|${cells.map((cell) => (cell === '' ? ' ' : ` ${escapeCell(cell)} `)).join('|')}|`;
+
+/** Markdown の表の、見出しの下の区切り */
+export const markdownRule = (columns: number, indent = '') => markdownRow(Array<string>(columns).fill('---'), indent);
+
+/** Markdown の表にする。最初の行を見出しにする。 */
+export function markdownTable(rows: string[][], indent = ''): string[] {
+  const [head, ...body] = rows;
+  return [markdownRow(head, indent), markdownRule(head.length, indent), ...body.map((row) => markdownRow(row, indent))];
+}
+
+/**
+ * セルの中の行をつなぐ（行の位置しか手がかりがないとき。画像から読み取った表）。
+ * 和文どうし、和文と英数字のあいだは詰め、英数字どうしは空白で区切る。
+ */
+export function joinCellLines(lines: string[]): string {
+  let body = '';
+  for (const text of lines.map((line) => line.trim()).filter(Boolean)) {
+    const glue = body === '' || isCJK(Array.from(body).at(-1)) || isCJK(Array.from(text)[0]) ? '' : ' ';
+    body += glue + text;
+  }
+  return body;
+}
+
 /** ひとまとまりの行（罫線とセルの行が、空行なしで続いたもの）を表として読む。表でなければ null。 */
 function readTable(block: string[], habit: SpacingHabit, keepIndent: boolean): string[] | null {
   const texts = block.map((row) => row.trim());
@@ -170,10 +196,7 @@ function readTable(block: string[], habit: SpacingHabit, keepIndent: boolean): s
     ruled && !looksLikeSeparateRows(rows, cols) ? [merge(rows)] : rows.map((row) => merge([row])),
   );
 
-  const indent = keepIndent ? /^\s*/.exec(block[0])![0] : '';
-  const line = (cells: string[]) =>
-    `${indent}|${cells.map((cell) => (cell === '' ? ' ' : ` ${escapeCell(cell)} `)).join('|')}|`;
-  return [line(merge(head)), line(cols.map(() => '---')), ...records.map(line)];
+  return markdownTable([merge(head), ...records], keepIndent ? /^\s*/.exec(block[0])![0] : '');
 }
 
 /**
