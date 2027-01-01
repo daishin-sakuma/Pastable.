@@ -68,6 +68,7 @@ const en = {
   stripHeaderFooter: 'Remove headers and page numbers',
   dehyphenate: 'Rejoin words split across lines',
   wideSymbols: 'Full-width symbols in scanned Japanese',
+  markdownTables: 'Turn box-drawn tables into Markdown',
   cjkSpaces: 'Spaces between Japanese characters',
   cjkSmart: 'Auto',
   cjkRemove: 'Remove',
@@ -198,7 +199,7 @@ const en = {
       ],
       [
         'Does it work on text copied from a terminal or an AI CLI?',
-        'Yes. Paste text copied from Claude Code, Codex CLI, Gemini CLI or another tool that runs in a terminal, and the line breaks and indents added by the width of the window are removed. Tables and code are left as they are.',
+        'Yes. Paste text copied from Claude Code, Codex CLI, Gemini CLI or another tool that runs in a terminal, and the line breaks and indents added by the width of the window are removed. Tables drawn with box characters are turned back into Markdown tables, and code is left as it is.',
       ],
       [
         'Does it read Japanese and vertical text?',
@@ -320,6 +321,7 @@ const ja: Messages = {
   stripHeaderFooter: 'ヘッダーとページ番号を取り除く',
   dehyphenate: '行末で分かれた英単語をつなぐ',
   wideSymbols: '画像から読んだ記号を全角にする',
+  markdownTables: '罫線の表をMarkdownの表にする',
   cjkSpaces: '日本語の文字間の半角スペース',
   cjkSmart: '自動',
   cjkRemove: '取り除く',
@@ -439,7 +441,7 @@ const ja: Messages = {
       ],
       [
         'ターミナルやAIのCLIからコピーした文章にも使えますか？',
-        'はい。Claude Code、Codex CLI、Gemini CLIなど、ターミナルで動くツールの出力をコピーして貼り付けると、画面の幅で折り返された改行と行頭の空白を取り除きます。表とコードはそのまま残ります。',
+        'はい。Claude Code、Codex CLI、Gemini CLIなど、ターミナルで動くツールの出力をコピーして貼り付けると、画面の幅で折り返された改行と行頭の空白を取り除きます。罫線で描かれた表はMarkdownの表に戻し、コードはそのまま残します。',
       ],
       [
         '縦書きの文章も読めますか？',
@@ -535,7 +537,7 @@ const terminal: Record<Lang, TopicMessages> = {
       heading: 'Remove the line breaks a terminal adds to copied text',
       lead: [
         'AI tools that run in a terminal, such as Claude Code, Codex CLI and Gemini CLI, wrap their answers to the width of the window. Copy that text, and every line ends in a break and starts with the spaces that indented it.',
-        'Pastable. joins the breaks that only come from the width of the window, and removes the indent and the marker in front of the answer (such as ⏺). Paragraphs, lists, tables and code stay as they are, so there is less to fix by hand after pasting.',
+        'Pastable. joins the breaks that only come from the width of the window, and removes the indent and the marker in front of the answer (such as ⏺). Paragraphs, lists and code stay as they are, and tables drawn with box characters are turned back into Markdown tables, so there is less to fix by hand after pasting.',
       ],
       demo: {
         label: 'Example: text copied from a terminal, before and after cleaning up',
@@ -568,7 +570,7 @@ const terminal: Record<Lang, TopicMessages> = {
         ],
         [
           'Answers with tables and code',
-          'Tables drawn with box characters or pipes and code inside ``` fences are kept as they are, indents included.',
+          'Tables drawn with box characters are turned back into Markdown tables, and the lines wrapped inside each cell are joined. Code inside ``` fences is kept as it is, indents included.',
         ],
       ],
       nav: [
@@ -596,7 +598,11 @@ const terminal: Record<Lang, TopicMessages> = {
           'A list item continues on a line indented by the width of its marker',
           'Joined to the item. Nested items stay separate and keep their indent.',
         ],
-        ['A table drawn with box characters or pipes, or code inside ``` fences', 'Left exactly as it is.'],
+        [
+          'A table drawn with box characters (┌─┬─┐)',
+          'Rewritten as a Markdown table. Lines wrapped inside a cell are joined.',
+        ],
+        ['A table written with pipes (|), or code inside ``` fences', 'Left exactly as it is.'],
         [
           'Spaces at the start of every line, and the marker in front of an answer (such as ⏺)',
           'The indent shared by all lines and the marker are removed. Deeper indents, as in code or a quote, are kept.',
@@ -616,8 +622,8 @@ const terminal: Record<Lang, TopicMessages> = {
           'For a whole answer, try the /copy command in Claude Code, which copies the last response to the clipboard. Pastable. is for everything else: part of an answer, text selected with the mouse, something you have already copied, or the output of another tool.',
         ],
         [
-          'Are tables and code left alone?',
-          'Yes. Tables drawn with box characters (such as ┌─┐) or pipes (|) and code inside ``` fences are kept exactly as they are. Code without fences is also kept line by line where most lines end in a semicolon or a brace. Long lines of other code that reach the right edge can be mistaken for prose and joined.',
+          'What happens to tables and code?',
+          'A table drawn with box characters (such as ┌─┐) is rewritten as a Markdown table, and the lines wrapped inside each cell are joined. It becomes a table again wherever Markdown is read, and stays readable as plain text. To keep the table as it was drawn, turn this off in the settings. Tables written with pipes (|) and code inside ``` fences are kept exactly as they are. Code without fences is also kept line by line where most lines end in a semicolon or a brace. Long lines of other code that reach the right edge can be mistaken for prose and joined.',
         ],
         [
           'Is the text I paste sent anywhere?',
@@ -634,14 +640,14 @@ const terminal: Record<Lang, TopicMessages> = {
   ja: {
     title: 'Pastable. — Claude CodeなどAIのCLIのコピペの改行を削除',
     description:
-      'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章の、折り返しの改行と行頭の空白を取り除く無料の整形ツール。表とコードはそのまま。文章は送信されません。',
+      'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章の、折り返しの改行と行頭の空白を取り除く無料の整形ツール。表とコードもくずれません。文章は送信されません。',
     tagline: 'ターミナルやAIのCLIからコピーした文章から、余計な改行や空白を取り除きます。',
     inputPlaceholder: 'ターミナルからコピーした文章を貼り付けるか、PDFや画像をドロップしてください。',
     about: {
       heading: 'ターミナルからのコピペで入る余計な改行を、きれいに取り除く',
       lead: [
         'Claude Code、Codex CLI、Gemini CLIのようにターミナルで動くAIのツールは、回答を画面の幅に合わせて折り返して表示します。それをコピーすると、行の終わりごとに改行が入り、行の頭には字下げの空白が付いてきます。',
-        'Pastable.は、画面の幅で折り返しただけの改行をつなぎ、行頭の空白と、回答の頭に付く印（⏺など）を取り除きます。段落、箇条書き、表、コードはそのまま残るので、貼り付けたあとの手直しが少なくて済みます。',
+        'Pastable.は、画面の幅で折り返しただけの改行をつなぎ、行頭の空白と、回答の頭に付く印（⏺など）を取り除きます。段落、箇条書き、コードはそのまま残り、罫線で描かれた表はMarkdownの表に戻るので、貼り付けたあとの手直しが少なくて済みます。',
       ],
       demo: {
         label: '整形の例：ターミナルからコピーした文章と、整えたあとの文章',
@@ -674,7 +680,7 @@ const terminal: Record<Lang, TopicMessages> = {
         ],
         [
           '表やコードが混ざっているとき',
-          '罫線や縦線で描かれた表と、```で囲まれたコードは、行をつながずにそのまま残します。字下げもくずれません。',
+          '罫線で描かれた表は、セルの中の折り返しをつないで、Markdownの表に戻します。```で囲まれたコードは、行をつながずにそのまま残します。字下げもくずれません。',
         ],
       ],
       nav: ['Claude Code、Codex CLI、Gemini CLIなどの出力を貼り付けるとき', 'ターミナルからコピーした文章を整える'],
@@ -692,7 +698,8 @@ const terminal: Record<Lang, TopicMessages> = {
           '箇条書きの続きの行が、記号の幅だけ字下げされている',
           'その項目につなぎます。入れ子の項目は、字下げを残して分けます。',
         ],
-        ['罫線や縦線で描かれた表、```で囲まれたコード', '行をつながずに、そのまま残します。'],
+        ['罫線（┌─┬─┐）で描かれた表', 'Markdownの表に書き直します。セルの中で折り返された行は、つなぎます。'],
+        ['縦線（|）で書かれた表、```で囲まれたコード', '行をつながずに、そのまま残します。'],
         [
           'すべての行の頭にある空白と、回答の頭に付く印（⏺など）',
           '全体に共通する字下げと印を取り除きます。コードや引用のような、ほかより深い字下げは残します。',
@@ -713,7 +720,7 @@ const terminal: Record<Lang, TopicMessages> = {
         ],
         [
           '表やコードはくずれませんか？',
-          '罫線（┌─┐など）や縦線（|）で描かれた表と、```で囲まれたコードは、手を加えずにそのまま残します。囲まれていないコードも、セミコロンや波かっこで終わる行が多いところは、行をつなぎません。それ以外のコードで、右端まで届く長い行が続くところは、文章と見分けられずにつながることがあります。',
+          '罫線（┌─┐など）で描かれた表は、セルの中の折り返しをつないで、Markdownの表に書き直します。Markdownを読める場所ではそのまま表になり、ふつうの文章として貼っても読める形です。描かれた形のまま残したいときは、設定で切り替えられます。縦線（|）で書かれた表と、```で囲まれたコードは、手を加えずにそのまま残します。囲まれていないコードも、セミコロンや波かっこで終わる行が多いところは、行をつなぎません。それ以外のコードで、右端まで届く長い行が続くところは、文章と見分けられずにつながることがあります。',
         ],
         [
           '貼り付けた文章は、どこかに送信されますか？',

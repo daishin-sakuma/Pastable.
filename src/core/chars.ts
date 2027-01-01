@@ -149,3 +149,34 @@ export function median(values: number[]): number {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
+
+/** かな・漢字（約物と中黒は除く）。正規表現の、文字の集まりとして使う */
+export const KANA_KANJI = '[\\u3040-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff]';
+
+/** 半角の句読点（正規表現の、文字の集まりとして使う） */
+export const ASCII_PUNCT = '[,:;!?]';
+
+/** 和文と英字・数字・半角の句読点のあいだに、空白を入れて書いているか */
+export interface SpacingHabit {
+  alpha: boolean;
+  digit: boolean;
+  punct: boolean;
+}
+
+/**
+ * その文章が、和文と英字・数字のあいだに空白を入れて書かれているかを数える。
+ * @param lenient 空白を入れているところのほうが多ければ、数が少なくても、入れて書いているとみなす
+ */
+export function spacingHabit(rows: string[], lenient = false): SpacingHabit {
+  const count = (pattern: RegExp) => rows.reduce((n, row) => n + (row.match(pattern)?.length ?? 0), 0);
+  const around = (ascii: string, gap: string) =>
+    count(new RegExp(`(?<=${KANA_KANJI})${gap}(?=${ascii})|(?<=${ascii})${gap}(?=${KANA_KANJI})`, 'g'));
+  const habit = (ascii: string) => {
+    const spaced = around(ascii, ' ');
+    if (lenient) return spaced > around(ascii, '');
+    return spaced >= 2 && spaced >= 3 * around(ascii, '');
+  };
+  // 半角の句読点（: , など）のあとは、ふつう空白を置く。詰めて書いているところのほうが多いときだけ、詰める
+  const after = (gap: string) => count(new RegExp(`(?<=${ASCII_PUNCT})${gap}(?=${KANA_KANJI})`, 'g'));
+  return { alpha: habit('[A-Za-z]'), digit: habit('[0-9]'), punct: after(' ') >= after('') };
+}

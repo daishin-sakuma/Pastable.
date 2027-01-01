@@ -35,7 +35,7 @@ describe('文言', () => {
     }
   });
 
-  it('サンプルは、折り返しをつなぎ、項目と表をそのまま残した文章になる', () => {
+  it('サンプルは、折り返しをつなぎ、項目を残し、罫線の表を Markdown の表に戻した文章になる', () => {
     expect(reflowText(samples.terminal, defaultOptions).text).toBe(
       [
         'テストが落ちていた原因は、キャッシュのキーにロケールが入っていなかったことです。そのため、ある言語で作った応答が、別の言語のリクエストに返されることがありました。',
@@ -45,12 +45,10 @@ describe('文言', () => {
         '1. キーの先頭にロケールを足しました（src/cache/key.ts）。古いキャッシュは読まれなくなり、期限が来ると消えます。',
         '2. 英語と日本語で同じページを描き、それぞれの言語で返ることを確かめるテストを足しました。',
         '',
-        '┌────────────┬──────────┐',
-        '│ テスト     │ 結果     │',
-        '├────────────┼──────────┤',
-        '│ 変更の前   │ 失敗     │',
-        '│ 変更のあと │ 成功     │',
-        '└────────────┴──────────┘',
+        '| テスト | 結果 |',
+        '| --- | --- |',
+        '| 変更の前 | 失敗 |',
+        '| 変更のあと | 成功 |',
         '',
         '確かめるには、npm testを実行してください。',
       ].join('\n'),
@@ -188,7 +186,7 @@ describe('ページ', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
     expect(input('Original text').value).toBe(samples.terminal);
-    expect(input('Cleaned-up text').value).toContain('│ 変更の前   │ 失敗     │');
+    expect(input('Cleaned-up text').value).toContain('| 変更の前 | 失敗 |');
     expect(input('Cleaned-up text').value).not.toContain('⏺');
   });
 

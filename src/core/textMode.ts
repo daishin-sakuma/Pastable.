@@ -4,6 +4,7 @@
  */
 import { isCJK, median, textWidthEm } from './chars';
 import { isPageNumber } from './headerFooter';
+import { restoreTables } from './table';
 import { columns, preformattedRows, readTerminal } from './terminal';
 import type { Line, Options } from './types';
 
@@ -117,7 +118,8 @@ function removeWrapSpaces(rows: string[]): { rows: string[]; wrap: number | null
 export function linesFromText(raw: string, options: Options): { lines: Line[]; removed: number } {
   const terminal = readTerminal(raw.replace(/\r\n?/g, '\n').split('\n'));
   const mono = terminal.mono;
-  let rows = terminal.rows;
+  // 端末からのコピーと分かっていれば、共通の字下げは取り除いてある。残っている字下げは、箇条書きの中の表のもの
+  let rows = options.markdownTables ? restoreTables(terminal.rows, mono) : terminal.rows;
   let wrap: number | null = null;
   if (options.cjkSpaces === 'smart' && !mono) ({ rows, wrap } = removeWrapSpaces(rows));
 

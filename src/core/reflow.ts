@@ -11,10 +11,13 @@ import {
   firstChar,
   firstTokenWidthEm,
   hangingMarkerLength,
+  ASCII_PUNCT,
   isCJK,
+  KANA_KANJI,
   lastChar,
   markerKind,
   median,
+  spacingHabit,
   textWidthEm,
 } from './chars';
 import { charColumns, columns } from './terminal';
@@ -483,7 +486,7 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
       longest.longest = !wrapped;
     }
     g.unwrapped = false;
-    g.spaced = spacingHabit(mono);
+    g.spaced = spacingHabit(mono.map((l) => l.text));
     markCode(mono);
   }
   measureLeads(work);
@@ -550,26 +553,6 @@ function measureLeads(lines: WorkLine[]): void {
       isFullMono(l, next);
     if (continued) l.lead += next.lead;
   }
-}
-
-/** かな・漢字（約物と中黒は除く） */
-const KANA_KANJI = '[\\u3040-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff]';
-
-/** 半角の句読点 */
-const ASCII_PUNCT = '[,:;!?]';
-
-/** 和文と英字・数字のあいだに、空白を入れて書いているか。 */
-function spacingHabit(lines: Line[]): { alpha: boolean; digit: boolean; punct: boolean } {
-  const count = (pattern: RegExp) => lines.reduce((n, l) => n + (l.text.match(pattern)?.length ?? 0), 0);
-  const around = (ascii: string, gap: string) =>
-    count(new RegExp(`(?<=${KANA_KANJI})${gap}(?=${ascii})|(?<=${ascii})${gap}(?=${KANA_KANJI})`, 'g'));
-  const habit = (ascii: string) => {
-    const spaced = around(ascii, ' ');
-    return spaced >= 2 && spaced >= 3 * around(ascii, '');
-  };
-  // 半角の句読点（: , など）のあとは、ふつう空白を置く。詰めて書いているところのほうが多いときだけ、詰める
-  const after = (gap: string) => count(new RegExp(`(?<=${ASCII_PUNCT})${gap}(?=${KANA_KANJI})`, 'g'));
-  return { alpha: habit('[A-Za-z]'), digit: habit('[0-9]'), punct: after(' ') >= after('') };
 }
 
 /**

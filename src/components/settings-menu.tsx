@@ -28,6 +28,7 @@ const toggles = [
   'stripHeaderFooter',
   'dehyphenate',
   'wideSymbols',
+  'markdownTables',
 ] as const;
 
 /** いくつかの選択肢から 1 つを選ぶ、横に並んだ切り替え（shadcn の Tabs）。 */

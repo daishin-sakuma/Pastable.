@@ -61,6 +61,11 @@ export interface Options {
    * 文字認識は全角と半角を見分けられず、( ) : などを半角で返すため。
    */
   wideSymbols: boolean;
+  /**
+   * 罫線で描いた表を、Markdown の表に書き直す（セルの中の折り返しもつなぐ）。
+   * 切ると、画面に描かれた形のまま残す。
+   */
+  markdownTables: boolean;
 }
 
 export const defaultOptions: Options = {
@@ -71,6 +76,7 @@ export const defaultOptions: Options = {
   dehyphenate: true,
   cjkSpaces: 'smart',
   wideSymbols: true,
+  markdownTables: true,
 };
 
 const CJK_SPACE_MODES: readonly unknown[] = ['smart', 'remove', 'keep'] satisfies CjkSpaceMode[];
