@@ -56,5 +56,5 @@ const TERMINAL_SAMPLE = [
   '  確かめるには、npm testを実行してください。',
 ].join('\n');
 
-/** 「サンプル」を押したときに入れる文章。そのページの主題に合ったものを入れる。 */
-export const samples: Record<Topic, string> = { pdf: SAMPLE, terminal: TERMINAL_SAMPLE };
+/** 「サンプル」を押したときに入れる文章。そのページの主題に合ったものを入れる（画像のサンプルはないので、文字認識のページでは PDF のものを入れる）。 */
+export const samples: Record<Topic, string> = { pdf: SAMPLE, terminal: TERMINAL_SAMPLE, ocr: SAMPLE };

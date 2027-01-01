@@ -40,9 +40,9 @@
         if (lang !== 'en' && lang !== 'ja') {
           lang = /^ja/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'ja' : 'en';
         }
-        // / と /terminal/ は英語のページ。日本語で表示する人は、日本語のページ（/ja/ と /ja/terminal/）へ送る
+        // /、/terminal/、/ocr/ は英語のページ。日本語で表示する人は、日本語のページ（/ja/、/ja/terminal/、/ja/ocr/）へ送る
         // （送るまでのあいだ、英語の画面は出さない）
-        if (lang === 'ja' && (location.pathname === '/' || location.pathname === '/terminal/')) {
+        if (lang === 'ja' && /^\/((terminal|ocr)\/)?$/.test(location.pathname)) {
           root.style.display = 'none';
           // 利用状況の計測（src/analytics.ts）のために、もとの参照元を次のページへ渡す（送ったあとは、参照元がこのページになってしまう）。
           // 計測しないとき（止めてある、または同意を得てから計測する地域で、まだ同意がない）は、何も置かない

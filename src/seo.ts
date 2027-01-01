@@ -144,5 +144,46 @@ export function sitemap(modified: Date): string {
   ].join('\n');
 }
 
+/**
+ * AI のアシスタントや検索に向けた、このサイトのあらまし（/llms.txt。Markdown で書く取り決め）。
+ * 何をするものか、どのページが何のためのものか、画面に出している「よくある質問」を、英語でまとめる。
+ * 文言は画面と同じものを使うので、画面を直せば、ここも変わる。
+ */
+export function llms(): string {
+  const page = (lang: Lang) =>
+    topics.map((topic) => {
+      const t = messagesOf(lang, topic);
+      return `- [${t.about.nav[1]}](${urlOf(lang, topic)}): ${t.description}`;
+    });
+  const questions = new Map<string, string>();
+  for (const topic of topics)
+    for (const [question, answer] of messagesOf('en', topic).about.faq) questions.set(question, answer);
+  return [
+    `# ${APP_NAME}`,
+    '',
+    `> ${messages.en.description} ${APP_NAME} is a free, open-source web app (MIT License). Files and text are processed inside the browser and are never uploaded.`,
+    '',
+    '## Pages',
+    '',
+    ...page('en'),
+    '',
+    '## Pages in Japanese',
+    '',
+    ...page('ja'),
+    '',
+    '## What it does',
+    '',
+    ...messages.en.about.features.map(([title, body]) => `- ${title}: ${body}`),
+    '',
+    '## Questions',
+    '',
+    ...[...questions].flatMap(([question, answer]) => [`### ${question}`, '', answer, '']),
+    '## Source',
+    '',
+    `- [Source code on GitHub](${REPOSITORY})`,
+    '',
+  ].join('\n');
+}
+
 /** すべてのページの巡回を認め、サイトマップの場所を知らせる。 */
 export const robots = `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`;

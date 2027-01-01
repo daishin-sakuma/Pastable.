@@ -619,9 +619,12 @@ function decideMono(para: Paragraph, a: WorkLine, b: WorkLine): Break | null {
   // コードの行は、右端まで届いていても、次の行とつながない
   if (a.code && b.code) return 'line';
   const offset = cols(b.x0 - first.x0) - hang;
+  // 項目の続きの行を字下げせず、印と同じ位置から始める道具もある（Claude Code など）。
+  // 印で始まらない行が、印と同じ位置から始まっていれば、その項目の続きかもしれない
+  const flush = hang > 0 && !markerKind(b.text) ? cols(b.x0 - first.x0) : -1;
   // 前の行がちょうど右端まで埋まって折り返すと、語のあいだの空白が次の行の頭に残ることがある
-  const spaceBefore = offset === 1 && monoRoom(a) === 0;
-  const continues = offset === 0 || spaceBefore;
+  const spaceBefore = (offset === 1 || flush === 1) && monoRoom(a) === 0;
+  const continues = offset === 0 || flush === 0 || spaceBefore;
   const fits = !spaceBefore && monoFits(a, b);
   if (markerKind(b.text)) {
     // 同じ深さの、次の項目

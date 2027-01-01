@@ -5,7 +5,7 @@ import { faqOf } from '../src/analytics';
 import { files, pages } from '../src/entry-server';
 import { defaultOptions, reflowText } from '../src/core';
 import { messages, messagesOf } from '../src/i18n';
-import { headTags, robots, sitemap, structuredData } from '../src/seo';
+import { headTags, llms, robots, sitemap, structuredData } from '../src/seo';
 import { isPage, pathLang, pathOf, paths, pathTopic, topics, urlOf } from '../src/urls';
 
 /** タグを取り除いた、画面に出る文字。行の中の区切り（span）は語を分けないので、ブラウザと同じく、つなげて読む。 */
@@ -30,7 +30,7 @@ describe('説明のセクションの例', () => {
 
   it('例は図として出し、入力と出力の境目にロゴを置く。書き出した HTML では、境目はまんなか', () => {
     const all = pages();
-    expect(all.map((page) => page.path)).toEqual(['/', '/ja/', '/terminal/', '/ja/terminal/']);
+    expect(all.map((page) => page.path)).toEqual(['/', '/ja/', '/terminal/', '/ja/terminal/', '/ocr/', '/ja/ocr/']);
     for (const { lang, topic, body } of all) {
       const { demo } = messagesOf(lang, topic).about;
       const figure = body.match(/<figure[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/figure>/s);
@@ -61,7 +61,11 @@ describe('言語ごとの URL', () => {
   });
 
   it('端末からコピーした文章のページは、それぞれの言語のページの下の terminal/ にある', () => {
-    expect(topics).toEqual(['pdf', 'terminal']);
+    expect(topics).toEqual(['pdf', 'terminal', 'ocr']);
+    expect(pathOf('ja', 'ocr')).toBe('/ja/ocr/');
+    expect(pathTopic('/ocr/')).toBe('ocr');
+    expect(pathTopic('/ja/ocr')).toBe('ocr');
+    expect(isPage('/ja/ocr/')).toBe(true);
     expect(pathOf('en')).toBe('/');
     expect(pathOf('ja', 'pdf')).toBe('/ja/');
     expect(pathOf('en', 'terminal')).toBe('/terminal/');
@@ -89,7 +93,7 @@ describe('言語ごとの URL', () => {
 describe('<head> のタグ', () => {
   it('題・説明・正規の URL・ほかの言語のページとの対応を、言語ごとに入れる', () => {
     const ja = headTags('ja', '1.2.3');
-    expect(ja).toContain('<title>Pastable. — PDFコピペの余計な改行を消す整形ツール</title>');
+    expect(ja).toContain('<title>Pastable. — PDFコピペの余計な改行を削除する整形ツール</title>');
     expect(ja).toContain(`<meta name="description" content="${messages.ja.description}" />`);
     expect(ja).toContain('<link rel="canonical" href="https://prorsus.vercel.app/ja/" />');
     expect(ja).toContain('<link rel="alternate" hreflang="en" href="https://prorsus.vercel.app/" />');
@@ -146,7 +150,7 @@ describe('<head> のタグ', () => {
     for (const topic of topics) {
       expect(messagesOf('en', topic).title.length).toBeLessThanOrEqual(60);
       expect(messagesOf('en', topic).description.length).toBeLessThanOrEqual(150);
-      expect(messagesOf('ja', topic).title.length).toBeLessThanOrEqual(34);
+      expect(width(messagesOf('ja', topic).title)).toBeLessThanOrEqual(30);
       expect(width(messagesOf('ja', topic).description)).toBeLessThanOrEqual(95);
     }
     expect(messages.ja.description.length).toBeLessThanOrEqual(95);
@@ -257,18 +261,38 @@ describe('サイトマップと robots.txt', () => {
       '<loc>https://prorsus.vercel.app/ja/</loc>',
       '<loc>https://prorsus.vercel.app/terminal/</loc>',
       '<loc>https://prorsus.vercel.app/ja/terminal/</loc>',
+      '<loc>https://prorsus.vercel.app/ocr/</loc>',
+      '<loc>https://prorsus.vercel.app/ja/ocr/</loc>',
     ]);
-    expect(xml.match(/<lastmod>2026-12-30<\/lastmod>/g)).toHaveLength(4);
+    expect(xml.match(/<lastmod>2026-12-30<\/lastmod>/g)).toHaveLength(6);
     // 言語の対応は、同じ主題のページどうし
     expect(xml.match(/hreflang="ja" href="https:\/\/prorsus\.vercel\.app\/ja\/"/g)).toHaveLength(2);
     expect(xml.match(/hreflang="ja" href="https:\/\/prorsus\.vercel\.app\/ja\/terminal\/"/g)).toHaveLength(2);
     expect(xml.match(/hreflang="x-default" href="https:\/\/prorsus\.vercel\.app\/terminal\/"/g)).toHaveLength(2);
-    expect(xml.match(/hreflang="x-default"/g)).toHaveLength(4);
+    expect(xml.match(/hreflang="x-default"/g)).toHaveLength(6);
   });
 
   it('すべてのページの巡回を認め、サイトマップの場所を知らせる', () => {
     expect(robots).toBe('User-agent: *\nAllow: /\n\nSitemap: https://prorsus.vercel.app/sitemap.xml\n');
-    expect(Object.keys(files(new Date()))).toEqual(['sitemap.xml', 'robots.txt']);
+    expect(Object.keys(files(new Date()))).toEqual(['sitemap.xml', 'robots.txt', 'llms.txt']);
+  });
+
+  it('AI のアシスタントに向けたあらまし（llms.txt）に、どのページが何のためのものかと、よくある質問を書く', () => {
+    const text = llms();
+    expect(text.startsWith('# Pastable.\n\n> ')).toBe(true);
+    for (const topic of topics) {
+      for (const lang of ['en', 'ja'] as const) {
+        const t = messagesOf(lang, topic);
+        expect(text).toContain(`- [${t.about.nav[1]}](${urlOf(lang, topic)}): ${t.description}`);
+      }
+      // 質問と答えは、画面に出しているものと同じ
+      for (const [question, answer] of messagesOf('en', topic).about.faq) {
+        expect(text).toContain(`### ${question}\n\n${answer}\n`);
+      }
+    }
+    // 同じ質問は 1 回だけ
+    expect(text.match(/^### Is it free\?$/gm)).toHaveLength(1);
+    expect(text).toContain('(https://github.com/daishin-sakuma/Pastable.)');
   });
 });
 

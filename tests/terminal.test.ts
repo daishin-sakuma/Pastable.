@@ -585,3 +585,88 @@ describe('端末からコピーしたコード', () => {
     );
   });
 });
+
+/**
+ * 公開されている不具合の報告に貼られていた、実際に Claude Code からコピーされた文章と同じ形
+ * （文面は書き換えてある）。項目の続きの行は、字下げされずに、印と同じ位置から始まる。
+ * 画面の右端まで空白で埋まった行があり、ちょうど右端で折り返した行の次は、空白が 1 つ多い。
+ */
+describe('実際にコピーされた形', () => {
+  it('項目の続きの行が、印と同じ位置から始まっていても、その項目につなぐ', () => {
+    const pasted = [
+      '  1. Open the project in a terminal about sixty columns',
+      '   wide',
+      '  2. Ask for a short summary of the changes made to the   ',
+      '  parser this week                                        ',
+      '  3. Wait for the answer                                ',
+      '  4. Select the answer and copy it                      ',
+      '  5. Paste it into a note (or an email, or a chat)      ',
+      '  6. Result: a line break appears at every wrap point, ',
+      '  breaking each sentence into pieces  ',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        '1. Open the project in a terminal about sixty columns wide',
+        '2. Ask for a short summary of the changes made to the parser this week',
+        '3. Wait for the answer',
+        '4. Select the answer and copy it',
+        '5. Paste it into a note (or an email, or a chat)',
+        '6. Result: a line break appears at every wrap point, breaking each sentence into pieces',
+      ].join('\n'),
+    );
+  });
+
+  it('記号の項目でも同じ。短い項目は、次の行とつながない', () => {
+    const pasted = [
+      '  ## Environment',
+      '',
+      '  - OS: Windows 11',
+      '  - Terminals: the default terminal and the one built into the editor',
+      '  - Tested: setting the width by hand before starting has no effect, the',
+      '  tool reads the real width of the window and ignores the variable',
+      '',
+      '  Closing line after the list.',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        '## Environment',
+        '',
+        '- OS: Windows 11',
+        '- Terminals: the default terminal and the one built into the editor',
+        '- Tested: setting the width by hand before starting has no effect, the tool reads the real width of the window and ignores the variable',
+        '',
+        'Closing line after the list.',
+      ].join('\n'),
+    );
+  });
+
+  it('1 行目の字下げが選択から外れ、行末に空白が残っている段落', () => {
+    const pasted = [
+      'When the tool prints plain text (for example a paragraph',
+      '   for the user to paste into an email or a document),   ',
+      '  copying it from the terminal inserts a line break at    ',
+      '  every wrap. A single paragraph becomes many lines with ',
+      '  breaks at arbitrary points.',
+      '',
+      '  The workaround is to write the text to a file and copy  ',
+      '  it from there instead.  ',
+    ];
+    expect(reflow(pasted)).toBe(
+      [
+        'When the tool prints plain text (for example a paragraph for the user to paste into an email or a document), copying it from the terminal inserts a line break at every wrap. A single paragraph becomes many lines with breaks at arbitrary points.',
+        '',
+        'The workaround is to write the text to a file and copy it from there instead.',
+      ].join('\n'),
+    );
+  });
+
+  it('途中で折り返された長いコマンド', () => {
+    const pasted = [
+      'echo "this is a long command that should wrap around the terminal window to see whether',
+      '  copying and pasting works correctly with the new clipboard settings enabled"',
+    ];
+    expect(reflow(pasted)).toBe(
+      'echo "this is a long command that should wrap around the terminal window to see whether copying and pasting works correctly with the new clipboard settings enabled"',
+    );
+  });
+});

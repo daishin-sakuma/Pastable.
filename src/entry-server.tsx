@@ -3,14 +3,14 @@ import { renderToString } from 'react-dom/server';
 import App from './App';
 import { languages } from './i18n';
 import type { Lang } from './i18n';
-import { headTags, robots, sitemap } from './seo';
+import { headTags, llms, robots, sitemap } from './seo';
 import { pathOf, topics } from './urls';
 import type { Topic } from './urls';
 
 export interface Page {
   lang: Lang;
   topic: Topic;
-  /** 書き出す場所（/、/ja/、/terminal/、/ja/terminal/） */
+  /** 書き出す場所（/、/ja/、/terminal/、/ja/terminal/、/ocr/、/ja/ocr/） */
   path: string;
   /** <head> に入れるタグ */
   head: string;
@@ -32,5 +32,5 @@ export function pages(): Page[] {
 
 /** ページのほかに置くファイル。 */
 export function files(modified: Date): Record<string, string> {
-  return { 'sitemap.xml': sitemap(modified), 'robots.txt': robots };
+  return { 'sitemap.xml': sitemap(modified), 'robots.txt': robots, 'llms.txt': llms() };
 }

@@ -117,7 +117,7 @@ const en = {
     cases: [
       [
         'Before pasting into a translator or an AI assistant',
-        'Sentences broken mid-line confuse translation tools and chat assistants. Joining the lines first lets them read each sentence whole.',
+        'Sentences broken mid-line confuse translators and chat assistants such as DeepL, Google Translate and ChatGPT. Joining the lines first lets them read each sentence whole.',
       ],
       [
         'Quoting from papers and reports',
@@ -132,11 +132,8 @@ const en = {
         'Text copied from Claude Code, Codex CLI, Gemini CLI or any other terminal comes with a line break at every wrap and spaces in front of each line. Those are removed too.',
       ],
     ] as [title: string, body: string][],
-    // もう 1 つのページ（端末からコピーした文章のページ）への案内：ひとこと、リンクの文字
-    other: [
-      'Copying from Claude Code, Codex CLI, Gemini CLI or another terminal tool?',
-      'Fix text copied from a terminal',
-    ] as [text: string, link: string],
+    // ほかのページから、このページへ案内するときの言葉：どんなときのページか、リンクの文字
+    nav: ['Copying from a PDF?', 'Clean up text copied from a PDF'] as [hint: string, link: string],
     featuresTitle: 'What it does',
     features: [
       [
@@ -191,6 +188,10 @@ const en = {
         'No. Reading files and recognizing text both happen inside your browser. Your files and text are never sent to a server.',
       ],
       ['Is it free?', 'Yes. Pastable. is free, needs no account, and is open source under the MIT License.'],
+      [
+        'Why does text copied from a PDF have a line break on every line?',
+        'A PDF records where each character sits on the page, not where a paragraph ends. So every line of the page is copied with a line break at its end. Pastable. works out from the length of the lines and the space between them which breaks are only wraps, and removes those.',
+      ],
       [
         'Which files can it read?',
         'PDFs, images (PNG, JPEG, GIF, WebP and BMP) and text files. Scanned PDFs with no text layer are read with OCR. Password-protected PDFs can’t be opened.',
@@ -268,7 +269,7 @@ const en = {
 export type Messages = typeof en;
 
 const ja: Messages = {
-  title: 'Pastable. — PDFコピペの余計な改行を消す整形ツール',
+  title: 'Pastable. — PDFコピペの余計な改行を削除する整形ツール',
   description:
     'PDFやAIのCLIからコピーした文章の余計な改行や空白を取り除く、無料の整形ツール。画像やスキャンしたPDFの文字認識、縦書きにも対応。登録不要で、ファイルは送信されません。',
   tagline: 'PDFや画像の文章から、余計な改行や空白を取り除きます。',
@@ -364,7 +365,7 @@ const ja: Messages = {
     cases: [
       [
         '翻訳ツールや生成AIに貼り付けるとき',
-        '行の途中で文が切れていると、訳文や回答も不自然になります。先に改行をつないでおくと、文のまとまりが正しく伝わります。',
+        '行の途中で文が切れていると、訳文や回答も不自然になります。DeepLやGoogle翻訳、ChatGPTなどに貼り付ける前に改行をつないでおくと、文のまとまりが正しく伝わります。',
       ],
       [
         '論文や資料から書き写すとき',
@@ -379,10 +380,7 @@ const ja: Messages = {
         'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章には、画面の幅で折り返された改行と行頭の空白が付いてきます。これも取り除きます。',
       ],
     ],
-    other: [
-      'Claude Code、Codex CLI、Gemini CLIなどの出力を貼り付けるときは、こちらもどうぞ。',
-      'ターミナルからコピーした文章を整える',
-    ],
+    nav: ['PDFからコピーした文章を貼り付けるとき', 'PDFからコピーした文章を整える'],
     featuresTitle: 'できること',
     features: [
       [
@@ -430,6 +428,10 @@ const ja: Messages = {
       [
         '無料で使えますか？',
         'はい。Pastable.は無料の整形ツールで、登録も要りません。MITライセンスのオープンソースソフトウェアです。',
+      ],
+      [
+        'PDFの文章をコピーすると、なぜ行ごとに改行が入るのですか？',
+        'PDFは、文字を紙面のどこに置くかを記録した形式で、段落がどこで終わるかは記録していません。そのため、紙面の行の終わりが、すべて改行としてコピーされます。Pastable.は、行の長さや行間から、折り返しただけの改行を見分けて削除します。',
       ],
       [
         'どんなファイルを読み込めますか？',
@@ -505,12 +507,18 @@ export const messages: Record<Lang, Messages> = { en, ja };
 type TopicMessages = Pick<Messages, 'title' | 'description' | 'tagline' | 'inputPlaceholder'> & {
   about: Pick<
     Messages['about'],
-    'heading' | 'lead' | 'demo' | 'cases' | 'other' | 'steps' | 'rulesIntro' | 'rules' | 'faq'
+    'heading' | 'lead' | 'demo' | 'cases' | 'nav' | 'steps' | 'rulesIntro' | 'rules' | 'faq'
   >;
 };
 
-const FREE_EN = en.about.faq[1];
-const FREE_JA = ja.about.faq[1];
+/** 最初のページの「よくある質問」から、同じ質問と答えを使う（質問の書き出しで選ぶ）。 */
+const shared = (t: Messages, start: string) => {
+  const entry = t.about.faq.find(([question]) => question.startsWith(start));
+  if (!entry) throw new Error(`よくある質問に「${start}」で始まるものがありません`);
+  return entry;
+};
+const FREE_EN = shared(en, 'Is it free');
+const FREE_JA = shared(ja, '無料で');
 
 /**
  * 端末（AI の CLI など）からコピーした文章のページ（/terminal/ と /ja/terminal/）の文言。
@@ -518,7 +526,7 @@ const FREE_JA = ja.about.faq[1];
  */
 const terminal: Record<Lang, TopicMessages> = {
   en: {
-    title: 'Pastable. — Fix line breaks copied from a terminal or AI CLI',
+    title: 'Pastable. — Fix line breaks in text copied from Claude Code',
     description:
       'Fix text copied from Claude Code, Codex CLI, Gemini CLI or any terminal. Joins wrapped lines, keeps lists, tables and code. Free, in your browser.',
     tagline: 'Copy text from a terminal or an AI CLI without stray line breaks or indents.',
@@ -563,7 +571,10 @@ const terminal: Record<Lang, TopicMessages> = {
           'Tables drawn with box characters or pipes and code inside ``` fences are kept as they are, indents included.',
         ],
       ],
-      other: ['Copying from a PDF, a scan or a photo instead?', 'Clean up text copied from a PDF'],
+      nav: [
+        'Copying from Claude Code, Codex CLI, Gemini CLI or another terminal tool?',
+        'Fix text copied from a terminal',
+      ],
       steps: [
         'Select the text in your terminal, copy it, and paste it into the box on the left.',
         en.about.steps[1],
@@ -597,8 +608,12 @@ const terminal: Record<Lang, TopicMessages> = {
           'Text copied from AI tools that run in a terminal, such as Claude Code, Codex CLI and Gemini CLI, and other text laid out the same way. Pastable. treats a paste as terminal text when every line after the first starts with two or more spaces.',
         ],
         [
-          'Why does copying from a terminal add line breaks?',
-          'A terminal shows text on a grid of fixed-width cells. A command-line tool wraps its text to that width before showing it, so when you copy, every wrap comes along as a line break.',
+          'Why does text copied from Claude Code break in the middle of sentences?',
+          'Claude Code, like most tools that draw their own screen in a terminal, wraps each answer to the width of the window by writing real line breaks (a hard wrap). The terminal cannot tell those from the breaks the writer intended, so a copy picks up all of them, along with the spaces that indent each line.',
+        ],
+        [
+          'Can I copy from Claude Code without the line breaks in the first place?',
+          'For a whole answer, try the /copy command in Claude Code, which copies the last response to the clipboard. Pastable. is for everything else: part of an answer, text selected with the mouse, something you have already copied, or the output of another tool.',
         ],
         [
           'Are tables and code left alone?',
@@ -617,7 +632,7 @@ const terminal: Record<Lang, TopicMessages> = {
     },
   },
   ja: {
-    title: 'Pastable. — AIのCLIやターミナルのコピペの改行を消す',
+    title: 'Pastable. — Claude CodeなどAIのCLIのコピペの改行を削除',
     description:
       'Claude Code、Codex CLI、Gemini CLIなどのターミナルからコピーした文章の、折り返しの改行と行頭の空白を取り除く無料の整形ツール。表とコードはそのまま。文章は送信されません。',
     tagline: 'ターミナルやAIのCLIからコピーした文章から、余計な改行や空白を取り除きます。',
@@ -662,7 +677,7 @@ const terminal: Record<Lang, TopicMessages> = {
           '罫線や縦線で描かれた表と、```で囲まれたコードは、行をつながずにそのまま残します。字下げもくずれません。',
         ],
       ],
-      other: ['PDFや画像の文章を貼り付けるときは、こちらをどうぞ。', 'PDFからコピーした文章を整える'],
+      nav: ['Claude Code、Codex CLI、Gemini CLIなどの出力を貼り付けるとき', 'ターミナルからコピーした文章を整える'],
       steps: ['ターミナルで文章を選んでコピーし、左の「入力」に貼り付けます。', ja.about.steps[1], ja.about.steps[2]],
       rulesIntro:
         'ターミナルでは文字の幅が決まっている（全角は2桁、半角は1桁）ので、行の長さを桁数で正確に測れます。Pastable.は、いちばん長い行の終わりを画面の右端とみて、次のように判断します。',
@@ -689,8 +704,12 @@ const terminal: Record<Lang, TopicMessages> = {
           'Claude Code、Codex CLI、Gemini CLIのようにターミナルで動くAIのツールの出力と、同じ形で表示された文章に使えます。2行目からあとのすべての行が2文字以上の空白で始まっているとき、ターミナルからコピーした文章として扱います。',
         ],
         [
-          'ターミナルからコピーすると、なぜ改行が入るのですか？',
-          'ターミナルの画面は、文字を決まった幅のます目に並べて表示します。CLIは文章をその幅で折り返してから表示するので、コピーすると、折り返しの位置がすべて改行として付いてきます。',
+          'Claude Codeの出力をコピーすると、なぜ文の途中に改行が入るのですか？',
+          'Claude Codeのように、ターミナルの中に自分で画面を描くツールは、回答を画面の幅に合わせて、実際の改行を入れて折り返します。ターミナルからは、その改行と、書き手が入れた改行の区別がつきません。そのため、コピーするとすべての改行が付いてきて、行の頭には字下げの空白も入ります。',
+        ],
+        [
+          'はじめから改行を入れずにコピーする方法はありますか？',
+          '回答をまるごとコピーするなら、Claude Codeの/copyコマンドで、最後の回答をクリップボードにコピーできます。回答の一部だけを使いたいとき、マウスで選んでコピーしたとき、すでにコピーしてしまった文章、ほかのツールの出力には、Pastable.が使えます。',
         ],
         [
           '表やコードはくずれませんか？',
@@ -710,6 +729,154 @@ const terminal: Record<Lang, TopicMessages> = {
   },
 };
 
+/** 画像の文字認識のページ（/ocr/ と /ja/ocr/）の文言。改行をつなぐ決め方は、PDF のときと同じ。 */
+const ocr: Record<Lang, TopicMessages> = {
+  en: {
+    title: 'Pastable. — Free image to text OCR, with vertical Japanese',
+    description:
+      'Turn photos, screenshots and scanned PDFs into text you can copy. Free OCR for English and Japanese, including vertical text. Runs in your browser.',
+    tagline: 'Turn photos, screenshots and scanned PDFs into text you can paste.',
+    inputPlaceholder: 'Drop an image or a scanned PDF, or paste a screenshot.',
+    about: {
+      heading: 'Turn images and scans into text that pastes cleanly',
+      lead: [
+        'Text in a photo, a screenshot or a scanned PDF cannot be selected or copied. Text recognition (OCR) gets the characters out, but usually as one short line for every line of the page.',
+        'Pastable. reads the text in the image, then joins the lines that were only wrapped by the page, so you get paragraphs. It reads English and Japanese, including vertical Japanese. Images are processed inside your browser and are never uploaded.',
+      ],
+      demo: {
+        label: 'Example: lines read from an image, before and after cleaning up',
+        slider: en.about.demo.slider,
+        mono: false,
+        before: [
+          'Text in a photo or a scan cannot be',
+          'selected. Text recognition turns it',
+          'into characters, with a line break',
+          'for every line of the page.',
+          '',
+          'Joining those lines gives you',
+          'paragraphs you can paste anywhere.',
+        ],
+        after:
+          'Text in a photo or a scan cannot be selected. Text recognition turns it into characters, with a line break for every line of the page.\n\nJoining those lines gives you paragraphs you can paste anywhere.',
+      },
+      cases: [
+        [
+          'Paper documents and book pages',
+          'Turn a scan or a photo of a page into text you can edit, already shaped into paragraphs for quoting or note-taking.',
+        ],
+        [
+          'Vertical Japanese text',
+          'Pages set vertically, as in Japanese books and magazines, are read in reading order.',
+        ],
+        [
+          'Text in a screenshot',
+          'Paste a screenshot with ⌘V (Ctrl+V) to get the text out of a screen you can’t copy from.',
+        ],
+        [
+          'Scanned PDFs',
+          'Pages with no text layer are read with OCR, page by page. Pages that already have text are used as they are.',
+        ],
+      ],
+      nav: ['Getting text out of a photo, a screenshot or a scanned PDF?', 'Read the text in an image (OCR)'],
+      steps: [
+        'Drop an image or a PDF, or paste a screenshot with ⌘V (Ctrl+V). You can add several files.',
+        'When recognition finishes, the cleaned-up text appears on the right. You can edit it there.',
+        en.about.steps[2],
+      ],
+      rulesIntro:
+        'Text recognition reports where each line sits and how large it is. Pastable. uses that, just as it does for a PDF, to decide which breaks to join.',
+      rules: en.about.rules,
+      faq: [
+        [
+          'Are my images uploaded anywhere?',
+          'No. Text recognition runs inside your browser. Your images and the recognized text are never sent to a server.',
+        ],
+        shared(en, 'Does it read Japanese'),
+        [
+          'Which images can it read?',
+          'PNG, JPEG, GIF, WebP and BMP images, and PDFs. Screenshots can be pasted straight in with ⌘V (Ctrl+V).',
+        ],
+        [
+          'Which languages does it read?',
+          'English and Japanese. Japanese pages are read with NDLOCR-Lite, the model published by the National Diet Library of Japan. Pages in English only are read with Tesseract. Handwriting is not supported.',
+        ],
+        shared(en, 'Why does the first image'),
+        FREE_EN,
+      ],
+    },
+  },
+  ja: {
+    title: 'Pastable. — 画像の文字起こし（縦書き対応・無料のOCR）',
+    description:
+      '画像やスキャンしたPDFの文字を読み取り、コピーできる文章にする無料のOCRツール。日本語の縦書きにも対応。処理はブラウザの中だけで行い、画像は送信されません。登録不要。',
+    tagline: '画像やスキャンしたPDFの文字を読み取り、貼り付けやすい文章にします。',
+    inputPlaceholder: '画像やスキャンしたPDFをドロップするか、スクリーンショットを貼り付けてください。',
+    about: {
+      heading: '画像やスキャンの文字を、そのまま貼り付けられる文章に',
+      lead: [
+        '写真に写った書類、スクリーンショット、スキャンしただけのPDFは、文字を選んでコピーすることができません。文字認識（OCR）にかけても、行ごとに改行が入った、こま切れの文章になりがちです。',
+        'Pastable.は、画像の文字を読み取ったうえで、紙面の幅で折り返しただけの改行をつなぎ、段落の形に整えます。日本語は、横書きも縦書きも読み取れます。画像はブラウザの中だけで処理し、どこにも送信しません。',
+      ],
+      demo: {
+        label: '整形の例：画像から読み取ったままの行と、整えたあとの文章',
+        slider: ja.about.demo.slider,
+        mono: false,
+        before: [
+          '　写真やスキャンの文字は、選ん',
+          'でコピーすることができません。',
+          '文字認識にかけると、紙面の行ご',
+          'とに分かれた文章になります。',
+          '　改行をつないで段落の形に戻す',
+          'と、そのまま貼り付けられます。',
+        ],
+        after:
+          '　写真やスキャンの文字は、選んでコピーすることができません。文字認識にかけると、紙面の行ごとに分かれた文章になります。\n　改行をつないで段落の形に戻すと、そのまま貼り付けられます。',
+      },
+      cases: [
+        [
+          '紙の書類や本のページを文字にするとき',
+          'スキャンや写真に写った文章を、編集できる文字に変えられます。段落の形に整うので、そのまま引用やメモに使えます。',
+        ],
+        ['縦書きの資料を読み取るとき', '書籍や雑誌のような縦書きの紙面も、読む順に文章にします。'],
+        [
+          'スクリーンショットの文字を取り出すとき',
+          'コピーできない画面の文字も、スクリーンショットを⌘V（Ctrl+V）で貼り付けるだけで文字になります。',
+        ],
+        [
+          'スキャンしただけのPDFから文章を取り出すとき',
+          '文字の情報をもたないページは、ページごとに文字認識で読み取ります。文字の情報があるページは、そのまま使います。',
+        ],
+      ],
+      nav: ['写真やスクリーンショット、スキャンしたPDFの文字を取り出すとき', '画像の文字を読み取る（OCR）'],
+      steps: [
+        '画像やPDFをドロップするか、スクリーンショットを⌘V（Ctrl+V）で貼り付けます。複数のファイルも追加できます。',
+        '文字認識が終わると、右の「出力」に、整えた文章が表示されます。その場で手直しもできます。',
+        ja.about.steps[2],
+      ],
+      rulesIntro:
+        '文字認識では、読み取った行の位置と大きさが分かります。Pastable.は、PDFのときと同じように、これを手がかりに、改行をつなぐか残すかを判断します。',
+      rules: ja.about.rules,
+      faq: [
+        [
+          '画像は、どこかに送信されますか？',
+          'いいえ。文字認識はブラウザの中で行います。画像や読み取った文章がサーバーに送信されることはありません。',
+        ],
+        shared(ja, '縦書きの文章も'),
+        [
+          'どんな画像を読み込めますか？',
+          'PNG・JPEG・GIF・WebP・BMPの画像と、PDFです。スクリーンショットは、⌘V（Ctrl+V）でそのまま貼り付けられます。',
+        ],
+        [
+          '対応している言語は？',
+          '日本語と英語です。日本語の紙面は、国立国会図書館が公開しているNDLOCR-Liteで読み取ります。英語だけの紙面は、Tesseractで読み取ります。手書きの文字には対応していません。',
+        ],
+        shared(ja, 'はじめて画像を'),
+        FREE_JA,
+      ],
+    },
+  },
+};
+
 const withTopic = (base: Messages, over: TopicMessages): Messages => ({
   ...base,
   ...over,
@@ -719,6 +886,7 @@ const withTopic = (base: Messages, over: TopicMessages): Messages => ({
 const byTopic: Record<Topic, Record<Lang, Messages>> = {
   pdf: messages,
   terminal: { en: withTopic(en, terminal.en), ja: withTopic(ja, terminal.ja) },
+  ocr: { en: withTopic(en, ocr.en), ja: withTopic(ja, ocr.ja) },
 };
 
 /** その言語・その主題のページの文言。 */
@@ -750,7 +918,7 @@ export function initialLang(): Lang {
   return preferred.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
 
-/** 最初に表示する主題。アドレスで決まる（/terminal/ と /ja/terminal/ は、端末からコピーした文章のページ）。 */
+/** 最初に表示する主題。アドレスで決まる（/terminal/ は端末からコピーした文章のページ、/ocr/ は画像の文字認識のページ）。 */
 export const initialTopic = (): Topic => (typeof location === 'undefined' ? 'pdf' : pathTopic(location.pathname));
 
 const I18nContext = createContext<{
@@ -800,7 +968,7 @@ export function I18nProvider({
     }
   }, [lang, topic, t]);
 
-  // 「戻る」「進む」で、もう 1 つの主題のページへ移ったとき（下の setTopic が履歴に足したもの）
+  // 「戻る」「進む」で、ほかの主題のページへ移ったとき（下の setTopic が履歴に足したもの）
   useEffect(() => {
     const sync = () => {
       setTopicState(pathTopic(location.pathname));
@@ -811,7 +979,7 @@ export function I18nProvider({
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  /** もう 1 つの主題のページへ移る。読み込み直さずに切り替え（入力した内容を残すため）、履歴には 1 つ足す（「戻る」で戻れる）。 */
+  /** ほかの主題のページへ移る。読み込み直さずに切り替え（入力した内容を残すため）、履歴には 1 つ足す（「戻る」で戻れる）。 */
   const setTopic = (next: Topic) => {
     if (next === topic) return;
     try {

@@ -189,13 +189,14 @@ describe('画面', () => {
     render(<App />);
     const buttons = Array.from(document.querySelectorAll('header button')).map((b) => b.getAttribute('aria-label'));
     expect(buttons).toEqual(['Settings']);
-    // ページのいちばん下には、もう 1 つのページ・ライセンス・ソースコード・ほかの言語のページへのリンクがある（設定を変えるものは置かない）
+    // ページのいちばん下には、ほかの主題のページ・ライセンス・ソースコード・ほかの言語のページへのリンクがある（設定を変えるものは置かない）
     expect(document.querySelectorAll('footer [role="switch"], footer [role="tab"]')).toHaveLength(0);
     const footer = within(document.querySelector('footer') as HTMLElement);
     expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
     expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual([
       'Back to the app',
       'Fix text copied from a terminal',
+      'Read the text in an image (OCR)',
       'Source on GitHub',
       '日本語',
     ]);
@@ -255,7 +256,7 @@ describe('画面', () => {
     expect(choices('言語')[1]).toEqual(['日本語', 'true']);
     closeMenu();
     expect(document.documentElement.lang).toBe('ja');
-    expect(document.title).toBe('Pastable. — PDFコピペの余計な改行を消す整形ツール');
+    expect(document.title).toBe('Pastable. — PDFコピペの余計な改行を削除する整形ツール');
     // アドレスも日本語のページのものになる（読み込み直さないので、入力した内容は残る）
     expect(location.pathname).toBe('/ja/');
     expect(localStorage.getItem('pastable:lang')).toBe('ja');

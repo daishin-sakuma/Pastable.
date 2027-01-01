@@ -16,9 +16,9 @@ import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
 import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
-import { languages, useI18n } from '@/i18n';
+import { languages, messagesOf, useI18n } from '@/i18n';
 import { glideToTop } from '@/scroll';
-import { pathOf, REPOSITORY, TOOL_ID } from '@/urls';
+import { pathOf, REPOSITORY, TOOL_ID, topics } from '@/urls';
 import type { Topic } from '@/urls';
 
 const linkClass =
@@ -68,13 +68,15 @@ function Row({ title, children }: { title: string; children: React.ReactNode }) 
 export function About() {
   const { lang, setLang, topic, setTopic, t } = useI18n();
   const about = t.about;
-  /** もう 1 つのページ（PDF のページなら端末のページ、端末のページなら PDF のページ） */
-  const other: Topic = topic === 'pdf' ? 'terminal' : 'pdf';
-  // もう 1 つのページへ。押したときは読み込み直さずに切り替え（入力した内容を残すため）、いちばん上に戻る
-  const toOther = (event: React.MouseEvent) => {
+  /** ほかの主題のページ（PDF・端末・文字認識のうち、いま開いていないもの）と、そこへ案内する言葉 */
+  const others = topics
+    .filter((value) => value !== topic)
+    .map((value) => ({ topic: value, nav: messagesOf(lang, value).about.nav }));
+  // ほかのページへ。押したときは読み込み直さずに切り替え（入力した内容を残すため）、いちばん上に戻る
+  const toTopic = (next: Topic) => (event: React.MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    setTopic(other);
+    setTopic(next);
     glideToTop();
     document.getElementById(TOOL_ID)?.focus({ preventScroll: true });
   };
@@ -133,18 +135,22 @@ export function About() {
               </li>
             ))}
           </ul>
-          {/* もう 1 つのページへの案内 */}
-          <p className="mt-5 text-sm leading-6 text-muted-foreground">
-            {about.other[0]}{' '}
-            <a
-              className={`${linkClass} inline-flex items-center gap-1 font-medium text-foreground underline`}
-              href={pathOf(lang, other)}
-              onClick={toOther}
-            >
-              {about.other[1]}
-              <ArrowRightIcon className="size-3" aria-hidden="true" />
-            </a>
-          </p>
+          {/* ほかのページへの案内：どんなときのページか、そのページへのリンク */}
+          <ul className="mt-5 flex flex-col gap-1.5 text-sm leading-6 text-muted-foreground">
+            {others.map(({ topic: value, nav: [hint, link] }) => (
+              <li key={value}>
+                {hint}{' '}
+                <a
+                  className={`${linkClass} inline-flex items-center gap-1 font-medium text-foreground underline`}
+                  href={pathOf(lang, value)}
+                  onClick={toTopic(value)}
+                >
+                  {link}
+                  <ArrowRightIcon className="size-3" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+          </ul>
         </Row>
 
         <Row title={about.featuresTitle}>
@@ -224,9 +230,11 @@ export function About() {
             <ArrowUpIcon className="size-3" aria-hidden="true" />
             {about.back}
           </a>
-          <a className={linkClass} href={pathOf(lang, other)} onClick={toOther}>
-            {about.other[1]}
-          </a>
+          {others.map(({ topic: value, nav: [, link] }) => (
+            <a key={value} className={linkClass} href={pathOf(lang, value)} onClick={toTopic(value)}>
+              {link}
+            </a>
+          ))}
           {/* このアプリと、使っている部品・アイコン・書体のライセンス表記を開く */}
           <button ref={licenses} type="button" className={linkClass} onClick={() => setLicensesOpen(true)}>
             {t.licenses}

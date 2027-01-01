@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 端末（AI の CLI など）からコピーした文章のページ：文言、整形の例、サンプル、もう 1 つのページとの行き来。 */
+/** 主題ごとのページ（端末からコピーした文章、画像の文字認識）：文言、整形の例、サンプル、ページどうしの行き来。 */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { defaultOptions, reflowText } from '../src/core';
 import { columns } from '../src/core/terminal';
 import { messages, messagesOf } from '../src/i18n';
 import { samples } from '../src/samples';
+import { topics } from '../src/urls';
 
 /** ページのアドレスを変える（どのページを開いたかで、表示が変わる）。 */
 const visit = (path: string) => window.history.replaceState(null, '', path);
@@ -63,7 +64,7 @@ describe('文言', () => {
       expect(t.about.features).toBe(base.about.features);
       expect(t.about.analytics).toBe(base.about.analytics);
       expect(t.sample).toBe(base.sample);
-      for (const key of ['heading', 'lead', 'cases', 'steps', 'rules', 'faq', 'other'] as const) {
+      for (const key of ['heading', 'lead', 'cases', 'steps', 'rules', 'faq', 'nav'] as const) {
         expect(t.about[key]).not.toEqual(base.about[key]);
       }
       // 並べ方が同じなので、数もそろえる（2 × 2 のます目、3 つの手順）
@@ -76,8 +77,8 @@ describe('文言', () => {
         expect(t.description).toContain(name);
         expect(t.about.lead[0]).toContain(name);
         expect(t.about.faq[0][1]).toContain(name);
-        // もう 1 つのページからも、名前で案内する
-        expect(base.about.other[0]).toContain(name);
+        // ほかのページからも、名前で案内する
+        expect(t.about.nav[0]).toContain(name);
         expect(base.about.faq.some(([, answer]) => answer.includes(name))).toBe(true);
       }
     }
@@ -94,8 +95,16 @@ describe('文言', () => {
     // 例の「入力」と「出力」は、端末の画面をそのまま写したものなので、除く
     collect([rest, { ...about, demo: { ...about.demo, before: [], after: '' } }]);
     collect(messages.ja.about.cases);
-    collect(messages.ja.about.other);
+    collect(messages.ja.about.nav);
     collect(messages.ja.about.faq);
+    collect({
+      ...messagesOf('ja', 'ocr'),
+      stats: null,
+      fileInfo: null,
+      progress: null,
+      overall: null,
+      fileError: null,
+    });
     expect(texts.length).toBeGreaterThan(40);
     const japanese = '[\\u3040-\\u30ff\\u4e00-\\u9fff]';
     for (const text of texts) {
@@ -104,12 +113,65 @@ describe('文言', () => {
   });
 });
 
+describe('画像の文字認識のページの文言', () => {
+  it('整形の例の「出力」は、例の「入力」を実際に整形した結果と同じ', () => {
+    for (const lang of ['en', 'ja'] as const) {
+      const { before, after, mono } = messagesOf(lang, 'ocr').about.demo;
+      expect(mono).toBe(false);
+      expect(reflowText(before.join('\n'), defaultOptions).text).toBe(after);
+    }
+  });
+
+  it('題・説明・見出し・使いどころ・質問を差し替える。改行の決め方は、PDF のページと同じ', () => {
+    for (const lang of ['en', 'ja'] as const) {
+      const base = messages[lang];
+      const t = messagesOf(lang, 'ocr');
+      for (const key of ['heading', 'lead', 'cases', 'steps', 'faq', 'nav', 'rulesIntro'] as const) {
+        expect(t.about[key]).not.toEqual(base.about[key]);
+      }
+      expect(t.about.rules).toBe(base.about.rules);
+      expect(t.about.cases).toHaveLength(4);
+      expect(t.about.steps).toHaveLength(3);
+      // 最初のページと同じ質問は、答えも同じものを使う
+      const same = t.about.faq.filter((entry) => base.about.faq.includes(entry));
+      expect(same).toHaveLength(3);
+    }
+    expect(messagesOf('ja', 'ocr').description).toContain('縦書き');
+    expect(messagesOf('en', 'ocr').description).toContain('vertical');
+    expect(samples.ocr).toBe(samples.pdf);
+  });
+
+  it('題と説明は、どのページとも重ならない', () => {
+    for (const lang of ['en', 'ja'] as const) {
+      const all = topics.map((topic) => messagesOf(lang, topic));
+      expect(new Set(all.map((t) => t.title)).size).toBe(topics.length);
+      expect(new Set(all.map((t) => t.description)).size).toBe(topics.length);
+      expect(new Set(all.map((t) => t.about.heading)).size).toBe(topics.length);
+    }
+  });
+});
+
 describe('ページ', () => {
+  it('/ocr/ と /ja/ocr/ を開くと、画像の文字認識の題・見出し・入力欄の案内になる', () => {
+    visit('/ocr/');
+    render(<App />);
+    expect(document.title).toBe('Pastable. — Free image to text OCR, with vertical Japanese');
+    expect(heading()).toBe('Turn images and scans into text that pastes cleanly');
+    expect(input('Original text').placeholder).toBe(messagesOf('en', 'ocr').inputPlaceholder);
+    expect(location.pathname).toBe('/ocr/');
+    cleanup();
+    visit('/ja/ocr/');
+    render(<App />);
+    expect(document.title).toBe('Pastable. — 画像の文字起こし（縦書き対応・無料のOCR）');
+    expect(heading()).toBe('画像やスキャンの文字を、そのまま貼り付けられる文章に');
+    expect(screen.getByRole('link', { name: 'English' }).getAttribute('href')).toBe('/ocr/');
+  });
+
   it('/terminal/ を開くと、端末からコピーした文章の題・見出し・例・入力欄の案内になる', () => {
     visit('/terminal/');
     render(<App />);
     const t = messagesOf('en', 'terminal');
-    expect(document.title).toBe('Pastable. — Fix line breaks copied from a terminal or AI CLI');
+    expect(document.title).toBe('Pastable. — Fix line breaks in text copied from Claude Code');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(t.tagline);
     expect(heading()).toBe('Remove the line breaks a terminal adds to copied text');
     expect(screen.getByRole('figure').getAttribute('aria-label')).toBe(t.about.demo.label);
@@ -134,7 +196,7 @@ describe('ページ', () => {
     visit('/ja/terminal/');
     render(<App />);
     expect(document.documentElement.lang).toBe('ja');
-    expect(document.title).toBe('Pastable. — AIのCLIやターミナルのコピペの改行を消す');
+    expect(document.title).toBe('Pastable. — Claude CodeなどAIのCLIのコピペの改行を削除');
     expect(heading()).toBe('ターミナルからのコピペで入る余計な改行を、きれいに取り除く');
     const link = screen.getByRole('link', { name: 'English' });
     expect(link.getAttribute('href')).toBe('/terminal/');
@@ -153,13 +215,13 @@ describe('ページ', () => {
 
   it('index.html の先頭のスクリプトは、/terminal/ からも日本語のページへ送る', () => {
     const script = readFileSync('index.html', 'utf8');
-    expect(script).toContain("location.pathname === '/' || location.pathname === '/terminal/'");
+    expect(script).toContain("lang === 'ja' && /^\\/((terminal|ocr)\\/)?$/.test(location.pathname)");
     expect(script).toContain("location.replace('/ja' + location.pathname + location.search + location.hash)");
   });
 });
 
-describe('もう 1 つのページとの行き来', () => {
-  it('どちらのページにも、もう 1 つのページへのリンクがある（検索エンジンがたどれる）', () => {
+describe('ページどうしの行き来', () => {
+  it('どのページにも、ほかのページへのリンクがある（検索エンジンがたどれる）', () => {
     render(<App />);
     const links = screen.getAllByRole('link', { name: 'Fix text copied from a terminal' });
     // 「こんなときに」の下と、ページのいちばん下
@@ -167,9 +229,11 @@ describe('もう 1 つのページとの行き来', () => {
     cleanup();
     visit('/ja/terminal/');
     render(<App />);
-    expect(
-      screen.getAllByRole('link', { name: 'PDFからコピーした文章を整える' }).map((link) => link.getAttribute('href')),
-    ).toEqual(['/ja/', '/ja/']);
+    const hrefs = (name: string) => screen.getAllByRole('link', { name }).map((link) => link.getAttribute('href'));
+    expect(hrefs('PDFからコピーした文章を整える')).toEqual(['/ja/', '/ja/']);
+    expect(hrefs('画像の文字を読み取る（OCR）')).toEqual(['/ja/ocr/', '/ja/ocr/']);
+    // 案内には、どんなときのページかを添える
+    expect(screen.getByText(/写真やスクリーンショット、スキャンしたPDFの文字を取り出すとき/)).toBeTruthy();
   });
 
   it('リンクを押すと、読み込み直さずに切り替わり、入力した内容は残る。「戻る」で戻れる', () => {
@@ -188,7 +252,7 @@ describe('もう 1 つのページとの行き来', () => {
     expect(location.pathname).toBe('/terminal/');
     expect(history.length).toBe(before + 1);
     expect(input('Original text').value).toBe('kept text');
-    expect(document.title).toBe('Pastable. — Fix line breaks copied from a terminal or AI CLI');
+    expect(document.title).toBe('Pastable. — Fix line breaks in text copied from Claude Code');
     // 正規の URL と、ほかの言語のページとの対応も、このページのものになる
     const href = (selector: string) => document.head.querySelector(selector)?.getAttribute('href');
     expect(href('link[rel="canonical"]')).toBe('https://prorsus.vercel.app/terminal/');
