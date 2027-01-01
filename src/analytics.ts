@@ -2,6 +2,7 @@
  * アクセス解析（Google Analytics 4）。訪問の数と、どの操作が使われているかを数える。
  * 送るのは、ページの表示と、操作の名前・回数・ファイルの種類だけ。ファイル名、ファイルの中身、文章は送らない。
  * ページの場所は、このサイトのページのパスと、広告や共有の印（utm_…）だけにして送る。参照元は、どのサイトから来たかだけを送る。
+ * Google のスクリプトは、アドレス欄のアドレスをそのまま送るので、計測を始める前に、アドレス欄からほかのクエリを取り除く。
  *
  * - 本番の URL（src/urls.ts の ORIGIN）で開いたときだけ動く。開発中や、ほかの場所に置いた複製では何も送らない。
  * - ヨーロッパでは、同意があるまで Google のスクリプトを読み込まず、何も送らない（同意は画面の下の案内で尋ねる）。
@@ -121,15 +122,41 @@ export function siteOf(referrer: string): string {
 /** 広告や共有の印。どこから来たかを数えるために、これだけは残す */
 const CAMPAIGN = /^utm_(source|medium|campaign|term|content|id)$/;
 
+/** クエリのうち、広告や共有の印だけを残したもの（? から。残すものがなければ空）。 */
+function campaignOf(search: string): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) if (CAMPAIGN.test(key)) query.append(key, value);
+  const kept = query.toString();
+  return kept ? `?${kept}` : '';
+}
+
 /**
  * 計測に送る、ページの場所。このサイトのページのパスと、広告や共有の印（utm_…）だけにする。
  * ほかのクエリや # から後ろは、何が入っているか分からないので、送らない。
  */
 export function pageLocation(pathname: string, search: string): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of new URLSearchParams(search)) if (CAMPAIGN.test(key)) query.append(key, value);
-  const kept = query.toString();
-  return ORIGIN + (isPage(pathname) ? pathname : '/') + (kept ? `?${kept}` : '');
+  return ORIGIN + (isPage(pathname) ? pathname : '/') + campaignOf(search);
+}
+
+/** ページの中の場所を指すだけの #（#app など）。それ以外の # から後ろは、何が入っているか分からない */
+const ANCHOR = /^#[A-Za-z][\w-]{0,31}$/;
+
+/**
+ * アドレス欄から、広告や共有の印のほかのクエリと、ページの中の場所を指すのでない # から後ろを取り除く。
+ * Google のスクリプトは、ページの表示も、そのあとの操作も、アドレス欄のアドレスを付けて送る
+ * （ページの側から config で場所を渡しても、使われない。実際の通信で確かめた）。送らせないには、アドレス欄に置かないこと。
+ * 取り除けたら true。
+ */
+function tidyAddress(): boolean {
+  const { pathname, search, hash } = location;
+  const tidy = pathname + campaignOf(search) + (ANCHOR.test(hash) ? hash : '');
+  if (tidy === pathname + search + hash) return true;
+  try {
+    history.replaceState(history.state, '', tidy);
+    return location.search === campaignOf(search);
+  } catch {
+    return false;
+  }
 }
 
 /** Google のスクリプトを読み込む。ページの読み込みが済むのを待っているあいだに計測を切られていたら、取りにいかない。 */
@@ -165,16 +192,19 @@ function begin() {
   if (choice !== 'granted')
     gtag('consent', 'default', { ...ads, analytics_storage: 'denied', region: CONSENT_REGIONS });
   gtag('consent', 'default', { ...ads, analytics_storage: 'granted' });
-  gtag('js', new Date());
-  // / から /ja/ へ送られてきたときは、送られる前の参照元（なければ、参照元なし）。そうでなければ、このページの参照元
-  const redirected = redirectedFrom();
-  const referrer = siteOf(redirected ?? document.referrer);
-  gtag('config', ANALYTICS_ID, {
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-    page_location: pageLocation(location.pathname, location.search),
-    ...(redirected !== null || referrer ? { page_referrer: referrer } : {}),
+  const tidied = tidyAddress();
+  const signals = { allow_google_signals: false, allow_ad_personalization_signals: false };
+  // 参照元などは、js より前に set で渡す。Google のスクリプトは、読み込まれたときに自分で設定を済ませて最初の表示を送り、
+  // ページの側の config に書いた指定は使わない（実際の通信で確かめた）。js より前に set した値は、最初の表示から効く。
+  // 参照元：/ から /ja/ へ送られてきたときは、送られる前の参照元（なければ、参照元なし）。そうでなければ、このページの参照元
+  gtag('set', {
+    ...signals,
+    page_referrer: siteOf(redirectedFrom() ?? document.referrer),
+    // アドレス欄を書き換えられなかったときは、送る場所を決めておく（ページを移っても変わらなくなるが、クエリは送らない）
+    ...(tidied ? {} : { page_location: pageLocation(location.pathname, location.search) }),
   });
+  gtag('js', new Date());
+  gtag('config', ANALYTICS_ID, signals);
   injectWhenLoaded();
 }
 

@@ -143,7 +143,7 @@ describe('計測する場所', () => {
     expect(available()).toBe(true);
     startAnalytics();
     window.dispatchEvent(new Event('load'));
-    const [regional, consent, js, setup] = sent();
+    const [regional, consent, set, js, setup] = sent();
     const ads = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
     // タイムゾーンからは同意の要らない地域に見えても、接続元がヨーロッパなら、Cookie を使わない
     expect(regional).toEqual(['consent', 'default', { ...ads, analytics_storage: 'denied', region: CONSENT_REGIONS }]);
@@ -151,15 +151,14 @@ describe('計測する場所', () => {
     for (const code of ['JP', 'US', 'KR', 'AU']) expect(CONSENT_REGIONS).not.toContain(code);
     expect(consent).toEqual(['consent', 'default', { ...ads, analytics_storage: 'granted' }]);
     expect(js[0]).toBe('js');
-    expect(setup).toEqual([
-      'config',
-      ID,
-      { allow_google_signals: false, allow_ad_personalization_signals: false, page_location: PRODUCTION },
-    ]);
+    // 参照元などは、js より前に set で渡す（Google のスクリプトは、config に書いた指定を使わないため）
+    const signals = { allow_google_signals: false, allow_ad_personalization_signals: false };
+    expect(set).toEqual(['set', { ...signals, page_referrer: '' }]);
+    expect(setup).toEqual(['config', ID, signals]);
     expect(scripts().map((script) => script.src)).toEqual([`https://www.googletagmanager.com/gtag/js?id=${ID}`]);
     // 何度呼んでも、始めるのは 1 度だけ
     startAnalytics();
-    expect(sent()).toHaveLength(4);
+    expect(sent()).toHaveLength(5);
     expect(scripts()).toHaveLength(1);
   });
 
@@ -167,7 +166,7 @@ describe('計測する場所', () => {
     sessionStorage.setItem(REFERRER_KEY, 'https://www.google.com/');
     happy.setURL(`${PRODUCTION}ja/`);
     startAnalytics();
-    expect(sent()[3][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
+    expect(sent()[2][1]).toMatchObject({ page_referrer: 'https://www.google.com/' });
     expect(sessionStorage.getItem(REFERRER_KEY)).toBeNull();
   });
 
@@ -175,7 +174,7 @@ describe('計測する場所', () => {
     sessionStorage.setItem(REFERRER_KEY, '');
     happy.setURL(`${PRODUCTION}ja/`);
     startAnalytics();
-    expect(sent()[3][2]).toMatchObject({ page_referrer: '' });
+    expect(sent()[2][1]).toMatchObject({ page_referrer: '' });
   });
 
   it('計測しないときは、置いてあった参照元を使わずに消す', () => {
@@ -197,11 +196,37 @@ describe('ページの場所と参照元', () => {
     expect(pageLocation('/reset/abc123', '?email=someone%40example.com')).toBe(PRODUCTION);
   });
 
-  it('クエリや # の付いたアドレスで開いても、そのまま送らない', () => {
+  it('計測を始める前に、アドレス欄から、ほかのクエリと # から後ろを取り除く（Google のスクリプトは、アドレス欄のアドレスを送る）', () => {
     happy.setURL(`${PRODUCTION}ja/?utm_source=news&email=someone%40example.com#token=secret`);
     startAnalytics();
-    expect(sent()[3][2]).toMatchObject({ page_location: `${PRODUCTION}ja/?utm_source=news` });
+    expect(location.href).toBe(`${PRODUCTION}ja/?utm_source=news`);
+    // アドレス欄がそのまま送られるので、場所は渡さない（渡すと、ページを移っても変わらなくなる）
+    expect(sent()[2][1]).not.toHaveProperty('page_location');
     expect(JSON.stringify(sent())).not.toMatch(/someone|secret/);
+  });
+
+  it('ページの中の場所を指す # と、取り除くもののないアドレスは、そのままにする', () => {
+    const replace = vi.spyOn(history, 'replaceState');
+    happy.setURL(`${PRODUCTION}ja/ocr/?utm_medium=email#app`);
+    startAnalytics();
+    expect(location.href).toBe(`${PRODUCTION}ja/ocr/?utm_medium=email#app`);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('計測しないときは、アドレス欄に手を付けない', () => {
+    localStorage.setItem(CHOICE_KEY, 'denied');
+    happy.setURL(`${PRODUCTION}ja/?q=kept#frag=1`);
+    startAnalytics();
+    expect(location.href).toBe(`${PRODUCTION}ja/?q=kept#frag=1`);
+  });
+
+  it('アドレス欄を書き換えられなかったときは、送る場所を決めておく', () => {
+    happy.setURL(`${PRODUCTION}ja/?utm_source=news&email=someone%40example.com`);
+    vi.spyOn(history, 'replaceState').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    startAnalytics();
+    expect(sent()[2][1]).toMatchObject({ page_location: `${PRODUCTION}ja/?utm_source=news` });
   });
 
   it('参照元は、どのサイトから来たかだけを送る', () => {
@@ -212,7 +237,7 @@ describe('ページの場所と参照元', () => {
     expect(siteOf('not a url')).toBe('');
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://www.google.com/search?q=private+words');
     startAnalytics();
-    expect(sent()[3][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
+    expect(sent()[2][1]).toMatchObject({ page_referrer: 'https://www.google.com/' });
     expect(JSON.stringify(sent())).not.toContain('private');
   });
 
@@ -236,7 +261,7 @@ describe('同意', () => {
     setAnalytics(true);
     expect(localStorage.getItem(CHOICE_KEY)).toBe('granted');
     // 明示の許可があるので、地域による制限は付けない
-    expect(sent().map(([command]) => command)).toEqual(['consent', 'js', 'config']);
+    expect(sent().map(([command]) => command)).toEqual(['consent', 'set', 'js', 'config']);
     expect(sent()[0][2]).toMatchObject({ analytics_storage: 'granted' });
     expect(sent()[0][2]).not.toHaveProperty('region');
     expect(scripts()).toHaveLength(1);
@@ -323,7 +348,7 @@ describe('ほかのタブでの選択', () => {
     startAnalytics();
     expect(window.dataLayer).toBeUndefined();
     fromOtherTab('granted');
-    expect(sent().map(([command]) => command)).toEqual(['consent', 'js', 'config']);
+    expect(sent().map(([command]) => command)).toEqual(['consent', 'set', 'js', 'config']);
     track('use_sample');
     expect(events()).toEqual([['use_sample', {}]]);
   });
