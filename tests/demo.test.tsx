@@ -71,14 +71,15 @@ describe('整形の例', () => {
     expect(before.className).not.toContain('transition');
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
     expect(slider().getAttribute('aria-valuenow')).toBe('75');
-    // 枠から出たら、境目はその場所に残る
+    // 枠から離れたら、境目は、はじめの位置（まんなか）へなめらかに戻る
     fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 400 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('75');
+    expect(slider().getAttribute('aria-valuenow')).toBe('50');
     expect(before.className).toContain('duration-500');
+    expect(clips()).toEqual(['inset(0 50% 0 0)', 'inset(0 0 0 50%)']);
     vi.useRealTimers();
   });
 
-  it('マウスで押したまま引くと、枠の外へ出ても追い続ける。離したあとも、枠の上では付いて動く', () => {
+  it('マウスで押したまま引くと、枠の外へ出ても追い続ける。枠の外で離すと、はじめの位置へ戻る', () => {
     show();
     const figure = screen.getByRole('figure');
     figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
@@ -89,7 +90,15 @@ describe('整形の例', () => {
     // 枠の右の外まで引いたら、右の端で止まる
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 900, clientY: 60 });
     expect(slider().getAttribute('aria-valuenow')).toBe('100');
+    // 押しているあいだは、枠から出たことになっても、追い続ける
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 900, clientY: 60 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('100');
     fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 900, clientY: 60 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('50');
+    // 枠の中で離したときは、その場所のまま。そのあとも、枠の上では付いて動く
+    fireEvent.pointerDown(figure, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 50 });
+    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 150, clientY: 60 });
     expect(slider().getAttribute('aria-valuenow')).toBe('13');
   });
@@ -102,6 +111,11 @@ describe('整形の例', () => {
     fireEvent.pointerMove(figure, { pointerId: 5, pointerType: 'touch', clientX: 200, clientY: 50 });
     fireEvent.pointerMove(figure, { pointerId: 6, pointerType: 'pen', clientX: 200, clientY: 50 });
     expect(slider().getAttribute('aria-valuenow')).toBe('50');
+    // 指やキーで動かした境目は、指が離れても、そのまま残る
+    fireEvent.pointerDown(figure, { pointerId: 7, pointerType: 'touch', button: 0, clientX: 160, clientY: 50 });
+    fireEvent.pointerUp(figure, { pointerId: 7, pointerType: 'touch', clientX: 160, clientY: 50 });
+    fireEvent.pointerLeave(figure, { pointerId: 7, pointerType: 'touch', clientX: 160, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('15');
   });
 
   it('指では、横になぞると動く。縦になぞっただけでは動かない（ページのスクロールを妨げない）', () => {

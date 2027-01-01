@@ -7,6 +7,8 @@ import { useI18n } from '@/i18n';
 const SLOP = 6;
 /** マウスを枠に乗せてから、これだけのあいだは、境目をマウスの位置までなめらかに寄せる（ms）。そのあとは、そのまま付いていく */
 const APPROACH = 250;
+/** 境目の、はじめの位置（枠の左端から何 % か）。マウスが枠から離れたら、ここへ戻る */
+const REST = 50;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
@@ -23,6 +25,7 @@ function capture(target: Element, pointerId: number) {
  * 整形の例。PDF や端末からコピーしたままの文章（入力）と、整えたあとの文章（出力）を同じ場所に重ね、
  * 境目を左右に動かして見比べる。境目の左が入力、右が出力。つまみはロゴで、見出しの行に置く。
  * マウスでは、枠の上に乗せるだけで、境目がマウスに付いて動く（押さなくてよい。押したまま枠の外へ出ても、追い続ける）。
+ * マウスが枠から離れると、境目は、はじめの位置（まんなか）へなめらかに戻る。
  * 指では横になぞると動く（縦になぞるとページが動く）。軽く触れると、そこへ動く。
  * つまみにフォーカスを置けば、← → と Home・End でも動かせる。
  * 出力は、入力を実際に整形した結果と同じ（テストで確かめている）。
@@ -31,7 +34,7 @@ export function Demo() {
   const { t } = useI18n();
   const { label, slider, mono, before, after } = t.about.demo;
   /** 境目の位置。枠の左端から何 % か */
-  const [position, setPosition] = useState(50);
+  const [position, setPosition] = useState(REST);
   const [dragging, setDragging] = useState(false);
   /** マウスが枠の上にあるか。approach は乗せた直後（境目を寄せているところ）、follow はそのあと（そのまま付いていく） */
   const [hover, setHover] = useState<'approach' | 'follow' | null>(null);
@@ -63,7 +66,7 @@ export function Demo() {
         if (touched.current) return;
         setPosition(30);
         timer = window.setTimeout(() => {
-          if (!touched.current) setPosition(50);
+          if (!touched.current) setPosition(REST);
         }, 900);
       },
       { threshold: 0.8 },
@@ -112,9 +115,10 @@ export function Demo() {
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== 'mouse') return;
-        // 境目は、マウスが出ていった場所に残す
         window.clearTimeout(approach.current);
         setHover(null);
+        // マウスが離れたら、境目を、はじめの位置へなめらかに戻す。押したまま枠の外へ出ただけのときは、離すまで追い続ける
+        if (!gesture.current) setPosition(REST);
       }}
       onPointerMove={(e) => {
         const g = gesture.current;
@@ -141,6 +145,14 @@ export function Demo() {
         // 指で軽く触れただけのときは、そこへ境目を動かす
         if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) < SLOP) moveTo(e.clientX);
         end();
+        // マウスを、枠の外まで引いてから離したときも、はじめの位置へ戻す
+        const box = e.currentTarget.getBoundingClientRect();
+        const outside =
+          e.clientX < box.left ||
+          e.clientX > box.left + box.width ||
+          e.clientY < box.top ||
+          e.clientY > box.top + box.height;
+        if (e.pointerType === 'mouse' && outside) setPosition(REST);
       }}
       onPointerCancel={end}
     >
