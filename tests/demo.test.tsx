@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** 整形の例：入力と出力を重ね、境目を動かして見比べる。 */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Demo } from '../src/components/demo';
 import { I18nProvider } from '../src/i18n';
 
@@ -54,7 +54,31 @@ describe('整形の例', () => {
     expect(slider().getAttribute('aria-valuenow')).toBe('0');
   });
 
-  it('マウスで押した場所へ境目が動き、そのまま引ける', () => {
+  it('マウスは、押さなくても、枠に乗せるだけで境目が付いて動く', () => {
+    vi.useFakeTimers();
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    const [before] = Array.from(figure.children) as HTMLElement[];
+    // 乗せた直後は、離れたところにある境目を、短くなめらかに寄せる
+    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('5');
+    expect(before.className).toContain('duration-200');
+    // そのあとは、そのまま付いていく（動きを遅らせない）
+    act(() => void vi.advanceTimersByTime(300));
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
+    expect(before.className).not.toContain('transition');
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('75');
+    // 枠から出たら、境目はその場所に残る
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 400 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('75');
+    expect(before.className).toContain('duration-500');
+    vi.useRealTimers();
+  });
+
+  it('マウスで押したまま引くと、枠の外へ出ても追い続ける。離したあとも、枠の上では付いて動く', () => {
     show();
     const figure = screen.getByRole('figure');
     figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
@@ -62,10 +86,22 @@ describe('整形の例', () => {
     expect(slider().getAttribute('aria-valuenow')).toBe('25');
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
     expect(slider().getAttribute('aria-valuenow')).toBe('75');
-    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
-    // 離したあとは、動かしても付いてこない
+    // 枠の右の外まで引いたら、右の端で止まる
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 900, clientY: 60 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('100');
+    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 900, clientY: 60 });
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 150, clientY: 60 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('75');
+    expect(slider().getAttribute('aria-valuenow')).toBe('13');
+  });
+
+  it('指を乗せただけ・動かしただけでは、境目は動かない（マウスのときだけ付いて動く）', () => {
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    fireEvent.pointerEnter(figure, { pointerId: 5, pointerType: 'touch', clientX: 120, clientY: 50 });
+    fireEvent.pointerMove(figure, { pointerId: 5, pointerType: 'touch', clientX: 200, clientY: 50 });
+    fireEvent.pointerMove(figure, { pointerId: 6, pointerType: 'pen', clientX: 200, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('50');
   });
 
   it('指では、横になぞると動く。縦になぞっただけでは動かない（ページのスクロールを妨げない）', () => {

@@ -5,6 +5,8 @@ import { useI18n } from '@/i18n';
 
 /** 指で触れたとき、これだけ横に動いたら「境目を動かしている」とみなす（px）。それまでは、縦のスクロールかもしれない */
 const SLOP = 6;
+/** マウスを枠に乗せてから、これだけのあいだは、境目をマウスの位置までなめらかに寄せる（ms）。そのあとは、そのまま付いていく */
+const APPROACH = 250;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
@@ -20,7 +22,8 @@ function capture(target: Element, pointerId: number) {
 /**
  * 整形の例。PDF や端末からコピーしたままの文章（入力）と、整えたあとの文章（出力）を同じ場所に重ね、
  * 境目を左右に動かして見比べる。境目の左が入力、右が出力。つまみはロゴで、見出しの行に置く。
- * マウスでは枠のどこを押しても境目がそこへ動き、そのまま引ける。指では横になぞると動く（縦になぞるとページが動く）。
+ * マウスでは、枠の上に乗せるだけで、境目がマウスに付いて動く（押さなくてよい。押したまま枠の外へ出ても、追い続ける）。
+ * 指では横になぞると動く（縦になぞるとページが動く）。軽く触れると、そこへ動く。
  * つまみにフォーカスを置けば、← → と Home・End でも動かせる。
  * 出力は、入力を実際に整形した結果と同じ（テストで確かめている）。
  */
@@ -30,6 +33,9 @@ export function Demo() {
   /** 境目の位置。枠の左端から何 % か */
   const [position, setPosition] = useState(50);
   const [dragging, setDragging] = useState(false);
+  /** マウスが枠の上にあるか。approach は乗せた直後（境目を寄せているところ）、follow はそのあと（そのまま付いていく） */
+  const [hover, setHover] = useState<'approach' | 'follow' | null>(null);
+  const approach = useRef(0);
   const frame = useRef<HTMLElement>(null);
   const gesture = useRef<{ id: number; x: number; y: number; active: boolean } | null>(null);
   /** 一度でも触ったか。触ったあとは、勝手に動かさない */
@@ -69,9 +75,16 @@ export function Demo() {
     };
   }, []);
 
+  useEffect(() => () => window.clearTimeout(approach.current), []);
+
   const caption = 'text-xs font-medium text-muted-foreground';
-  // 引いているあいだは、指やマウスにそのまま付いていく。それ以外（押した場所へ動く・キーで動かす）は、なめらかに動かす
-  const glide = dragging ? '' : 'transition-[clip-path,left] duration-500 ease-out motion-reduce:transition-none';
+  // 引いているあいだと、マウスを乗せているあいだは、指やマウスにそのまま付いていく。
+  // マウスを乗せた直後は、離れたところにある境目を、短くなめらかに寄せる。
+  // それ以外（軽く触れた場所へ動く・キーで動かす）は、なめらかに動かす
+  const glide =
+    dragging || hover === 'follow'
+      ? ''
+      : `transition-[clip-path,left] ease-out motion-reduce:transition-none ${hover ? 'duration-200' : 'duration-500'}`;
   const layer = `col-start-1 row-start-1 p-5 ${glide}`;
   return (
     <figure
@@ -89,8 +102,29 @@ export function Demo() {
         setDragging(true);
         moveTo(e.clientX);
       }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'mouse' || gesture.current) return;
+        touched.current = true;
+        setHover('approach');
+        window.clearTimeout(approach.current);
+        approach.current = window.setTimeout(() => setHover((now) => now && 'follow'), APPROACH);
+        moveTo(e.clientX);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'mouse') return;
+        // 境目は、マウスが出ていった場所に残す
+        window.clearTimeout(approach.current);
+        setHover(null);
+      }}
       onPointerMove={(e) => {
         const g = gesture.current;
+        // マウスは、押していなくても、乗せているだけで境目が付いていく
+        if (!g && e.pointerType === 'mouse') {
+          touched.current = true;
+          if (!hover) setHover('follow');
+          moveTo(e.clientX);
+          return;
+        }
         if (g?.id !== e.pointerId) return;
         if (!g.active) {
           const dx = Math.abs(e.clientX - g.x);
