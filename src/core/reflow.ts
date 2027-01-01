@@ -16,7 +16,9 @@ import {
   KANA_KANJI,
   lastChar,
   markerKind,
+  maxOf,
   median,
+  minOf,
   spacingHabit,
   textWidthEm,
 } from './chars';
@@ -366,8 +368,8 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
     const basis = wrapped.length ? wrapped : g.lines;
     g.right = robustRight(basis);
     g.left = modeLeft(basis);
-    g.minX0 = Math.min(...basis.map((l) => l.x0));
-    g.maxX1 = Math.max(...basis.map((l) => l.x1));
+    g.minX0 = minOf(basis.map((l) => l.x0));
+    g.maxX1 = maxOf(basis.map((l) => l.x1));
     const pitches: number[] = [];
     for (let i = 1; i < g.lines.length; i++) {
       const a = g.lines[i - 1];
@@ -433,8 +435,8 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
       let right = g.right;
       let left = g.left;
       if (block.length >= 3) {
-        const blockRight = Math.max(...block.map((l) => l.x1));
-        const width = blockRight - Math.min(...block.map((l) => l.x0));
+        const blockRight = maxOf(block.map((l) => l.x1));
+        const width = blockRight - minOf(block.map((l) => l.x0));
         const em = median(block.map((l) => l.size));
         // そのブロックの右端で実際に折り返している（複数の行が同じ位置まで届いている）ときだけ採用する
         const reaching = block.filter((l) => l.x1 >= blockRight - 0.75 * em).length;
@@ -479,7 +481,7 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
   for (const g of groups.values()) {
     const mono = g.lines.filter((l) => l.mono && !l.pre);
     if (mono.length === 0) continue;
-    const right = Math.max(MIN_TERMINAL_COLUMNS * COL, ...mono.map((l) => l.x1));
+    const right = Math.max(MIN_TERMINAL_COLUMNS * COL, maxOf(mono.map((l) => l.x1)));
     const reaching = mono.filter((l) => l.x1 === right);
     for (const l of mono) {
       l.right = right;
@@ -689,12 +691,12 @@ function isUnwrapped(g: Group): boolean {
     .map((l) => l.text)
     .join('');
   if (!isMostlyCJK(text) || /[。．]/.test(text)) return false;
-  const width = Math.max(...g.lines.map((l) => l.x1)) - Math.min(...g.lines.map((l) => l.x0));
+  const width = maxOf(g.lines.map((l) => l.x1)) - minOf(g.lines.map((l) => l.x0));
   // 短い行は、右寄せで右端に届いていることがある（「敬白」「以上」など）。折り返しの手がかりにしない。
   const long = g.lines.filter((l) => l.x1 - l.x0 >= 0.4 * width);
   const punctuated = /[、，]/.test(text);
   if (long.length === 0) return !punctuated;
-  const right = Math.max(...long.map((l) => l.x1));
+  const right = maxOf(long.map((l) => l.x1));
   const em = median(long.map((l) => l.size));
   if (long.filter((l) => l.x1 >= right - 0.5 * em).length >= 2) return false;
   if (!punctuated) return true;
@@ -741,6 +743,8 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
   if (a.pre || b.pre) {
     // 画像から読み取った表は、前後の文章と空行で分ける（Markdown の表として読めるように）
     if (!a.cells !== !b.cells) return 'blank';
+    // 見出しの行から、別の表が始まる（ページをまたいで表が続くときも、ページごとに 1 つの表として書く）
+    if (a.cells && b.head) return 'blank';
     if (!sameFlow) return 'auto';
     return gapRatio(a, b) > 1.3 ? 'blank' : 'line';
   }
@@ -851,7 +855,7 @@ function indentPrefix(para: Paragraph, options: Options): string {
   if (first.centered && first.group.centered) return '';
   if (!isMostlyCJK(para.lines.map((l) => l.text).join(''))) return '';
   const rest = para.lines.slice(1).filter((l) => l.group === first.group);
-  const base = rest.length ? Math.min(...rest.map((l) => l.x0)) : first.left;
+  const base = rest.length ? minOf(rest.map((l) => l.x0)) : first.left;
   const indent = (first.x0 - base) / first.size;
   if (indent < 0.6 || indent > 2.6) return '';
   return indent < 1.6 ? '\u3000' : '\u3000\u3000';
@@ -898,8 +902,10 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
       body = prev?.mono && l.mono ? joinMono(body, prev, l) : joinText(body, l.text, options);
     });
     const br = para.before === 'auto' ? autoBreak : para.before;
-    if (br !== null) text += br === 'blank' && options.keepBlankLines ? '\n\n' : '\n';
     const [first] = para.lines;
+    // コードの中の空行は、設定にかかわらず、その数のまま書き出す
+    if (br !== null && first.gap) text += '\n'.repeat(first.gap + 1);
+    else if (br !== null) text += br === 'blank' && options.keepBlankLines ? '\n\n' : '\n';
     if (first.cells) body = tableRow(first.cells, first.head === true, options, first.ocr === true);
     else if (options.wideSymbols && first.ocr) body = widenSymbols(body);
     text += indentPrefix(para, options) + body;

@@ -5,7 +5,7 @@
 import { isCJK, median, textWidthEm } from './chars';
 import { isPageNumber } from './headerFooter';
 import { restoreTables } from './table';
-import { columns, preformattedRows, readTerminal } from './terminal';
+import { codeRows, columns, fencedRows, preformattedRows, readTerminal } from './terminal';
 import type { Line, Options } from './types';
 
 const stripEnd = (s: string) => s.replace(/[\s\u3000]+$/, '');
@@ -24,8 +24,15 @@ function pageNumberOf(text: string): number | null {
 function findPageNumbers(rows: string[], widths: number[], full: number): Set<number> {
   const marked = new Set<number>();
   const candidates = rows.map((r, i) => (isPageNumber(r) ? i : -1)).filter((i) => i >= 0);
+  const candidate = new Set(candidates);
+  /** a 行目と b 行目のあいだに、本文の行があるか */
+  const bodyBetween = (a: number, b: number) => {
+    for (let i = a + 1; i < b; i++) if (rows[i].trim() !== '' && !candidate.has(i)) return true;
+    return false;
+  };
 
-  // 1 ずつ増えていく番号の並びは、まとめてページ番号とみなす
+  // 1 ずつ増えていく番号の並びは、まとめてページ番号とみなす。
+  // ページ番号のあいだには、そのページの本文がある。番号だけが続けて並んでいるところは、本文に書かれた数字
   let run: number[] = [];
   const flush = () => {
     if (run.length >= 2) run.forEach((i) => marked.add(i));
@@ -34,8 +41,8 @@ function findPageNumbers(rows: string[], widths: number[], full: number): Set<nu
   for (const i of candidates) {
     const n = pageNumberOf(rows[i]);
     if (n === null) continue;
-    const prev = run.length ? pageNumberOf(rows[run[run.length - 1]]) : null;
-    if (prev !== null && n !== prev + 1) flush();
+    const last = run[run.length - 1];
+    if (last !== undefined && (n !== pageNumberOf(rows[last])! + 1 || !bodyBetween(last, i))) flush();
     run.push(i);
   }
   flush();
@@ -49,8 +56,10 @@ function findPageNumbers(rows: string[], widths: number[], full: number): Set<nu
     // 「- 3 -」「Page 3」「3 / 10」のように飾りのついた番号は、それだけでページ番号とみなす
     const t = rows[i].trim();
     if (/[0-9０-９]/.test(t) && !/^[0-9０-９]+$/.test(t) && nonBlank.length > 1) marked.add(i);
-    // 数字だけの行は、右端まで届いた行と次の行のあいだに挟まっている（文の途中でページが変わった）ときに限る
-    else if (prev >= 0 && next >= 0 && widths[prev] >= full - 3) marked.add(i);
+    // 数字だけの行は、右端まで届いた行と次の行のあいだに挟まっている（文の途中でページが変わった）ときに限る。
+    // 前後も数字だけの行なら、数字を並べて書いたところ
+    else if (prev >= 0 && next >= 0 && !candidate.has(prev) && !candidate.has(next) && widths[prev] >= full - 3)
+      marked.add(i);
   }
   return marked;
 }
@@ -115,13 +124,34 @@ function removeWrapSpaces(rows: string[]): { rows: string[]; wrap: number | null
   return { rows: fixed, wrap };
 }
 
+/** ``` で囲んだコードの外の行にだけ、change を当てる（囲みの中は、1 字も変えない）。 */
+function outsideFences(rows: string[], change: (rows: string[]) => string[]): string[] {
+  const fenced = fencedRows(rows);
+  if (fenced.size === 0) return change(rows);
+  const out: string[] = [];
+  let start = 0;
+  for (let i = 1; i <= rows.length; i++) {
+    if (i < rows.length && fenced.has(i) === fenced.has(start)) continue;
+    const part = rows.slice(start, i);
+    for (const row of fenced.has(start) ? part : change(part)) out.push(row);
+    start = i;
+  }
+  return out;
+}
+
 export function linesFromText(raw: string, options: Options): { lines: Line[]; removed: number } {
   const terminal = readTerminal(raw.replace(/\r\n?/g, '\n').split('\n'));
   const mono = terminal.mono;
+  // ``` で囲んだコードは、はじめに取り分けて、表の書き直しにも、空白の手入れにもかけない
   // 端末からのコピーと分かっていれば、共通の字下げは取り除いてある。残っている字下げは、箇条書きの中の表のもの
-  let rows = options.markdownTables ? restoreTables(terminal.rows, mono) : terminal.rows;
+  let rows = options.markdownTables ? outsideFences(terminal.rows, (part) => restoreTables(part, mono)) : terminal.rows;
   let wrap: number | null = null;
-  if (options.cjkSpaces === 'smart' && !mono) ({ rows, wrap } = removeWrapSpaces(rows));
+  if (options.cjkSpaces === 'smart' && !mono) {
+    const fenced = fencedRows(rows);
+    const fixed = removeWrapSpaces(rows.map((row, i) => (fenced.has(i) ? '' : row)));
+    rows = fixed.rows.map((row, i) => (fenced.has(i) ? rows[i] : row));
+    wrap = fixed.wrap;
+  }
 
   // 改ページ文字は、その位置でページを区切る
   const breakBefore = new Set<number>();
@@ -136,6 +166,24 @@ export function linesFromText(raw: string, options: Options): { lines: Line[]; r
   rows = split;
 
   const pre = preformattedRows(rows);
+  /** ``` で囲んだコードの行（中の空行も含む） */
+  const fenced = fencedRows(rows);
+  /** 囲まれていないコードの行。端末からコピーした行は、行の終わり方と字下げから、あとでコードを見分ける */
+  const loose = new Set<number>();
+  if (!mono) {
+    for (const i of codeRows(rows)) {
+      // 表の行は、表として残す
+      if (pre.has(i)) continue;
+      loose.add(i);
+      pre.add(i);
+    }
+  }
+  /** a 行目と b 行目のあいだの空行が、コードの中のものか（その数のまま残す） */
+  const insideCode = (a: number, b: number) => {
+    if (!fenced.has(a) || !fenced.has(b)) return loose.has(a) && loose.has(b);
+    for (let i = a + 1; i < b; i++) if (!fenced.has(i)) return false;
+    return true;
+  };
   // 端末からコピーした行は、桁数で長さを測る（全角 1 字 = 1）
   const widths = rows.map((r) => (mono ? columns(stripEnd(r)) / 2 : textWidthEm(stripEnd(r))));
   const sorted = widths.filter((w) => w > 0).sort((a, b) => b - a);
@@ -177,16 +225,38 @@ export function linesFromText(raw: string, options: Options): { lines: Line[]; r
       const key = signature(e.text);
       bySig.set(key, [...(bySig.get(key) ?? []), e]);
     }
+    /** そのページの、ほかの行の数 */
+    const others = new Map<number, number>();
+    for (const e of entries) others.set(e.page, (others.get(e.page) ?? 0) + (firsts.get(e.page) === e ? 0 : 1));
     for (const list of bySig.values()) {
-      if (list.length >= Math.max(2, Math.ceil(firsts.size * 0.5))) list.forEach((e) => dropped.add(e));
+      if (list.length < Math.max(2, Math.ceil(firsts.size * 0.5))) continue;
+      // 座標がないので、くり返しているというだけでは、柱かどうかは決められない。あとに続く本文の量も見る。
+      // 1 字も違わない行は、あとに本文が続いていれば柱とみなす。数字だけが違う行（「第 1 章」「第 2 章」のような
+      // 見出しかもしれない）は、どのページにも本文が 3 行以上続いているときに限る
+      const same = list.every((e) => e.text.trim() === list[0].text.trim());
+      const body = median(list.map((e) => others.get(e.page) ?? 0));
+      if (body < (same ? 1 : 3)) continue;
+      // その行しかないページでは、取り除かない（ページが空になる）
+      for (const e of list) if ((others.get(e.page) ?? 0) > 0) dropped.add(e);
     }
+  }
+  // 取り除くと何も残らないときは、取り除かない（番号やくり返しの行しかない文章は、それが本文）
+  if (options.stripHeaderFooter && entries.length === dropped.size && rows.some((row) => row.trim() !== '')) {
+    return linesFromText(raw, { ...options, stripHeaderFooter: false });
   }
 
   const lines: Line[] = entries
     .filter((e) => !dropped.has(e))
-    .map((e) => {
+    .map((e, k, kept) => {
       const line: Line = { text: e.text, x0: 0, x1: widths[e.row], y: e.y, size: 1, page: e.page, col: 0 };
-      if (pre.has(e.row)) return { ...line, text: stripEnd(e.text), pre: true, mono };
+      if (pre.has(e.row)) {
+        // タブで区切った表では、行末のタブも区切り（空のセル）なので、残す
+        const table = e.text.includes('\t') && !fenced.has(e.row) && !loose.has(e.row);
+        const text = table ? e.text.replace(/ +$/, '') : stripEnd(e.text);
+        const above = kept[k - 1];
+        const gap = above && above.page === e.page && insideCode(above.row, e.row) ? e.row - above.row - 1 : 0;
+        return { ...line, text, pre: true, mono, ...(gap > 0 ? { gap } : {}) };
+      }
       if (!mono) return { ...line, solo: widths[e.row] > soloOver };
       // 行頭の空白は、字下げの量として位置に反映する（1 桁 = 0.5）
       const lead = /^ */.exec(e.text)![0].length;

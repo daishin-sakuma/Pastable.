@@ -83,7 +83,7 @@ export function endsClause(s: string): boolean {
   return endsSentence(s) || /[:：;；]$/.test(s);
 }
 
-const SYMBOL_BULLET = /^[•◦▪▫●○◎■□◆◇▶▷►‣⁃∙·・※＊✓✔➢➤]/;
+const SYMBOL_BULLET = /^[•◦▪▫●○◎■□◆◇▶▷►‣⁃∙·・※＊✓✔➢➤✦]/;
 const DASH_BULLET = /^[-–—−*+]\s/;
 const NUMBER_MARKER = new RegExp(
   '^(?:' +
@@ -142,6 +142,11 @@ export function firstTokenWidthEm(s: string): number {
   }
   return w;
 }
+
+/** いちばん小さい値（引数に展開しないので、要素がいくら多くてもよい）。空なら Infinity */
+export const minOf = (values: number[]) => values.reduce((least, v) => (v < least ? v : least), Infinity);
+/** いちばん大きい値。空なら -Infinity */
+export const maxOf = (values: number[]) => values.reduce((most, v) => (v > most ? v : most), -Infinity);
 
 export function median(values: number[]): number {
   if (values.length === 0) return NaN;

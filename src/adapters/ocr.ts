@@ -404,10 +404,39 @@ const lineText = (line: OcrLine) =>
     .replace(new RegExp(`(?<=${CJK_CHAR}) (?=${CJK_CHAR})`, 'g'), '');
 const CJK_CHAR = '[\\u3000-\\u30ff\\u3400-\\u9fff\\uff00-\\uffef]';
 
+/** セルを切り出して読み直す回数の上限（1 ページあたり。認識のたびに時間がかかるため） */
+const MAX_CELL_READS = 24;
+
+/** 語を、上から下へ、行ごとに左から右へ並べる。boxes があれば、その行（字のある高さ）ごとに分ける。 */
+function wordsInLines(words: OcrWord[], boxes: Bbox[]): OcrWord[][] {
+  const middle = (w: OcrWord) => (w.bbox.y0 + w.bbox.y1) / 2;
+  const groups: OcrWord[][] = boxes.map(() => []);
+  if (boxes.length) {
+    for (const word of words) {
+      const y = middle(word);
+      const distance = (box: Bbox) => (y < box.y0 ? box.y0 - y : y > box.y1 ? y - box.y1 : 0);
+      let at = 0;
+      boxes.forEach((box, i) => {
+        if (distance(box) < distance(boxes[at])) at = i;
+      });
+      groups[at].push(word);
+    }
+  } else {
+    // 行の位置が分からないときは、上下に重なる語を同じ行とみなす
+    for (const word of [...words].sort((a, b) => middle(a) - middle(b))) {
+      const last = groups[groups.length - 1];
+      if (last && middle(word) < Math.max(...last.map((w) => w.bbox.y1))) last.push(word);
+      else groups.push([word]);
+    }
+  }
+  return groups.map((group) => group.sort((a, b) => a.bbox.x0 - b.bbox.x0));
+}
+
 /**
  * Tesseract で読んだ行から、罫線で囲まれた表の中のものを取り出して、表としてまとめる。
  * 紙面全体の認識は、となりのセルの字を 1 つの行として読むので、読めた語を位置でセルに割り振る。
- * セルの枠をまたいで読まれた語のあるセルと、語が 1 つも割り振られなかったセルは、そのセルだけを切り出して読み直す。
+ * セルの枠をまたいで読まれた語のあるセルと、字があるのに語が 1 つも割り振られなかったセルは、そのセルだけを切り出して読み直す。
+ * 読めていた語を落とさないように、本文から外すのは、セルに入れた語だけにする。
  */
 export async function takeTables(
   lines: OcrLine[],
@@ -420,51 +449,61 @@ export async function takeTables(
     const y = (box.y0 + box.y1) / 2;
     return x >= outer.x0 && x <= outer.x1 && y >= outer.y0 && y <= outer.y1;
   };
+  const overlaps = (a: Bbox, b: Bbox) => a.y0 < b.y1 && a.y1 > b.y0 && a.x0 < b.x1 && a.x1 > b.x0;
   const words = lines.flatMap((l) => l.words).filter((w) => w.text.trim());
+  /** セルに入れた語と、罫線を字として読んだもの（本文から外す） */
+  const taken = new Set<OcrWord>();
   const read: ReadTable[] = [];
+  let rereads = 0;
   for (const table of tables) {
+    // 表の中の語を、先にセルごとに分けておく
+    const within = words.filter((w) => overlaps(w.bbox, table.box));
+    const own = new Map<Table['cells'][number], OcrWord[]>(table.cells.map((cell) => [cell, []]));
+    for (const word of within) {
+      const cell = table.cells.find((c) => inside(word.bbox, c.box));
+      if (cell) own.get(cell)!.push(word);
+      // どのセルにも入らない、字を含まない語は、罫線を読んだもの
+      else if (inside(word.bbox, table.box) && !hasLetter(word.text)) taken.add(word);
+    }
     const rows = Array.from({ length: table.rows }, () => Array<string>(table.columns).fill(''));
-    const inked: Bbox[] = [];
+    const extent: Bbox[] = [];
     for (const cell of table.cells) {
-      if (cell.lines.length === 0) continue;
-      inked.push(...cell.lines);
-      const own = words.filter((w) => inside(w.bbox, cell.box));
+      const mine = own.get(cell)!;
+      // 字のある高さが見つからなかったセルでも、字を含む語が読めていれば、それを使う
+      const lettered = mine.filter((w) => hasLetter(w.text));
+      if (cell.lines.length === 0 && lettered.length === 0) {
+        mine.forEach((w) => taken.add(w));
+        continue;
+      }
       // 枠をまたいでいる語（となりのセルの字とつながって読まれたもの）
-      const slack = 0.25 * (cell.lines[0].y1 - cell.lines[0].y0);
-      const crossing = words.some(
-        (w) =>
-          w.bbox.y0 < cell.box.y1 &&
-          w.bbox.y1 > cell.box.y0 &&
-          w.bbox.x0 < cell.box.x1 &&
-          w.bbox.x1 > cell.box.x0 &&
-          (w.bbox.x0 < cell.box.x0 - slack || w.bbox.x1 > cell.box.x1 + slack),
+      const slack = cell.lines.length ? 0.25 * (cell.lines[0].y1 - cell.lines[0].y0) : 0;
+      const crossing = within.filter(
+        (w) => overlaps(w.bbox, cell.box) && (w.bbox.x0 < cell.box.x0 - slack || w.bbox.x1 > cell.box.x1 + slack),
       );
-      let texts: string[];
-      if (own.length === 0 || crossing) {
-        texts = (await reread(cell.box)).map(lineText);
-      } else {
-        // セルの中の行（字のある高さ）ごとに、左から並べる
-        const byLine = cell.lines.map((): OcrWord[] => []);
-        for (const word of own) {
-          const y = (word.bbox.y0 + word.bbox.y1) / 2;
-          const distance = (box: Bbox) => (y < box.y0 ? box.y0 - y : y > box.y1 ? y - box.y1 : 0);
-          let at = 0;
-          cell.lines.forEach((box, i) => {
-            if (distance(box) < distance(cell.lines[at])) at = i;
-          });
-          byLine[at].push(word);
-        }
-        texts = byLine.map((ws) => lineText({ bbox: cell.box, words: ws.sort((a, b) => a.bbox.x0 - b.bbox.x0) }));
+      let texts: string[] = [];
+      if ((mine.length === 0 || crossing.length > 0) && cell.lines.length > 0 && rereads < MAX_CELL_READS) {
+        rereads++;
+        texts = (await reread(cell.box)).map(lineText).filter(Boolean);
+        // 読み直せたら、またいでいた語は、このセルのぶんを読み終えたものとして扱う
+        if (texts.length) [...mine, ...crossing].forEach((w) => taken.add(w));
+      }
+      if (texts.length === 0) {
+        // 読み直さなかった、または読み直しても何も読めなかったときは、はじめに読めていた語を使う
+        texts = wordsInLines(mine, cell.lines).map((ws) => lineText({ bbox: cell.box, words: ws }));
+        mine.forEach((w) => taken.add(w));
       }
       rows[cell.row][cell.column] = joinCellLines(texts);
+      extent.push(...cell.lines, ...mine.map((w) => w.bbox));
     }
-    if (inked.length) read.push({ box: union(inked), rows });
+    if (extent.length) read.push({ box: union(extent), rows });
   }
-  // 表の中の行は、本文から外す（語の単位で外す。行が表の外まで続いていることがあるため）
+  // セルに入れた語は、本文から外す（語の単位で外す。行が表の外まで続いていることがあるため）
   const outside = lines
-    .map((line) => ({ ...line, words: line.words.filter((w) => !tables.some((t) => inside(w.bbox, t.box))) }))
-    .filter((line) => line.words.length > 0)
-    .map((line) => ({ ...line, bbox: union(line.words.map((w) => w.bbox)) }));
+    .map((line) => {
+      const left = line.words.filter((w) => !taken.has(w));
+      return left.length === line.words.length ? line : { ...line, words: left, bbox: union(left.map((w) => w.bbox)) };
+    })
+    .filter((line) => line.words.some((w) => w.text.trim()));
   return { lines: outside, tables: read };
 }
 

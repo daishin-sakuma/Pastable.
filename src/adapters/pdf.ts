@@ -1,5 +1,6 @@
 /** pdf.js の文書から、ページごとの位置つき文字列片を取り出す。ブラウザでも Node でも動く。 */
 import { isCJK } from '../core/chars';
+import { HEADER_ZONE } from '../core/headerFooter';
 import type { PageInput, Run } from '../core/types';
 
 interface TextItemLike {
@@ -14,6 +15,8 @@ interface TextItemLike {
 interface PdfPageLike {
   getViewport(params: { scale: number }): { width: number; height: number; transform: number[] };
   getTextContent(): Promise<{ items: object[] }>;
+  /** ページを描く命令の並び（fnArray は、命令の種類の番号） */
+  getOperatorList?(): Promise<{ fnArray: ArrayLike<number> }>;
   cleanup?(): void;
 }
 
@@ -27,6 +30,7 @@ export interface ExtractedPdf {
   /**
    * 画像にして文字認識で読むページの番号。1 始まり。
    * テキスト層がほとんどないページ（スキャン画像など）と、縦書きのページ。
+   * 上下の余白にしか文字がなく、画像が貼ってあるページ（スキャンした紙に、柱やページ番号だけを文字で重ねたもの）も含む。
    */
   imagePages: number[];
 }
@@ -85,20 +89,43 @@ export async function extractPdf(
   onProgress?: (done: number, total: number) => void,
   /** 中断の知らせ。ページを 1 つ読むごとに確かめて、来ていたらそこでやめる */
   signal?: AbortSignal,
+  /** 画像を描く命令の番号（pdf.js の OPS から）。渡すと、余白にしか文字のないページに画像があるかを調べる */
+  imageOps?: ReadonlySet<number>,
 ): Promise<ExtractedPdf> {
   const pages: PageInput[] = [];
   const imagePages: number[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     signal?.throwIfAborted();
     const page = await doc.getPage(n);
-    const viewport = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    const runs = runsFromTextItems(content.items, viewport.transform);
-    const chars = runs.reduce((sum, r) => sum + r.str.trim().length, 0);
-    if (chars < 8 || isVerticalPage(content.items, viewport.transform)) imagePages.push(n);
-    pages.push({ width: viewport.width, height: viewport.height, runs });
-    page.cleanup?.();
+    try {
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      const runs = runsFromTextItems(content.items, viewport.transform);
+      const chars = runs.reduce((sum, r) => sum + r.str.trim().length, 0);
+      if (chars < 8 || isVerticalPage(content.items, viewport.transform)) imagePages.push(n);
+      else if (imageOps && (await isScanWithHeader(page, runs, viewport.height, imageOps))) imagePages.push(n);
+      pages.push({ width: viewport.width, height: viewport.height, runs });
+    } finally {
+      // 途中で失敗しても、ページのために確保したものは返す
+      page.cleanup?.();
+    }
     onProgress?.(n, doc.numPages);
   }
   return { pages, imagePages };
+}
+
+/**
+ * スキャンした紙に、柱やページ番号だけを文字で重ねたページか。
+ * 文字が上下の余白にしかなく、ページに画像が貼ってあるとき、そうみなす（本文は、画像の中にある）。
+ */
+async function isScanWithHeader(
+  page: PdfPageLike,
+  runs: Run[],
+  height: number,
+  imageOps: ReadonlySet<number>,
+): Promise<boolean> {
+  if (!runs.every((r) => r.y < height * HEADER_ZONE || r.y > height * (1 - HEADER_ZONE))) return false;
+  if (!page.getOperatorList) return false;
+  const { fnArray } = await page.getOperatorList();
+  return Array.from(fnArray).some((fn) => imageOps.has(fn));
 }

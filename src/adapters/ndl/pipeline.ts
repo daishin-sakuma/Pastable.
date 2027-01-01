@@ -922,14 +922,38 @@ export function afterPrefix(chars: Char[], prefix: string): { text: string; conf
  */
 export function withTableLines(found: DetectedLine[], tables: Table[], em: number): DetectedLine[] {
   if (tables.length === 0) return found;
-  const inside = (line: DetectedLine) => {
-    const x = (line.box.x0 + line.box.x1) / 2;
-    const y = (line.box.y0 + line.box.y1) / 2;
-    return tables.some(({ box }) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1);
+  const within = (box: Box, outer: Box) => {
+    const x = (box.x0 + box.x1) / 2;
+    const y = (box.y0 + box.y1) / 2;
+    return x >= outer.x0 && x <= outer.x1 && y >= outer.y0 && y <= outer.y1;
   };
-  const lines = found.filter((line) => !inside(line));
+  const lines = found.filter((line) => !tables.some((table) => within(line.box, table.box)));
   const pad = Math.max(2, Math.round(0.12 * em));
   tables.forEach((table, index) => {
+    // 見つかっていた行のうち、セルから切り出した行のどれとも重ならないもの（地との差が小さくて、字として拾えなかった
+    // 薄い字など）は、捨てずに、そのセルの行として読む
+    const inked = table.cells.flatMap((cell) => cell.lines);
+    for (const line of found) {
+      if (!within(line.box, table.box)) continue;
+      const { box } = line;
+      const covered = inked.reduce((sum, ink) => {
+        const w = Math.min(box.x1, ink.x1) - Math.max(box.x0, ink.x0);
+        const h = Math.min(box.y1, ink.y1) - Math.max(box.y0, ink.y0);
+        return w > 0 && h > 0 ? sum + w * h : sum;
+      }, 0);
+      const cell = table.cells.find((c) => within(box, c.box));
+      if (!cell || covered > 0.1 * (box.x1 - box.x0) * (box.y1 - box.y0)) continue;
+      lines.push({
+        ...line,
+        box: {
+          x0: Math.max(cell.box.x0, box.x0),
+          y0: Math.max(cell.box.y0, box.y0),
+          x1: Math.min(cell.box.x1, box.x1),
+          y1: Math.min(cell.box.y1, box.y1),
+        },
+        cell: { table: index, row: cell.row, column: cell.column, rows: table.rows, columns: table.columns },
+      });
+    }
     for (const cell of table.cells) {
       for (const ink of cell.lines) {
         const width = ink.x1 - ink.x0;

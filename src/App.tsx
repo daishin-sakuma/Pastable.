@@ -6,7 +6,7 @@ import {
   SparklesIcon,
   TrashIcon,
 } from '@heroicons/react/16/solid';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { About } from '@/components/about';
 import { ConsentBanner } from '@/components/consent-banner';
 import { FileItem } from '@/components/file-item';
@@ -75,6 +75,9 @@ function phaseOf(status: LoadStatus | undefined): string {
   return status.preparing ? 'preparing' : 'ocr';
 }
 
+/** これより長い文章（字数）は、入力のたびにすぐには整形し直さない */
+const LONG_TEXT = 20000;
+
 const paneClass = 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground';
 const textClass =
   'min-h-64 flex-1 field-sizing-fixed resize-none rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-7 focus-visible:ring-2 focus-visible:ring-inset md:text-[15px] dark:bg-transparent';
@@ -86,7 +89,8 @@ function Pastable() {
   const [options, setOptions] = useState<Options>(loadOptions);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  /** コピーした文章（できなかったときは failed）。出力がそのあと変わったら、知らせを消すために、文章ごと持っておく */
+  const [copied, setCopied] = useState<{ text: string; failed?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLTextAreaElement>(null);
   const copiedTimer = useRef(0);
@@ -100,6 +104,12 @@ function Pastable() {
     }
   }, [options]);
 
+  // ファイルから文章を作るのは、読み込める（読み込んでいる途中か、読み込みの済んだ）ファイルがあるあいだ。
+  // 対応していない形式のファイルや、読めなかったファイルしかないときは、貼り付けてあった文章をそのまま使う
+  const fromFiles = entries.some((entry) => !entry.error);
+  // 長い文章は、1 字打つたびに整形し直すと、入力が引っかかる。入力欄を先に描き、整形は手の空いたときに行う
+  const deferred = useDeferredValue(raw);
+  const source = raw.length > LONG_TEXT ? deferred : raw;
   const result = useMemo(() => {
     const stats: ReflowStats = { lines: 0, paragraphs: 0, joined: 0, removed: 0 };
     const texts: string[] = [];
@@ -110,22 +120,21 @@ function Pastable() {
       stats.joined += r.stats.joined;
       stats.removed += r.stats.removed;
     };
-    if (entries.length) {
+    if (fromFiles) {
       // 読み込みが済んだものから、一覧の順に出す
       for (const { loaded: f } of entries) {
         if (f) append(reflowFile(f, options));
       }
-    } else if (raw.trim()) {
-      append(reflowText(raw, options));
+    } else if (source.trim()) {
+      append(reflowText(source, options));
     }
     return { text: texts.join('\n\n'), stats };
-  }, [entries, raw, options]);
+  }, [entries, fromFiles, source, options]);
 
   // 入力や設定が変わって文章が変わったら、手で直した内容は捨てて作り直す。
   // 文章が同じなら、そのままにする（読めなかったファイルの行が増えた・減っただけ、結果に関わらない設定を変えただけ、など）。
   // 次のファイルの読み込みが済んで、その文章が後ろに足されただけのときは、手で直した内容の後ろに同じものを足す
   const previous = useRef(result.text);
-  const fromFiles = entries.length > 0;
   useEffect(() => {
     const before = previous.current;
     previous.current = result.text;
@@ -139,8 +148,9 @@ function Pastable() {
 
   const addFiles = useCallback(
     (list: File[], method: 'drop' | 'picker' | 'paste') => {
-      // ファイルを読むときは、貼り付けてあった文章と入れ替える
-      if (add(list)) setRaw('');
+      // 貼り付けてあった文章は、消さずに残しておく（読み込めるファイルがあるあいだは使わない。
+      // ファイルを読めなかったときや、一覧から外したときに、もとの文章へ戻れるように）
+      add(list);
       // 数えるのは、追加のしかたと、種類ごとの数だけ（ファイル名や中身は送らない）
       const count = (kind: string) => list.filter((file) => isSupported(file) && kindOf(file) === kind).length;
       track('add_files', {
@@ -183,22 +193,28 @@ function Pastable() {
   const clear = () => {
     clearFiles();
     setRaw('');
+    // 出力欄に直接書いた文章と、コピーの知らせも消す（もとの文章が空のままだと、作り直しが起きず、残ってしまう）
+    setEdited(null);
+    window.clearTimeout(copiedTimer.current);
+    setCopied(null);
   };
 
   const copy = async () => {
     if (!output) return;
+    let failed = false;
     try {
       await navigator.clipboard.writeText(output);
     } catch {
-      // クリップボードに直接書けないブラウザでは、出力欄を選んでコピーする。それもできなければ、できたとは出さない
+      // クリップボードに直接書けないブラウザでは、出力欄を選んでコピーする。
+      // それもできなければ、できなかったと知らせる（出力欄は選んだままなので、キーでコピーできる）
       outputRef.current?.select();
-      if (!document.execCommand('copy')) return;
+      failed = !document.execCommand('copy');
     }
-    track('copy_output', { source: entries.length ? 'files' : 'text', edited: edited !== null });
-    setCopied(true);
+    if (!failed) track('copy_output', { source: fromFiles ? 'files' : 'text', edited: edited !== null });
+    setCopied({ text: output, failed });
     // 続けて押したときは、最後に押したときから数え直す
     window.clearTimeout(copiedTimer.current);
-    copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
+    copiedTimer.current = window.setTimeout(() => setCopied(null), failed ? 6000 : 1800);
   };
 
   // ファイルは、ページのどこに落としても受け取る。枠の外の余白に落としても、ブラウザがそのファイルを開いて
@@ -247,12 +263,23 @@ function Pastable() {
 
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
-  const chars = Array.from(output.replace(/\s/g, '')).length;
-  const stats = output ? t.stats({ ...result.stats, chars }) : '';
+  // 読み込みの進みを描き直すたびに数え直さないよう、出力が変わったときだけ数える
+  const counts = useMemo(() => {
+    const chars = Array.from(output.replace(/\s/g, '')).length;
+    // 手で直したあとの段落の数は、直した文章から数える（1 段落が 1 行）
+    const paragraphs = edited === null ? result.stats.paragraphs : output.split('\n').filter((l) => l.trim()).length;
+    return { chars, paragraphs };
+  }, [output, edited, result.stats.paragraphs]);
+  const stats = output ? t.stats({ ...result.stats, ...counts }) : '';
+  // コピーの知らせは、コピーした文章がそのまま出ているあいだだけ出す
+  const copyDone = copied !== null && !copied.failed && copied.text === output;
+  const copyFailed = copied !== null && copied.failed === true && copied.text === output;
   // 読み上げには、変わらなくなってから知らせる（1 字打つたびに、数を読み上げ直さないように）
   const announced = useSettled(stats, 1000);
   const peak = useRef<{ id: number | null; share: number }>({ id: null, share: 0 });
   const hasInput = entries.length > 0 || raw !== '';
+  // 出力欄にだけ文章があるときも、消せるようにする
+  const clearable = hasInput || output !== '';
   // 全体の進み：済んだファイルの数に、いま読み込んでいるファイルの進んだぶんを足す。読めなかったものも、済んだものに数える
   const finished = entries.filter((entry) => entry.loaded || entry.error).length;
   // 同じファイルの中では、進みを後戻りさせない（認識をやり直す紙面があるため）
@@ -323,7 +350,7 @@ function Pastable() {
                 />
               )}
               <div className="flex flex-wrap justify-end gap-1">
-                {!hasInput && (
+                {!clearable && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -336,7 +363,7 @@ function Pastable() {
                     {t.sample}
                   </Button>
                 )}
-                {hasInput && (
+                {clearable && (
                   <Button variant="ghost" size="sm" onClick={clear}>
                     <TrashIcon data-icon="inline-start" />
                     {t.clear}
@@ -415,7 +442,10 @@ function Pastable() {
               <div className="flex min-w-0 items-center gap-2.5">
                 {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
                 <span role="status" className="truncate text-xs font-medium">
-                  {copied && <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>}
+                  {copyDone && (
+                    <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>
+                  )}
+                  {copyFailed && <span className="animate-in duration-200 fade-in">{t.copyFailed}</span>}
                 </span>
                 {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
                 <Button
@@ -423,7 +453,7 @@ function Pastable() {
                   size="sm"
                   onClick={copy}
                   disabled={!output}
-                  data-copied={copied || undefined}
+                  data-copied={copyDone || undefined}
                   className="data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
                 >
                   <span
@@ -432,10 +462,10 @@ function Pastable() {
                     aria-hidden="true"
                   >
                     <ClipboardDocumentIcon
-                      className={`transition-[opacity,scale] duration-200 ${copied ? 'scale-50 opacity-0' : ''}`}
+                      className={`transition-[opacity,scale] duration-200 ${copyDone ? 'scale-50 opacity-0' : ''}`}
                     />
                     <CheckIcon
-                      className={`transition-[opacity,scale] duration-200 ${copied ? '' : 'scale-50 opacity-0'}`}
+                      className={`transition-[opacity,scale] duration-200 ${copyDone ? '' : 'scale-50 opacity-0'}`}
                     />
                   </span>
                   {t.copy}

@@ -38,6 +38,8 @@ export function stripHeaderFooter(pages: PageLines[]): { pages: PageLines[]; rem
       const sorted = [...p.lines].sort((a, b) => a.y - b.y);
       const edge = new Set([...sorted.slice(0, 2), ...sorted.slice(-2)]);
       for (const l of edge) {
+        // 表の行は、どのページでも同じ見出しで始まり、数字だけが違う行が並ぶ。くり返しの行とは見分けられないので、対象にしない
+        if (l.pre) continue;
         const zone = l.y < p.height * HEADER_ZONE ? 'top' : l.y > p.height * (1 - HEADER_ZONE) ? 'bottom' : null;
         if (!zone) continue;
         const key = `${zone}|${signature(l.text)}`;
@@ -62,7 +64,7 @@ export function stripHeaderFooter(pages: PageLines[]): { pages: PageLines[]; rem
     if (sorted.length < 2) return;
     const check = (l: Line, neighbor: Line, zone: 'top' | 'bottom') => {
       const inZone = zone === 'top' ? l.y < p.height * HEADER_ZONE : l.y > p.height * (1 - HEADER_ZONE);
-      if (!inZone || !isPageNumber(l.text)) return;
+      if (!inZone || l.pre || !isPageNumber(l.text)) return;
       // 大きな字で組まれた「1」「II」は、章や節の番号
       if (l.size > HEADING_SCALE * body) return;
       if (Math.abs(l.y - neighbor.y) < 1.5 * Math.max(l.size, neighbor.size)) return;

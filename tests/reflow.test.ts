@@ -199,7 +199,6 @@ describe('ページ番号', () => {
     expect(text(10)).toBe(body.join(''));
   });
 
-
   it('ふつうの単語をローマ数字のページ番号と取り違えない', () => {
     const raw = 'The following word stands alone on its line:\ncivil\nAnd the text goes on after that single word here.';
     expect(run(raw)).toContain('civil');
@@ -209,5 +208,57 @@ describe('ページ番号', () => {
     const body = wrapJa(P1 + P2, 30).split('\n');
     const raw = [...body.slice(0, 2), '1', ...body.slice(2, 4), '2', ...body.slice(4)].join('\n');
     expect(run(raw)).toBe(P1 + P2);
+  });
+
+  it('数字だけが並んでいるところは、ページ番号として取り除かない', () => {
+    // 番号のあいだに本文がない並びは、本文に書かれた数字
+    const numbers = reflowText('1\n2\n3', defaultOptions);
+    expect(numbers.text).toBe('1 2 3');
+    expect(numbers.stats.removed).toBe(0);
+    const body = wrapJa(P1, 30).split('\n');
+    expect(run([...body, '', '10', '20', '30'].join('\n'))).toBe(`${P1}\n\n10\n20\n30`);
+  });
+
+  it('取り除くと何も残らないときは、取り除かない', () => {
+    expect(reflowText('- 3 -\nPage 4', defaultOptions)).toMatchObject({ text: '- 3 - Page 4', stats: { removed: 0 } });
+    expect(reflowText('12', defaultOptions).text).toBe('12');
+  });
+});
+
+describe('改ページで区切られた、座標のない文章', () => {
+  const removed = (raw: string) => reflowText(raw, defaultOptions).stats.removed;
+
+  it('どのページにも同じ行しかないときは、取り除かない', () => {
+    expect(run('A\fA')).toBe('A A');
+    expect(removed('A\fA')).toBe(0);
+  });
+
+  it('数字だけが違う先頭の行は、本文が少ないページでは、見出しとして残す', () => {
+    const raw = 'Title 1\nAlpha\fTitle 2\nBeta';
+    expect(run(raw)).toBe('Title 1 Alpha Title 2 Beta');
+    expect(removed(raw)).toBe(0);
+  });
+
+  it('1 字も違わない先頭の行は、あとに本文が続いていれば、柱として取り除く', () => {
+    const body = wrapJa(P1, 30).split('\n');
+    const raw = ['年次報告書', ...body.slice(0, 2)].join('\n') + '\f' + ['年次報告書', ...body.slice(2)].join('\n');
+    expect(run(raw)).toBe(P1);
+    expect(removed(raw)).toBe(2);
+  });
+
+  it('数字だけが違う先頭の行は、どのページにも本文が 3 行以上続いていれば、柱として取り除く', () => {
+    const body = wrapJa(P1 + P2, 30).split('\n');
+    const raw =
+      ['年次報告書 12', ...body.slice(0, 3)].join('\n') + '\f' + ['年次報告書 13', ...body.slice(3)].join('\n');
+    expect(body.length).toBeGreaterThanOrEqual(6);
+    expect(run(raw)).toBe(P1 + P2);
+    expect(removed(raw)).toBe(2);
+  });
+
+  it('その行しかないページでは、取り除かない', () => {
+    const body = wrapJa(P1, 30).split('\n');
+    const raw = ['年次報告書', ...body].join('\n') + '\f年次報告書';
+    expect(removed(raw)).toBe(1);
+    expect(run(raw)).toContain('年次報告書');
   });
 });

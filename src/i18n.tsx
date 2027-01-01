@@ -32,6 +32,7 @@ const en = {
   choose: 'Add files',
   copy: 'Copy',
   copied: 'Copied',
+  copyFailed: 'Couldn’t copy. Press ⌘C (Ctrl+C).',
   remove: (name: string) => `Remove ${name}`,
   reorder: (name: string) => `Reorder ${name}`,
   reorderHelp:
@@ -288,6 +289,7 @@ const ja: Messages = {
   choose: 'ファイルを追加',
   copy: 'コピー',
   copied: 'コピーしました',
+  copyFailed: 'コピーできませんでした。⌘C（Ctrl+C）を押してください。',
   remove: (name) => `${name}を削除`,
   reorder: (name) => `${name}を並べ替え`,
   reorderHelp:

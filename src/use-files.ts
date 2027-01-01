@@ -58,10 +58,8 @@ export function useFiles(load: typeof loadFile = loadFile) {
     try {
       while (queue.current.length) {
         // 一覧でいちばん上にあるものから読み込む（待っているあいだに並べ替えられていたら、その並びに従う）
-        const rank = (id: number) => {
-          const i = order.current.indexOf(id);
-          return i < 0 ? Infinity : i;
-        };
+        const position = new Map(order.current.map((id, i) => [id, i]));
+        const rank = (id: number) => position.get(id) ?? Infinity;
         const next = queue.current.reduce((best, job, i, jobs) => (rank(job.id) < rank(jobs[best].id) ? i : best), 0);
         const [{ id, file }] = queue.current.splice(next, 1);
         if (!alive.current.has(id)) continue;
@@ -129,6 +127,8 @@ export function useFiles(load: typeof loadFile = loadFile) {
   const remove = useCallback(
     (id: number) => {
       alive.current.delete(id);
+      // 順番を待っていたものは、待ちの列からも外す（ファイルを抱えたままにしない）
+      queue.current = queue.current.filter((job) => job.id !== id);
       if (loading.current?.id === id) loading.current.controller.abort();
       revoke(id);
       setEntries((prev) => prev.filter((e) => e.id !== id));

@@ -1,6 +1,7 @@
 /** 渡されたファイルを読み、文章の復元に使える形にする。 */
 import { releaseCanvas } from './adapters/canvas';
 import { extractPdf } from './adapters/pdf';
+import { decodeText } from './core/encoding';
 import type { PageInput } from './core/types';
 import { required, UnsupportedFileError } from './errors';
 
@@ -93,6 +94,8 @@ export function ocrStatus(base: Extract<LoadStatus, { kind: 'ocr' }>, onStatus: 
   };
 }
 
+const hasText = (page: PageInput) => page.runs.some((run) => run.str.trim() !== '');
+
 /**
  * ファイルを読み込む。signal で中断を知らせると、ページや行の切れ目でやめる（一覧から外されたファイルを、最後まで読み続けないため）。
  */
@@ -103,14 +106,16 @@ export async function loadFile(
 ): Promise<LoadedFile> {
   if (isPdf(file)) {
     onStatus({ kind: 'reading', name: file.name });
-    const { openPdf, renderPdfPage } = await required(import('./adapters/pdfBrowser'));
+    const { imageOps, openPdf, renderPdfPage } = await required(import('./adapters/pdfBrowser'));
     const doc = await openPdf(await file.arrayBuffer());
     try {
       const { pages, imagePages } = await extractPdf(
         doc,
         (done, total) => onStatus({ kind: 'reading', name: file.name, page: done, total }),
         signal,
+        await imageOps(),
       );
+      let ocrPages = 0;
       if (imagePages.length) {
         // テキストを持たないページ（スキャンした紙など）は、画像にして文字認識する
         const { recognize } = await required(import('./adapters/ocr'));
@@ -121,14 +126,19 @@ export async function loadFile(
           onStatus(base);
           const { canvas, scale } = await renderPdfPage(doc, n);
           try {
-            pages[n - 1] = await recognize(canvas, scale, ocrStatus(base, onStatus), signal);
+            const read = await recognize(canvas, scale, ocrStatus(base, onStatus), signal);
+            // 何も読み取れなかったときは、PDF から取り出せていた文字（短い題など）を残す
+            if (hasText(read) || !hasText(pages[n - 1])) {
+              pages[n - 1] = read;
+              ocrPages++;
+            }
           } finally {
             // ページごとの画像は大きいので、次のページへ進む前に返す
             releaseCanvas(canvas);
           }
         }
       }
-      return { name: file.name, kind: 'pdf', pages, ocrPages: imagePages.length };
+      return { name: file.name, kind: 'pdf', pages, ocrPages };
     } finally {
       void doc.loadingTask.destroy();
     }
@@ -153,7 +163,9 @@ export async function loadFile(
   }
 
   if (isText(file)) {
-    return { name: file.name, kind: 'text', pages: [], text: await file.text(), ocrPages: 0 };
+    // UTF-8 でないファイル（Shift_JIS など）も、文字コードを見分けて読む
+    const text = decodeText(new Uint8Array(await file.arrayBuffer()));
+    return { name: file.name, kind: 'text', pages: [], text, ocrPages: 0 };
   }
 
   throw new UnsupportedFileError('format');

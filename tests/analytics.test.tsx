@@ -26,9 +26,11 @@ import {
   CONSENT_ZONES,
   faqOf,
   needsConsent,
+  pageLocation,
   REFERRER_KEY,
   resetAnalytics,
   setAnalytics,
+  siteOf,
   startAnalytics,
   track,
 } from '../src/analytics';
@@ -149,7 +151,11 @@ describe('計測する場所', () => {
     for (const code of ['JP', 'US', 'KR', 'AU']) expect(CONSENT_REGIONS).not.toContain(code);
     expect(consent).toEqual(['consent', 'default', { ...ads, analytics_storage: 'granted' }]);
     expect(js[0]).toBe('js');
-    expect(setup).toEqual(['config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false }]);
+    expect(setup).toEqual([
+      'config',
+      ID,
+      { allow_google_signals: false, allow_ad_personalization_signals: false, page_location: PRODUCTION },
+    ]);
     expect(scripts().map((script) => script.src)).toEqual([`https://www.googletagmanager.com/gtag/js?id=${ID}`]);
     // 何度呼んでも、始めるのは 1 度だけ
     startAnalytics();
@@ -163,6 +169,58 @@ describe('計測する場所', () => {
     startAnalytics();
     expect(sent()[3][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
     expect(sessionStorage.getItem(REFERRER_KEY)).toBeNull();
+  });
+
+  it('送られる前に参照元がなかったときは、参照元なしと伝える（送る前のページを、参照元にしない）', () => {
+    sessionStorage.setItem(REFERRER_KEY, '');
+    happy.setURL(`${PRODUCTION}ja/`);
+    startAnalytics();
+    expect(sent()[3][2]).toMatchObject({ page_referrer: '' });
+  });
+
+  it('計測しないときは、置いてあった参照元を使わずに消す', () => {
+    localStorage.setItem(CHOICE_KEY, 'denied');
+    sessionStorage.setItem(REFERRER_KEY, 'https://www.google.com/');
+    startAnalytics();
+    expect(window.dataLayer).toBeUndefined();
+    expect(sessionStorage.getItem(REFERRER_KEY)).toBeNull();
+  });
+});
+
+describe('ページの場所と参照元', () => {
+  it('ページの場所は、このサイトのページのパスと、広告や共有の印だけにする', () => {
+    expect(pageLocation('/ja/ocr/', '')).toBe(`${PRODUCTION}ja/ocr/`);
+    expect(pageLocation('/terminal/', '?utm_source=news&token=secret&utm_medium=email&q=a+b')).toBe(
+      `${PRODUCTION}terminal/?utm_source=news&utm_medium=email`,
+    );
+    // このサイトのページでないパスは、送らない
+    expect(pageLocation('/reset/abc123', '?email=someone%40example.com')).toBe(PRODUCTION);
+  });
+
+  it('クエリや # の付いたアドレスで開いても、そのまま送らない', () => {
+    happy.setURL(`${PRODUCTION}ja/?utm_source=news&email=someone%40example.com#token=secret`);
+    startAnalytics();
+    expect(sent()[3][2]).toMatchObject({ page_location: `${PRODUCTION}ja/?utm_source=news` });
+    expect(JSON.stringify(sent())).not.toMatch(/someone|secret/);
+  });
+
+  it('参照元は、どのサイトから来たかだけを送る', () => {
+    expect(siteOf('https://www.google.com/search?q=private+words')).toBe('https://www.google.com/');
+    expect(siteOf('https://example.com:8443/a/b?c=d#e')).toBe('https://example.com:8443/');
+    expect(siteOf('android-app://com.example.app/path')).toBe('android-app://com.example.app/');
+    expect(siteOf('')).toBe('');
+    expect(siteOf('not a url')).toBe('');
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://www.google.com/search?q=private+words');
+    startAnalytics();
+    expect(sent()[3][2]).toMatchObject({ page_referrer: 'https://www.google.com/' });
+    expect(JSON.stringify(sent())).not.toContain('private');
+  });
+
+  it('index.html の先頭のスクリプトも、参照元はサイトだけを渡し、クエリは広告や共有の印だけを持ち越す', () => {
+    const html = readFileSync('index.html', 'utf8');
+    expect(html).not.toContain("setItem('pastable:referrer', document.referrer)");
+    expect(html).not.toContain('location.pathname + location.search');
+    expect(html).toContain('utm_(source|medium|campaign|term|content|id)');
   });
 });
 
@@ -223,6 +281,81 @@ describe('同意', () => {
     track('use_sample');
     expect(events()).toEqual([['use_sample', {}]]);
     expect(scripts()).toHaveLength(1);
+  });
+
+  it('ページの読み込みが済む前に止めたら、Google のスクリプトを取りにいかない', () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    startAnalytics();
+    setAnalytics(false);
+    window.dispatchEvent(new Event('load'));
+    expect(scripts()).toHaveLength(0);
+    // あとで入れたら、そのときに取りにいく
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+    setAnalytics(true);
+    expect(scripts()).toHaveLength(1);
+    setAnalytics(true);
+    expect(scripts()).toHaveLength(1);
+  });
+});
+
+describe('ほかのタブでの選択', () => {
+  /** ほかのタブが、保存してある選択を書き換えた */
+  const fromOtherTab = (value: string | null, key: string | null = CHOICE_KEY) => {
+    if (value === null) localStorage.removeItem(CHOICE_KEY);
+    else localStorage.setItem(CHOICE_KEY, value);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key }));
+  };
+
+  it('ほかのタブで止めたら、このタブも送るのをやめる', () => {
+    startAnalytics();
+    document.cookie = '_ga=GA1.1.1.1; path=/';
+    fromOtherTab('denied');
+    expect(window[`ga-disable-${ID}`]).toBe(true);
+    expect(sent().at(-1)).toEqual(['consent', 'update', { analytics_storage: 'denied' }]);
+    expect(document.cookie).toBe('');
+    const before = sent().length;
+    track('copy_output');
+    expect(sent()).toHaveLength(before);
+  });
+
+  it('ほかのタブで許可したら、このタブも計測を始める', () => {
+    zone('Europe/Berlin');
+    startAnalytics();
+    expect(window.dataLayer).toBeUndefined();
+    fromOtherTab('granted');
+    expect(sent().map(([command]) => command)).toEqual(['consent', 'js', 'config']);
+    track('use_sample');
+    expect(events()).toEqual([['use_sample', {}]]);
+  });
+
+  it('同意の要る地域で、保存してあった許可が消されたら、送るのをやめる', () => {
+    zone('Europe/Berlin');
+    localStorage.setItem(CHOICE_KEY, 'granted');
+    startAnalytics();
+    fromOtherTab(null, null);
+    expect(window[`ga-disable-${ID}`]).toBe(true);
+    const before = sent().length;
+    track('copy_output');
+    expect(sent()).toHaveLength(before);
+  });
+
+  it('ほかの保存の書き換えでは、何も変えない', () => {
+    startAnalytics();
+    const before = sent().length;
+    localStorage.setItem('pastable:theme', 'dark');
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: 'pastable:theme' }));
+    expect(sent()).toHaveLength(before);
+    expect(window[`ga-disable-${ID}`]).toBe(false);
+  });
+
+  it('画面のスイッチも、ほかのタブでの選択に合わせる', () => {
+    startAnalytics();
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const toggle = () => screen.getByRole('switch', { name: /usage/i });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    act(() => fromOtherTab('denied'));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
   });
 });
 

@@ -214,7 +214,9 @@ describe('ページ', () => {
   it('index.html の先頭のスクリプトは、/terminal/ からも日本語のページへ送る', () => {
     const script = readFileSync('index.html', 'utf8');
     expect(script).toContain("lang === 'ja' && /^\\/((terminal|ocr)\\/)?$/.test(location.pathname)");
-    expect(script).toContain("location.replace('/ja' + location.pathname + location.search + location.hash)");
+    expect(script).toContain(
+      "location.replace('/ja' + location.pathname + (query ? '?' + query : '') + location.hash)",
+    );
   });
 });
 

@@ -55,13 +55,23 @@
                 zone,
               );
             if (choice === 'granted' || (choice !== 'denied' && !consent)) {
-              sessionStorage.setItem('pastable:referrer', document.referrer);
+              // 渡すのは、どのサイトから来たかだけ（そのサイトの中のページの場所や、検索の語は渡さない）
+              var from = /^[a-z][a-z0-9+.-]*:\/\/[^\/?#]+/i.exec(document.referrer);
+              sessionStorage.setItem('pastable:referrer', from ? from[0] + '/' : '');
             }
           } catch (e) {}
           // 移るまでのあいだに、このページで画面のコードが動き出さないようにする（src/main.tsx が見る）。
           // 動き出すと、上で置いた参照元を、このページの側で使って消してしまう
           window.__pastableLeaving = true;
-          location.replace('/ja' + location.pathname + location.search + location.hash);
+          // クエリは、広告や共有の印（utm_…）だけを持ち越す。ほかは、何が入っているか分からないので、持ち越さない
+          var query = location.search
+            .slice(1)
+            .split('&')
+            .filter(function (pair) {
+              return /^utm_(source|medium|campaign|term|content|id)=/.test(pair);
+            })
+            .join('&');
+          location.replace('/ja' + location.pathname + (query ? '?' + query : '') + location.hash);
         }
         root.lang = lang;
         var theme = read('pastable:theme');

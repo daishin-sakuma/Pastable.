@@ -1,6 +1,7 @@
 /**
  * アクセス解析（Google Analytics 4）。訪問の数と、どの操作が使われているかを数える。
  * 送るのは、ページの表示と、操作の名前・回数・ファイルの種類だけ。ファイル名、ファイルの中身、文章は送らない。
+ * ページの場所は、このサイトのページのパスと、広告や共有の印（utm_…）だけにして送る。参照元は、どのサイトから来たかだけを送る。
  *
  * - 本番の URL（src/urls.ts の ORIGIN）で開いたときだけ動く。開発中や、ほかの場所に置いた複製では何も送らない。
  * - ヨーロッパでは、同意があるまで Google のスクリプトを読み込まず、何も送らない（同意は画面の下の案内で尋ねる）。
@@ -8,7 +9,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { Messages } from './i18n';
-import { ANALYTICS_ID, ORIGIN } from './urls';
+import { ANALYTICS_ID, isPage, ORIGIN } from './urls';
 
 /** 計測する・しないの選択を覚えておく場所。 */
 export const CHOICE_KEY = 'pastable:analytics';
@@ -77,6 +78,10 @@ function stored(): Choice | null {
 
 let choice: Choice | null | undefined;
 let started = false;
+/** Google のスクリプトを読み込んだか */
+let injected = false;
+/** ほかのタブでの選択を見ているか */
+let watching = false;
 const listeners = new Set<() => void>();
 
 function current(): AnalyticsState {
@@ -103,11 +108,53 @@ function redirectedFrom(): string | null {
   }
 }
 
-/** 計測を始める。Google のスクリプトは、ページの読み込みが済んでから取りにいく（最初の表示を遅らせないため）。 */
+/** 参照元のうち、どのサイトから来たかだけを残す（そのサイトの中のページの場所や、検索の語は送らない）。 */
+export function siteOf(referrer: string): string {
+  try {
+    const { protocol, host } = new URL(referrer);
+    return host ? `${protocol}//${host}/` : '';
+  } catch {
+    return '';
+  }
+}
+
+/** 広告や共有の印。どこから来たかを数えるために、これだけは残す */
+const CAMPAIGN = /^utm_(source|medium|campaign|term|content|id)$/;
+
+/**
+ * 計測に送る、ページの場所。このサイトのページのパスと、広告や共有の印（utm_…）だけにする。
+ * ほかのクエリや # から後ろは、何が入っているか分からないので、送らない。
+ */
+export function pageLocation(pathname: string, search: string): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) if (CAMPAIGN.test(key)) query.append(key, value);
+  const kept = query.toString();
+  return ORIGIN + (isPage(pathname) ? pathname : '/') + (kept ? `?${kept}` : '');
+}
+
+/** Google のスクリプトを読み込む。ページの読み込みが済むのを待っているあいだに計測を切られていたら、取りにいかない。 */
+function inject() {
+  if (injected || current() !== 'on') return;
+  injected = true;
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${ANALYTICS_ID}`;
+  document.head.append(script);
+}
+
+/** Google のスクリプトは、ページの読み込みが済んでから取りにいく（最初の表示を遅らせないため）。 */
+function injectWhenLoaded() {
+  if (document.readyState === 'complete') inject();
+  else window.addEventListener('load', inject, { once: true });
+}
+
+/** 計測を始める。 */
 function begin() {
   window[`ga-disable-${ANALYTICS_ID}`] = false;
   if (started) {
     gtag('consent', 'update', { analytics_storage: 'granted' });
+    // 読み込みの前に切られて、スクリプトを取りにいかなかったときは、ここで取りにいく
+    injectWhenLoaded();
     return;
   }
   started = true;
@@ -119,20 +166,16 @@ function begin() {
     gtag('consent', 'default', { ...ads, analytics_storage: 'denied', region: CONSENT_REGIONS });
   gtag('consent', 'default', { ...ads, analytics_storage: 'granted' });
   gtag('js', new Date());
-  const referrer = redirectedFrom();
+  // / から /ja/ へ送られてきたときは、送られる前の参照元（なければ、参照元なし）。そうでなければ、このページの参照元
+  const redirected = redirectedFrom();
+  const referrer = siteOf(redirected ?? document.referrer);
   gtag('config', ANALYTICS_ID, {
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
-    ...(referrer === null ? {} : { page_referrer: referrer }),
+    page_location: pageLocation(location.pathname, location.search),
+    ...(redirected !== null || referrer ? { page_referrer: referrer } : {}),
   });
-  const inject = () => {
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${ANALYTICS_ID}`;
-    document.head.append(script);
-  };
-  if (document.readyState === 'complete') inject();
-  else window.addEventListener('load', inject, { once: true });
+  injectWhenLoaded();
 }
 
 /** 計測を止める。これ以降は何も送らず、Google Analytics が置いた Cookie も消す。 */
@@ -151,9 +194,30 @@ function stop() {
   }
 }
 
+/**
+ * ほかのタブで計測する・しないを選んだとき、このタブもそれに合わせる
+ * （あるタブで止めたのに、開いたままのほかのタブが送り続けることのないように）。
+ */
+function followOtherTabs(event: StorageEvent) {
+  // key が null なのは、保存してあるものをまとめて消したとき
+  if ((event.key !== null && event.key !== CHOICE_KEY) || !available()) return;
+  const next = stored();
+  if (next === choice) return;
+  choice = next;
+  if (current() === 'on') begin();
+  else stop();
+  for (const listener of listeners) listener();
+}
+
 /** ページを開いたときに 1 度呼ぶ。計測してよい状態なら、始める。 */
 export function startAnalytics() {
+  if (available() && !watching) {
+    watching = true;
+    window.addEventListener('storage', followOtherTabs);
+  }
   if (!started && current() === 'on') begin();
+  // 計測しないときは、/ から /ja/ へ送る前に置いた参照元が残っていても、使わずに消す
+  else if (!started) redirectedFrom();
 }
 
 /** 計測する・しないを選ぶ（同意の案内と、設定のスイッチから）。選んだ結果は、次に開いたときも引き継ぐ。 */
@@ -194,5 +258,9 @@ export const faqOf = (t: Messages): [question: string, answer: string][] =>
 export function resetAnalytics() {
   choice = undefined;
   started = false;
+  injected = false;
+  if (watching) window.removeEventListener('storage', followOtherTabs);
+  watching = false;
+  window.removeEventListener('load', inject);
   listeners.clear();
 }

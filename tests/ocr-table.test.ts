@@ -317,6 +317,18 @@ describe('表の中の行を、セルごとに切り出した行に置き換え�
     expect(withTableLines([], [zero], EM)[0].round).toBeUndefined();
   });
 
+  it('見つかっていた行のうち、切り出した行のどれとも重ならないものは、そのセルの行として残す', () => {
+    // 右下のセルには、字として拾えなかった薄い字がある（行を見つけるモデルは、行として見つけている）
+    const faint = detected(244, 140, 330, 162);
+    const lines = withTableLines([faint], [table], EM);
+    const kept = lines.filter((l) => l.cell!.row === 1 && l.cell!.column === 1);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].box).toEqual(faint.box);
+    expect(kept[0].score).toBe(0.9);
+    // 罫線の上にあって、どのセルにも入らないものは、捨てる
+    expect(withTableLines([detected(40, 104, 200, 116)], [table], EM).every((l) => l.score === 1)).toBe(true);
+  });
+
   it('表がなければ、何も変えない', () => {
     const found = [detected(30, 10, 400, 30)];
     expect(withTableLines(found, [], EM)).toBe(found);
@@ -485,6 +497,56 @@ describe('読んだ表を文章に復元する', () => {
     expect(joinCellLines([' ', '未計測', ''])).toBe('未計測');
   });
 
+  describe('ページの上の端にある表', () => {
+    /** 各ページの上の端（ヘッダーを探す範囲）に、同じ見出しで、数字だけが違う表がある */
+    const page = (id: string, name: string, extra: ReadLine[] = []) =>
+      pageFromNdlLines(
+        [
+          cell('ID', 0, 0, 100, 20, 2, 2),
+          cell('Name', 0, 1, 400, 20, 2, 2),
+          cell(id, 1, 0, 100, 50, 2, 2),
+          cell(name, 1, 1, 400, 50, 2, 2),
+          ...extra,
+        ],
+        1000,
+        800,
+      );
+
+    it('どのページの表も、ヘッダーやページ番号として取り除かない', () => {
+      const result = reflowPages([page('1', 'Item1'), page('2', 'Item2')], defaultOptions, 'ocr');
+      expect(result.stats.removed).toBe(0);
+      for (const word of ['Item1', 'Item2', '| 1 |', '| 2 |']) expect(result.text.split(word)).toHaveLength(2);
+      expect(result.text.split('| ID | Name |')).toHaveLength(3);
+    });
+
+    it('ページごとの表は、空行で分ける（2 つめの表の見出しが、データの行に見えないように）', () => {
+      const markdown = reflowPages([page('1', 'Item1'), page('2', 'Item2')], defaultOptions, 'ocr').text;
+      expect(markdown).toBe(
+        ['| ID | Name |', '| --- | --- |', '| 1 | Item1 |', '', '| ID | Name |', '| --- | --- |', '| 2 | Item2 |'].join(
+          '\n',
+        ),
+      );
+      const plain = { ...defaultOptions, markdownTables: false, stripHeaderFooter: false };
+      expect(reflowPages([page('1', 'Item1'), page('2', 'Item2')], plain, 'ocr').text).toBe(
+        'ID\tName\n1\tItem1\n\nID\tName\n2\tItem2',
+      );
+    });
+
+    it('表のないページの、くり返し出る柱とページ番号は、これまでどおり取り除く', () => {
+      const body = (text: string, n: number) =>
+        pageFromNdlLines(
+          [row('年次報告書', 40, 20), row(text, 40, 300), row('つづきの行です。', 40, 340), row(String(n), 480, 770)],
+          1000,
+          800,
+        );
+      const result = reflowPages([body('一ページめの本文', 1), body('二ページめの本文', 2)], defaultOptions, 'ocr');
+      expect(result.stats.removed).toBe(4);
+      expect(result.text).not.toContain('年次報告書');
+      expect(result.text).toContain('一ページめの本文');
+      expect(result.text).toContain('二ページめの本文');
+    });
+  });
+
   it('表のあとに続く文章と、表が 2 つある紙面', () => {
     const second = (text: string, r: number, c: number, x: number, y: number): ReadLine => ({
       ...row(text, x, y),
@@ -612,6 +674,94 @@ describe('欧文の認識（Tesseract）で読んだ表', () => {
       ['Joins lines that were broken', 'On'],
     ]);
     expect(taken.lines).toEqual([]);
+  });
+
+  describe('読めていた語を落とさない', () => {
+    const texts = (taken: Awaited<ReturnType<typeof takeTables>>) =>
+      [...taken.tables.flatMap((t) => t.rows.flat()), ...taken.lines.flatMap((l) => l.words.map((w) => w.text))].join(
+        ' ',
+      );
+    const read = [
+      line(word('X', 44, 76, 60, 94), word('B', 344, 76, 360, 94)),
+      line(word('C', 44, 122, 60, 140), word('D', 344, 122, 360, 140)),
+    ];
+    /** 左上のセルだけ、字のある高さが見つかっていない */
+    const missed: Table = { ...table, cells: table.cells.map((c, i) => (i === 0 ? { ...c, lines: [] } : c)) };
+
+    it('字のある高さが見つからなかったセルでも、読めていた語はそのセルに入れる', async () => {
+      const taken = await takeTables(read, [missed], async () => []);
+      expect(taken.tables[0].rows).toEqual([
+        ['X', 'B'],
+        ['C', 'D'],
+      ]);
+      expect(texts(taken).split('X')).toHaveLength(2);
+      expect(taken.lines).toEqual([]);
+    });
+
+    it('ほんとうに空のセルには、字を足さない', async () => {
+      const asked: unknown[] = [];
+      const taken = await takeTables(read.slice(1), [missed], async (box) => {
+        asked.push(box);
+        return [];
+      });
+      expect(taken.tables[0].rows).toEqual([
+        ['', ''],
+        ['C', 'D'],
+      ]);
+      // 右上のセルは、字があるのに語がないので、読み直す。左上のセルは、読み直さない
+      expect(asked).toEqual([table.cells[1].box]);
+    });
+
+    it('読み直しても何も読めなかったセルは、はじめに読めていた語を使う', async () => {
+      const crossing = [
+        line(word('Setting', 44, 76, 124, 94), word('Default', 344, 76, 424, 94)),
+        line(word('Joins', 44, 122, 100, 140), word('thatOn', 170, 122, 374, 140)),
+      ];
+      const taken = await takeTables(crossing, [table], async () => []);
+      for (const text of ['Setting', 'Default', 'Joins', 'thatOn']) expect(texts(taken).split(text)).toHaveLength(2);
+    });
+
+    it('罫線を字として読んだものは、表にも本文にも残さない', async () => {
+      const withRule = [line(word('X', 44, 76, 60, 94), word('|', 328, 70, 334, 100), word('B', 344, 76, 360, 94))];
+      const taken = await takeTables(withRule, [table], async () => []);
+      expect(texts(taken)).not.toContain('|');
+      expect(taken.tables[0].rows[0]).toEqual(['X', 'B']);
+    });
+
+    it('セルを読み直す回数には上限があり、超えたぶんは、はじめに読めていた語を使う', async () => {
+      const columns = 40;
+      const wide: Table = {
+        box: { x0: 0, y0: 0, x1: columns * 100, y1: 100 },
+        rows: 2,
+        columns,
+        cells: Array.from({ length: 2 * columns }, (_, i) => {
+          const [r, c] = [Math.floor(i / columns), i % columns];
+          const box = { x0: c * 100 + 2, y0: r * 50 + 2, x1: c * 100 + 98, y1: r * 50 + 48 };
+          return {
+            row: r,
+            column: c,
+            box,
+            lines: [{ x0: box.x0 + 10, y0: box.y0 + 10, x1: box.x0 + 60, y1: box.y0 + 30 }],
+          };
+        }),
+      };
+      // どの語も、右のセルまではみ出して読まれている
+      const words = wide.cells.map((c) =>
+        word(`w${c.row}-${c.column}`, c.box.x0 + 10, c.box.y0 + 10, c.box.x1 + 40, c.box.y0 + 30),
+      );
+      let count = 0;
+      const taken = await takeTables(
+        [line(...words.slice(0, columns)), line(...words.slice(columns))],
+        [wide],
+        async () => {
+          count++;
+          return [];
+        },
+      );
+      expect(count).toBeLessThanOrEqual(24);
+      const all = texts(taken).split(' ');
+      for (const w of words) expect(all.filter((text) => text === w.text)).toHaveLength(1);
+    });
   });
 
   it('表がなければ、何も変えない', async () => {

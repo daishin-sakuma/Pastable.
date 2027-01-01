@@ -668,3 +668,130 @@ describe('実際にコピーされた形', () => {
     );
   });
 });
+
+describe('``` で囲んだコードは、1 字も変えない', () => {
+  const same = (rows: string[]) => expect(reflow(rows)).toBe(rows.join('\n'));
+
+  it('中に罫線の表があっても、Markdown の表に書き直さない', () => {
+    same(['Before', '', '```', '┌───┬───┐', '│ a │ b │', '├───┼───┤', '│ 1 │ 2 │', '└───┴───┘', '```', '', 'After']);
+    // 囲みの外の表は、これまでどおり書き直す
+    expect(
+      reflow([
+        '```',
+        '┌───┐',
+        '│ a │',
+        '└───┘',
+        '```',
+        '',
+        '┌───┬───┐',
+        '│ a │ b │',
+        '├───┼───┤',
+        '│ 1 │ 2 │',
+        '└───┴───┘',
+      ]),
+    ).toBe(['```', '┌───┐', '│ a │', '└───┘', '```', '', '| a | b |', '| --- | --- |', '| 1 | 2 |'].join('\n'));
+  });
+
+  it('続けて入っている空行は、その数のまま残す（空行を残さない設定でも）', () => {
+    const rows = ['```', 'a = 1', '', '', 'b = 2', '', 'c = 3', '```'];
+    same(rows);
+    expect(reflow(rows, { ...defaultOptions, keepBlankLines: false })).toBe(rows.join('\n'));
+    // 囲みの外の空行は、これまでどおり 1 行にまとめる
+    expect(reflow(['```', 'a', '```', '', '', '', 'After.'])).toBe('```\na\n```\n\nAfter.');
+  });
+
+  it('発言の頭の印と同じ字、字下げ、字のあいだの空白、タブも残す', () => {
+    same(['```', '⏺ x', '  y', '✦ z', '```']);
+    same(['```', '日本 語 の 文 字 の あ い だ の 空 白', '\tindented\twith tabs', '12', '```']);
+  });
+
+  it('端末からコピーしたものは、画面の余白だけを取り除く', () => {
+    const pasted = ['⏺ 次のように直します。', '', '  ```', '  if (a) {', '', '', '    b();', '  }', '  ```'];
+    expect(reflow(pasted)).toBe(
+      ['次のように直します。', '', '```', 'if (a) {', '', '', '  b();', '}', '```'].join('\n'),
+    );
+  });
+});
+
+describe('囲まれていないコード', () => {
+  const same = (rows: string[]) => expect(reflow(rows)).toBe(rows.join('\n'));
+
+  it('1 行目だけが字下げされていないコードを、端末からのコピーと取り違えない（字下げを残す）', () => {
+    same(['def hello():', '    print("ok")', '    return 1']);
+    same(['class A:', '    def f(self):', '        return 1', '', '', '    def g(self):', '        return 2']);
+    same(['const options = {', '  a: 1,', '  b: 2,']);
+  });
+
+  it('字下げされたブロックのあるところは、行をつながず、字下げも残す', () => {
+    same(['function f() {', '  return 1;', '}']);
+    same(['if x:', '    a()', 'else:', '    b()']);
+    same(['for i in range(3):', '    print(i)', 'print("done")']);
+    // 数字だけの行も、ページ番号として取り除かない
+    same(['{', '  "a": 1,', '  "b": [', '    1,', '    2', '  ]', '}']);
+  });
+
+  it('文章にもある形（if so: など）は、次の行が 4 桁以上深いときだけ、コードとみなす', () => {
+    same(['if x > 0:', '    return x', 'return 0']);
+    same(['while True:', '    step()']);
+    // 端末からコピーした文章（1 行目を字下げなしで選んだもの）は、これまでどおり整える
+    expect(reflow(['if so:', '  the next step is to rebuild the index.'])).toBe(
+      'if so:\nthe next step is to rebuild the index.',
+    );
+    expect(reflow(['for example:', '  the next step is to rebuild the index.'])).toBe(
+      'for example:\nthe next step is to rebuild the index.',
+    );
+  });
+
+  it('どの行も ; { } で終わっているところは、行をつながない', () => {
+    same(['const a = 1;', 'const b = 2;']);
+  });
+
+  it('文章は、これまでどおり整える', () => {
+    // コロンで終わる行のあとに箇条書きが続くのは、文章
+    expect(reflow(['Here is what I changed:', '  - fixed the cache key', '  - added a test'])).toBe(
+      'Here is what I changed:\n- fixed the cache key\n- added a test',
+    );
+    // セミコロンで終わる行があっても、ほかの行があれば文章
+    expect(
+      reflow([
+        '(a) the party shall do X and',
+        'something else;',
+        '(b) the party shall do Y;',
+        '(c) the party shall do Z.',
+      ]),
+    ).toBe('(a) the party shall do X and something else;\n(b) the party shall do Y;\n(c) the party shall do Z.');
+  });
+});
+
+describe('発言の頭の印 ✦', () => {
+  it('続きの行が字下げされているときだけ、取り除く', () => {
+    const pasted = [
+      '✦ I fixed the failing test. The root cause was that the cache key did',
+      '  not include the locale.',
+      '',
+      '✦ Done.',
+    ];
+    expect(reflow(pasted)).toBe(
+      'I fixed the failing test. The root cause was that the cache key did not include the locale.\n\nDone.',
+    );
+  });
+
+  it('それだけでは端末からのコピーと分からないときは、残す', () => {
+    expect(reflow(['✦ Important'])).toBe('✦ Important');
+    expect(reflow(['✦ One', '✦ Two'])).toBe('✦ One\n✦ Two');
+  });
+});
+
+describe('タブで区切った表', () => {
+  it('タブの数が同じ行が続くところは、行をつながず、タブも残す', () => {
+    expect(reflow(['a\tb', 'c\td'])).toBe('a\tb\nc\td');
+    expect(reflow(['Name\tQty\tNote', 'Pen\t2\t', 'Ink\t10\tblack'])).toBe('Name\tQty\tNote\nPen\t2\t\nInk\t10\tblack');
+  });
+
+  it('タブのある行が 1 行だけのときは、ふつうの行として扱う', () => {
+    expect(preformattedRows(['a\tb', 'plain']).size).toBe(0);
+    expect(preformattedRows(['a\tb', 'c\td\te']).size).toBe(0);
+    // 行頭のタブ（段落の字下げ）は、区切りに数えない
+    expect(preformattedRows(['\tFirst paragraph.', '\tSecond paragraph.']).size).toBe(0);
+  });
+});
