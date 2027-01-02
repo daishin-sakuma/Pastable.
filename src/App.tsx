@@ -7,16 +7,19 @@ import {
   TrashIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { About } from '@/components/about';
 import { ConsentBanner } from '@/components/consent-banner';
 import { FileItem } from '@/components/file-item';
 import { FileList } from '@/components/file-list';
 import { Logo } from '@/components/logo';
+import { MarkdownPreview } from '@/components/markdown-preview';
 import { Wordmark } from '@/components/wordmark';
 import { SettingsMenu } from '@/components/settings-menu';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { track } from './analytics';
 import { defaultOptions, readOptions, reflowPages, reflowText } from './core';
@@ -89,6 +92,8 @@ function Pastable() {
   const [options, setOptions] = useState<Options>(loadOptions);
   const [dragging, setDragging] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
+  /** 出力を、Markdown として組んだ見た目で出すか。見るためだけの切り替えで、コピーされる文章は変わらない */
+  const [preview, setPreview] = useState(false);
   /** コピーした文章（できなかったときは failed）。出力がそのあと変わったら、知らせを消すために、文章ごと持っておく */
   const [copied, setCopied] = useState<{ text: string; failed?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -206,7 +211,9 @@ function Pastable() {
       await navigator.clipboard.writeText(output);
     } catch {
       // クリップボードに直接書けないブラウザでは、出力欄を選んでコピーする。
-      // それもできなければ、できなかったと知らせる（出力欄は選んだままなので、キーでコピーできる）
+      // それもできなければ、できなかったと知らせる（出力欄は選んだままなので、キーでコピーできる）。
+      // プレビューのあいだは出力欄がないので、先に文章の表示へ戻す
+      if (preview) flushSync(() => setPreview(false));
       outputRef.current?.select();
       failed = !document.execCommand('copy');
     }
@@ -438,9 +445,24 @@ function Pastable() {
 
           <section className={paneClass} aria-labelledby={`${id}-output`}>
             <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
-              <h2 id={`${id}-output`} className="text-sm font-medium">
-                {t.cleaned}
-              </h2>
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 id={`${id}-output`} className="text-sm font-medium">
+                  {t.cleaned}
+                </h2>
+                {/* 表や箇条書きを、組んだ見た目で確かめるための切り替え。設定の行と同じく、行のどこを押しても切り替わり、マウスを乗せると反応する */}
+                <label className="group/preview flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
+                  <Switch
+                    size="sm"
+                    checked={preview}
+                    onCheckedChange={(on) => {
+                      setPreview(on);
+                      track('toggle_preview', { on });
+                    }}
+                    className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
+                  />
+                  {t.preview}
+                </label>
+              </div>
               <div className="flex min-w-0 items-center gap-2.5">
                 {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
                 <span role="status" className="truncate text-xs font-medium">
@@ -474,15 +496,24 @@ function Pastable() {
                 </Button>
               </div>
             </div>
-            <Textarea
-              ref={outputRef}
-              className={textClass}
-              value={output}
-              onChange={(e) => setEdited(e.target.value)}
-              spellCheck={false}
-              aria-label={t.cleanedLabel}
-              placeholder={t.outputPlaceholder}
-            />
+            {preview ? (
+              <MarkdownPreview
+                text={output}
+                placeholder={t.previewPlaceholder}
+                aria-label={t.previewLabel}
+                className="min-h-64 flex-1 animate-in overflow-auto px-4 py-3 text-[15px] leading-7 outline-none duration-150 fade-in focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+              />
+            ) : (
+              <Textarea
+                ref={outputRef}
+                className={textClass}
+                value={output}
+                onChange={(e) => setEdited(e.target.value)}
+                spellCheck={false}
+                aria-label={t.cleanedLabel}
+                placeholder={t.outputPlaceholder}
+              />
+            )}
             <p className="min-h-9 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" data-testid="stats">
               {stats}
             </p>
