@@ -173,6 +173,82 @@ describe('出力のプレビュー', () => {
     container.remove();
   });
 
+  describe('プレビューのあいだに直そうとしたとき', () => {
+    // 文ごとに分けて出す（幅が足りないときに、文の切れ目で折り返すため）
+    const hint = 'You can’t edit in the preview.Turn off Preview to edit.';
+    const tooltip = () => screen.queryByRole('tooltip');
+    const start = () => {
+      render(<App />);
+      enter(source);
+      fireEvent.click(toggle());
+      preview().focus();
+    };
+
+    it('字を打つ・消す・切り取ると、直せないことと、プレビューを切れば直せることを知らせる', () => {
+      start();
+      expect(tooltip()).toBeNull();
+      for (const key of ['a', 'あ', 'Backspace', 'Delete', 'Enter', 'Process']) {
+        fireEvent.keyDown(preview(), { key });
+        expect(tooltip()?.textContent).toBe(hint);
+        fireEvent.keyDown(preview(), { key: 'Escape' });
+        expect(tooltip()).toBeNull();
+      }
+      fireEvent.cut(preview());
+      expect(tooltip()?.textContent).toBe(hint);
+    });
+
+    it('選ぶ・コピーする・動かして見るためのキーでは、知らせない', () => {
+      start();
+      for (const key of ['ArrowDown', 'PageDown', 'Home', 'Tab', 'Shift', ' ', 'Escape', 'F5']) {
+        fireEvent.keyDown(preview(), { key });
+      }
+      fireEvent.keyDown(preview(), { key: 'c', metaKey: true });
+      fireEvent.keyDown(preview(), { key: 'a', ctrlKey: true });
+      fireEvent.copy(preview());
+      expect(tooltip()).toBeNull();
+    });
+
+    it('スイッチにマウスを乗せただけでは、出さない', () => {
+      start();
+      const label = toggle().closest('label')!;
+      fireEvent.pointerMove(label, { pointerType: 'mouse' });
+      fireEvent.focus(toggle());
+      expect(tooltip()).toBeNull();
+    });
+
+    it('しばらくすると消える。プレビューを切っても消え、そのまま直せる', () => {
+      vi.useFakeTimers();
+      try {
+        start();
+        fireEvent.keyDown(preview(), { key: 'a' });
+        act(() => void vi.advanceTimersByTime(3900));
+        expect(tooltip()).not.toBeNull();
+        // 続けて打つと、そこから数え直す
+        fireEvent.keyDown(preview(), { key: 'b' });
+        act(() => void vi.advanceTimersByTime(3900));
+        expect(tooltip()).not.toBeNull();
+        act(() => void vi.advanceTimersByTime(200));
+        expect(tooltip()).toBeNull();
+
+        fireEvent.keyDown(preview(), { key: 'a' });
+        expect(tooltip()).not.toBeNull();
+        fireEvent.click(toggle());
+        expect(tooltip()).toBeNull();
+        expect(output()).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('中のリンクにフォーカスがあるときの Enter（リンクを開く）では、知らせない', () => {
+      render(<App />);
+      enter('[公式のページ](https://example.com/)を見る。');
+      fireEvent.click(toggle());
+      fireEvent.keyDown(within(preview()).getByRole('link'), { key: 'Enter' });
+      expect(tooltip()).toBeNull();
+    });
+  });
+
   it('日本語の画面では、切り替えの名前も日本語', () => {
     window.history.replaceState(null, '', '/ja/');
     render(<App />);

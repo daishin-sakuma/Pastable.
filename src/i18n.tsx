@@ -33,6 +33,8 @@ const en = {
   preview: 'Preview',
   previewLabel: 'Preview of the cleaned-up text',
   previewPlaceholder: 'The preview appears here.',
+  // 文ごとに分けてある（幅が足りないときに、文の切れ目で折り返すため）
+  previewReadOnly: ['You can’t edit in the preview.', 'Turn off Preview to edit.'],
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Couldn’t copy. Press ⌘C (Ctrl+C).',
@@ -293,6 +295,7 @@ const ja: Messages = {
   preview: 'プレビュー',
   previewLabel: '出力のプレビュー',
   previewPlaceholder: 'プレビューがここに表示されます。',
+  previewReadOnly: ['プレビュー中は編集できません。', '編集するには、プレビューを切ってください。'],
   copy: 'コピー',
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした。⌘C（Ctrl+C）を押してください。',

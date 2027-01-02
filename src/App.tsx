@@ -7,6 +7,7 @@ import {
   TrashIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { About } from '@/components/about';
 import { ConsentBanner } from '@/components/consent-banner';
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { track } from './analytics';
 import { defaultOptions, readOptions, reflowPages, reflowText } from './core';
 import type { Options, ReflowResult, ReflowStats } from './core';
@@ -105,9 +107,27 @@ function Pastable() {
       // 読めなければ、切のまま
     }
   }, []);
+  /** プレビューのあいだに直そうとしたときの、「直せない」という案内を出しているか */
+  const [readOnlyHint, setReadOnlyHint] = useState(false);
+  const hintTimer = useRef(0);
+  const hintReadOnly = () => {
+    setReadOnlyHint(true);
+    // 続けて打ったときは、最後に打ったときから数え直す
+    window.clearTimeout(hintTimer.current);
+    hintTimer.current = window.setTimeout(() => setReadOnlyHint(false), 4000);
+  };
+  /** プレビューの上で、字を打とうとした・消そうとしたとき。選ぶ・コピーする・動かして見るためのキーは、そのまま通す */
+  const onPreviewKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // 中のリンクにフォーカスがあるときのキー（Enter で開くなど）は、直そうとしたものではない
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    // 空白は、枠の中を下へ動かすキー。Process は、日本語入力で打ちはじめたとき
+    const typing = e.key.length === 1 && e.key !== ' ';
+    if (typing || ['Backspace', 'Delete', 'Enter', 'Process'].includes(e.key)) hintReadOnly();
+  };
   /** 自分で切り替えたときだけ、選んだ状態を覚える（コピーのために文章の表示へ戻したときは、覚えない） */
   const choosePreview = (on: boolean) => {
     setPreview(on);
+    setReadOnlyHint(false);
     track('toggle_preview', { on });
     try {
       if (on) localStorage.setItem(PREVIEW_KEY, 'on');
@@ -235,7 +255,12 @@ function Pastable() {
       // クリップボードに直接書けないブラウザでは、出力欄を選んでコピーする。
       // それもできなければ、できなかったと知らせる（出力欄は選んだままなので、キーでコピーできる）。
       // プレビューのあいだは出力欄がないので、先に文章の表示へ戻す
-      if (preview) flushSync(() => setPreview(false));
+      if (preview) {
+        flushSync(() => {
+          setPreview(false);
+          setReadOnlyHint(false);
+        });
+      }
       outputRef.current?.select();
       failed = !document.execCommand('copy');
     }
@@ -290,7 +315,13 @@ function Pastable() {
     };
   }, [addFiles]);
 
-  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(copiedTimer.current);
+      window.clearTimeout(hintTimer.current);
+    },
+    [],
+  );
 
   // 読み込みの進みを描き直すたびに数え直さないよう、出力が変わったときだけ数える
   const counts = useMemo(() => {
@@ -472,15 +503,33 @@ function Pastable() {
                   {t.cleaned}
                 </h2>
                 {/* 表や箇条書きを、組んだ見た目で確かめるための切り替え。設定の行と同じく、行のどこを押しても切り替わり、マウスを乗せると反応する */}
-                <label className="group/preview flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
-                  <Switch
-                    size="sm"
-                    checked={preview}
-                    onCheckedChange={choosePreview}
-                    className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
-                  />
-                  {t.preview}
-                </label>
+                {/* プレビューのあいだに直そうとしたら、直せないことと、どこで切るかを、このスイッチを指して知らせる。
+                    マウスを乗せただけでは出さない（閉じる合図だけを受け取る：Esc、スイッチを押した、など） */}
+                <Tooltip open={readOnlyHint} onOpenChange={(open) => !open && setReadOnlyHint(false)}>
+                  <TooltipTrigger asChild>
+                    <label className="group/preview flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
+                      <Switch
+                        size="sm"
+                        checked={preview}
+                        onCheckedChange={choosePreview}
+                        className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
+                      />
+                      {t.preview}
+                    </label>
+                  </TooltipTrigger>
+                  {/* 1 行に収まらない幅では、文の切れ目で折り返す（文の途中では折り返さない） */}
+                  <TooltipContent
+                    side="bottom"
+                    align="start"
+                    sideOffset={6}
+                    collisionPadding={16}
+                    className="flex max-w-[min(30rem,calc(100vw-2rem))] flex-wrap gap-x-[0.35em]"
+                  >
+                    {t.previewReadOnly.map((sentence) => (
+                      <span key={sentence}>{sentence}</span>
+                    ))}
+                  </TooltipContent>
+                </Tooltip>
               </div>
               <div className="flex min-w-0 items-center gap-2.5">
                 {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
@@ -520,6 +569,8 @@ function Pastable() {
                 text={output}
                 placeholder={t.previewPlaceholder}
                 aria-label={t.previewLabel}
+                onKeyDown={onPreviewKeyDown}
+                onCut={hintReadOnly}
                 className="min-h-64 flex-1 animate-in overflow-auto px-4 py-3 text-[15px] leading-7 outline-none duration-150 fade-in focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
               />
             ) : (
@@ -538,6 +589,10 @@ function Pastable() {
             </p>
             <p aria-live="polite" className="sr-only">
               {announced}
+            </p>
+            {/* 直せないという案内は、読み上げにも知らせる */}
+            <p aria-live="polite" className="sr-only">
+              {readOnlyHint && t.previewReadOnly.map((sentence) => <span key={sentence}>{sentence} </span>)}
             </p>
           </section>
         </main>
