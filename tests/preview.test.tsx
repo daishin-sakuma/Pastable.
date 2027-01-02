@@ -217,14 +217,30 @@ describe('出力のプレビュー', () => {
       try {
         render(<App />);
         const label = toggle().closest('label')!;
+        // 吹き出しは、行の全体ではなくスイッチに付ける（矢印がスイッチを指す）。スイッチの入・切の印は、そのまま残る
+        const anchor = toggle().closest('[data-slot=tooltip-trigger]')!;
+        expect(anchor.textContent).toBe('');
+        expect(label.contains(anchor)).toBe(true);
+        expect(toggle().dataset.state).toBe('unchecked');
         // 通り過ぎただけでは出さない。少し待ってから出す
         fireEvent.pointerMove(label, { pointerType: 'mouse' });
         act(() => void vi.advanceTimersByTime(300));
         expect(tooltip()).toBeNull();
         act(() => void vi.advanceTimersByTime(200));
         expect(tooltip()?.textContent).toBe(help);
+        // スイッチから名前の上へ移っただけでは、閉じない。行から離れたら閉じる
+        fireEvent.pointerLeave(anchor, { pointerType: 'mouse', relatedTarget: label });
+        fireEvent.pointerMove(label, { pointerType: 'mouse' });
+        expect(tooltip()?.textContent).toBe(help);
         fireEvent.pointerLeave(label, { pointerType: 'mouse' });
         expect(tooltip()).toBeNull();
+        // 乗せてすぐに押したときは、あとから出さない
+        fireEvent.pointerMove(label, { pointerType: 'mouse' });
+        fireEvent.click(toggle());
+        act(() => void vi.advanceTimersByTime(600));
+        expect(tooltip()).toBeNull();
+        fireEvent.click(toggle());
+        fireEvent.pointerLeave(label, { pointerType: 'mouse' });
         // キーボードで選んだときは、すぐに出す。Esc で閉じる
         fireEvent.focus(toggle());
         expect(tooltip()?.textContent).toBe(help);

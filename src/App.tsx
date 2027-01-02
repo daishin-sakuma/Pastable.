@@ -7,7 +7,7 @@ import {
   TrashIcon,
 } from '@heroicons/react/16/solid';
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { About } from '@/components/about';
 import { ConsentBanner } from '@/components/consent-banner';
@@ -112,6 +112,23 @@ function Pastable() {
   /** プレビューのスイッチにマウスを乗せているか、キーボードで選んでいるか（何をするスイッチかの説明を出す） */
   const [previewHelp, setPreviewHelp] = useState(false);
   const hintTimer = useRef(0);
+  const helpTimer = useRef(0);
+  /** いま乗せているあいだに、もう説明を出そうとしたか（押して閉じたあと、乗せたままでまた出さないため） */
+  const helpOffered = useRef(false);
+  /**
+   * スイッチの行にマウスを乗せたとき。少し待ってから説明を出す（通り過ぎただけでは出さない）。
+   * 吹き出しはスイッチに付けてあるが（矢印がスイッチを指すように）、乗せて反応する範囲は、名前も含めた行の全体にする。
+   */
+  const offerPreviewHelp = (e: PointerEvent<HTMLLabelElement>) => {
+    if (e.pointerType === 'touch' || helpOffered.current) return;
+    helpOffered.current = true;
+    helpTimer.current = window.setTimeout(() => setPreviewHelp(true), 400);
+  };
+  const withdrawPreviewHelp = () => {
+    helpOffered.current = false;
+    window.clearTimeout(helpTimer.current);
+    setPreviewHelp(false);
+  };
   const hintReadOnly = () => {
     setReadOnlyHint(true);
     // 続けて打ったときは、最後に打ったときから数え直す
@@ -138,6 +155,9 @@ function Pastable() {
   const choosePreview = (on: boolean) => {
     setPreview(on);
     setReadOnlyHint(false);
+    // 乗せてすぐに押したときは、待っていた説明も出さない
+    window.clearTimeout(helpTimer.current);
+    setPreviewHelp(false);
     track('toggle_preview', { on });
     try {
       if (on) localStorage.setItem(PREVIEW_KEY, 'on');
@@ -329,6 +349,7 @@ function Pastable() {
     () => () => {
       window.clearTimeout(copiedTimer.current);
       window.clearTimeout(hintTimer.current);
+      window.clearTimeout(helpTimer.current);
     },
     [],
   );
@@ -517,34 +538,49 @@ function Pastable() {
                 </h2>
                 {/* 表や箇条書きを、組んだ見た目で確かめるための切り替え。設定の行と同じく、行のどこを押しても切り替わり、マウスを乗せると反応する */}
                 {/* スイッチの下の吹き出しには、2 つのことを出す。
-                    マウスを乗せたとき・キーボードで選んだとき：何をするスイッチかの説明（少し待ってから。通り過ぎただけでは出さない）。
+                    マウスを乗せたとき・キーボードで選んだとき：何をするスイッチかの説明（マウスでは少し待ってから。通り過ぎただけでは出さない）。
                     プレビューのあいだに直そうとしたとき：直せないことと、どこで切るか（説明より先に立てる）。
                     Esc や、スイッチを押したときは、どちらも閉じる */}
                 <Tooltip
-                  delayDuration={400}
-                  // スイッチから離れたら、すぐに閉じる（吹き出しの上へ移っても、開いたままにはしない）
+                  // 吹き出しの上へ移っても、開いたままにはしない。マウスでの開け閉めは、行の側（下の label）だけで決める
                   disableHoverableContent
                   open={readOnlyHint || previewHelp}
                   onOpenChange={(open) => {
+                    window.clearTimeout(helpTimer.current);
                     setPreviewHelp(open);
                     if (!open) setReadOnlyHint(false);
                   }}
                 >
-                  <TooltipTrigger asChild>
-                    <label className="group/preview flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
-                      <Switch
-                        size="sm"
-                        checked={preview}
-                        onCheckedChange={choosePreview}
-                        className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
-                      />
-                      <span className="truncate">{t.preview}</span>
-                    </label>
-                  </TooltipTrigger>
-                  {/* 1 行に収まらない幅では、文の切れ目で折り返す（文の途中では折り返さない） */}
+                  <label
+                    onPointerMove={offerPreviewHelp}
+                    onPointerLeave={withdrawPreviewHelp}
+                    className="group/preview flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6"
+                  >
+                    {/* 吹き出しは、行の全体ではなくスイッチに付ける（矢印がスイッチの真下に来る）。
+                        スイッチそのものには付けない：吹き出しの data-state が、スイッチの入・切の data-state を上書きしてしまう。
+                        マウスを乗せたときの開け閉めは、行の側で受け持つので、ここでは止める（スイッチから名前の上へ移っただけで閉じないように） */}
+                    <TooltipTrigger
+                      asChild
+                      onPointerMove={(e) => e.preventDefault()}
+                      onPointerLeave={(e) => e.preventDefault()}
+                    >
+                      <span className="inline-flex shrink-0">
+                        <Switch
+                          size="sm"
+                          checked={preview}
+                          onCheckedChange={choosePreview}
+                          className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
+                        />
+                      </span>
+                    </TooltipTrigger>
+                    <span className="truncate">{t.preview}</span>
+                  </label>
+                  {/* 1 行に収まらない幅では、文の切れ目で折り返す（文の途中では折り返さない）。
+                      左の端は、行の左の端にそろえる（スイッチの左には、行の余白が 8px ある） */}
                   <TooltipContent
                     side="bottom"
                     align="start"
+                    alignOffset={-8}
                     sideOffset={6}
                     collisionPadding={16}
                     className="flex max-w-[min(30rem,calc(100vw-2rem))] flex-wrap gap-x-[0.35em]"
