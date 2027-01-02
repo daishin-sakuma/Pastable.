@@ -256,7 +256,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
   - `preprocess.ts` — Tesseract の前処理（白抜き文字の反転、縦書きの判定）
 - `src/App.tsx` — 画面
 - `src/components/about.tsx` — 道具の下に置く説明（冒頭の大きなロゴ・整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）
-- `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは枠に乗せるだけで境目が付いて動き（押さなくてよい。枠から離れると、まんなかへなめらかに戻る）、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
+- `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは枠に乗せるだけで境目が付いて動き（押さなくてよい。乗せただけなら、枠から離れると、もとの位置へなめらかに戻る）、押す・引くと離した場所に置けて（置いた境目は、そこにとどまる）、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
 - `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs`・`scripts/indexnow.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）
 - `src/samples.ts` — 「サンプル」を押したときに入れる文章（ページの主題ごと）
 - `src/analytics.ts`・`src/components/consent-banner.tsx` — 利用状況の計測と、同意を尋ねる案内（下の「利用状況の計測」を参照）
