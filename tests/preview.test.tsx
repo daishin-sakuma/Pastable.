@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 /** 出力のプレビュー：表や箇条書きを組んだ見た目で確かめる。コピーされるのは、もとの文章。 */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
@@ -116,6 +118,59 @@ describe('出力のプレビュー', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Couldn’t copy'));
     expect(toggle().getAttribute('aria-checked')).toBe('false');
     expect(output()).not.toBeNull();
+  });
+
+  it('選んだ状態を覚えておき、次に開いたときも同じ状態から始める', () => {
+    render(<App />);
+    fireEvent.click(toggle());
+    expect(localStorage.getItem('pastable:preview')).toBe('on');
+    cleanup();
+
+    render(<App />);
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(output()).toBeNull();
+    fireEvent.click(toggle());
+    expect(localStorage.getItem('pastable:preview')).toBeNull();
+    cleanup();
+
+    render(<App />);
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(output()).not.toBeNull();
+  });
+
+  it('コピーのために文章の表示へ戻したときは、選んだ状態を変えない', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+    });
+    document.execCommand = vi.fn().mockReturnValue(false);
+    render(<App />);
+    enter(source);
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'));
+    expect(localStorage.getItem('pastable:preview')).toBe('on');
+  });
+
+  it('書き出してある HTML（切のときのもの）を引き継ぐときも、食い違いを起こさずに、入れた状態にする', async () => {
+    const html = renderToString(<App lang="en" />);
+    expect(html).toContain('<textarea');
+    localStorage.setItem('pastable:preview', 'on');
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = html;
+    const onRecoverableError = vi.fn();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, <App lang="en" />, { onRecoverableError });
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(container.querySelector('[role=region]')).not.toBeNull();
+    errors.mockRestore();
+    act(() => root.unmount());
+    container.remove();
   });
 
   it('日本語の画面では、切り替えの名前も日本語', () => {

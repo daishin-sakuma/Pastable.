@@ -6,7 +6,7 @@ import {
   SparklesIcon,
   TrashIcon,
 } from '@heroicons/react/16/solid';
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { About } from '@/components/about';
 import { ConsentBanner } from '@/components/consent-banner';
@@ -34,6 +34,8 @@ import type { Topic } from './urls';
 import { useFiles } from './use-files';
 
 const OPTIONS_KEY = 'pastable:options';
+/** 出力のプレビューを入れたままにしているかを、覚えておく場所。 */
+const PREVIEW_KEY = 'pastable:preview';
 
 function loadOptions(): Options {
   try {
@@ -94,6 +96,26 @@ function Pastable() {
   const [edited, setEdited] = useState<string | null>(null);
   /** 出力を、Markdown として組んだ見た目で出すか。見るためだけの切り替えで、コピーされる文章は変わらない */
   const [preview, setPreview] = useState(false);
+  // 前に入れたままにしていたら、入れた状態から始める。
+  // はじめの描画は切にしておき、画面に出る前に合わせる（ビルドのときに書き出した HTML は切のときのものなので、それを引き継ぐときに食い違わないように）
+  useLayoutEffect(() => {
+    try {
+      if (localStorage.getItem(PREVIEW_KEY) === 'on') setPreview(true);
+    } catch {
+      // 読めなければ、切のまま
+    }
+  }, []);
+  /** 自分で切り替えたときだけ、選んだ状態を覚える（コピーのために文章の表示へ戻したときは、覚えない） */
+  const choosePreview = (on: boolean) => {
+    setPreview(on);
+    track('toggle_preview', { on });
+    try {
+      if (on) localStorage.setItem(PREVIEW_KEY, 'on');
+      else localStorage.removeItem(PREVIEW_KEY);
+    } catch {
+      // 保存できなくても動作には影響しない
+    }
+  };
   /** コピーした文章（できなかったときは failed）。出力がそのあと変わったら、知らせを消すために、文章ごと持っておく */
   const [copied, setCopied] = useState<{ text: string; failed?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -454,10 +476,7 @@ function Pastable() {
                   <Switch
                     size="sm"
                     checked={preview}
-                    onCheckedChange={(on) => {
-                      setPreview(on);
-                      track('toggle_preview', { on });
-                    }}
+                    onCheckedChange={choosePreview}
                     className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
                   />
                   {t.preview}
