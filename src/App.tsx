@@ -318,9 +318,11 @@ function Pastable() {
         <main className="grid min-h-[26rem] flex-1 grid-cols-1 gap-4 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
           <section className={`${paneClass} relative`} aria-labelledby={`${id}-input`}>
             {/* ファイルはページのどこに落としても受け取るが、受け取る場所として示すのは「入力」の枠だけ */}
+            {/* 枠の中のどれよりも上に重ねる。行のつまみと × は z-10、動かしている行は z-20 なので、それより上にする
+                （同じ z-10 だと、あとに描かれるつまみと × だけが、案内の上に残って見える） */}
             {dragging && (
               <div
-                className="pointer-events-none absolute inset-0 z-10 bg-card p-2"
+                className="pointer-events-none absolute inset-0 z-30 bg-card p-2"
                 aria-hidden="true"
                 data-testid="drop-overlay"
               >

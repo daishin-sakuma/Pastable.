@@ -159,6 +159,8 @@ describe('画面', () => {
     expect(input.contains(overlay)).toBe(true);
     expect(overlay.className).toContain('absolute');
     expect(overlay.className).not.toContain('fixed');
+    // 行のつまみと ×（z-10）、動かしている行（z-20）より上に重ねる。同じ高さだと、つまみと × が案内の上に残って見える
+    expect(overlay.className).toContain('z-30');
     expect(overlay.textContent).toBe('Drop to add');
     fireEvent.dragLeave(output(), { dataTransfer: files });
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
