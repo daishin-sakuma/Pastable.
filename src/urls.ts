@@ -13,6 +13,9 @@ export const ANALYTICS_ID: string = 'G-J78Z7C0CY9';
 /** ソースコードの置き場所。 */
 export const REPOSITORY = 'https://github.com/daishin-sakuma/Pastable.';
 
+/** 作者のページ（GitHub のプロフィール）。いちばん下の作者名から開く。 */
+export const AUTHOR_URL = 'https://github.com/daishin-sakuma';
+
 /** 言語ごとのページ。/ は英語（どの言語にも当てはまらない人にも見せるページ）、/ja/ は日本語。 */
 export const paths: Record<Lang, string> = { en: '/', ja: '/ja/' };
 

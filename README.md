@@ -280,7 +280,7 @@ PASTABLE_NDL_MODELS=/path/to/ndlocr-lite/src npx vitest run tests/ndl.e2e.test.t
   - `ndl/` — NDLOCR-Lite。`pipeline.ts` が行の検出と文字認識の手順、`models.ts` がモデルの取得、`worker.ts` が別スレッドでの実行
   - `preprocess.ts` — Tesseract の前処理（白抜き文字の反転、縦書きの判定）
 - `src/App.tsx` — 画面
-- `src/components/about.tsx` — 道具の下に置く説明（冒頭の大きなロゴ・整形の例・できること・使い方・よくある質問）と、いちばん下のリンク（ライセンス・ソースコード・ほかの言語）
+- `src/components/about.tsx` — 道具の下に置く説明（冒頭の大きなロゴ・整形の例・できること・使い方・よくある質問）と、いちばん下の名前・作者名（作者名から、作者の GitHub のページを開く。行き先は `src/urls.ts` の `AUTHOR_URL`）・リンク（ライセンス・ソースコード・ほかの言語）
 - `src/core/markdown.ts`・`src/components/markdown-preview.tsx` — 出力のプレビュー。文章を Markdown として読み解き、組んだ見た目で出す（下の「出力のプレビュー」を参照）
 - `src/components/demo.tsx` — 整形の例。入力と出力を同じ場所に重ね、境目（つまみはロゴ）を左右に動かして見比べる。マウスは枠に乗せるだけで境目が付いて動き（押さなくてよい。乗せただけなら、枠から離れると、もとの位置へなめらかに戻る。寄るときも戻るときも、決まった時間の動きではなく、行き先を「ばね」で追いかけるので、途中で行き先が変わっても、速さが途切れない）、押す・引くと離した場所に置けて（置いた境目は、そこにとどまる。一度でも自分で置いたら、ページを開いているあいだは、乗せただけでは動かなくなり、押す・引くでだけ動く）、指は横になぞると動き（縦はページのスクロール）、キーは ← → と Home・End。整形の例の文章は `src/i18n.tsx` の `about.demo` にあり、「出力」が「入力」を実際に整形した結果と同じであることをテストで確かめています
 - `src/urls.ts`・`src/seo.ts`・`src/entry-server.tsx`・`scripts/prerender.mjs`・`scripts/indexnow.mjs` — 検索エンジン向けの出力（下の「検索エンジン向けの対応」を参照）

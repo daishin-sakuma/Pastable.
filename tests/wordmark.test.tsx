@@ -152,7 +152,9 @@ describe('ワードマーク', () => {
     );
     // あいだは、余白ではなく、広げた空白 1 つで空ける（余白には、選択の色が付かない）
     expect(about).toContain('<span className="[word-spacing:4px]"> </span>');
-    expect(about).toContain('<span className="text-xs text-muted-foreground">by Daishin Sakuma</span>');
+    // 作者名はリンク。「by」とのあいだも、ふつうの空白 1 つ
+    expect(about).toMatch(/<span className="text-xs text-muted-foreground">\s*by\{' '\}/);
+    expect(about).toMatch(/<a\s[^>]*href=\{AUTHOR_URL\}[^>]*>\s*Daishin Sakuma\s*<\/a>/);
   });
 
   it('箱は、大文字の上端から基線までにぴったり合わせる（隣のアイコンや文と、見えている部分でそろえるため）', () => {

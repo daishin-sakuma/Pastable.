@@ -207,6 +207,8 @@ describe('画面', () => {
     const footer = within(document.querySelector('footer') as HTMLElement);
     expect(footer.getAllByRole('button').map((b) => b.textContent)).toEqual(['Licenses']);
     expect(footer.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      // 左の、名前の隣の作者名
+      'Daishin Sakuma',
       'Back to the app',
       'Fix text copied from a terminal',
       'Read the text in an image (OCR)',
@@ -215,6 +217,11 @@ describe('画面', () => {
     ]);
     // ロゴと名前、作者名を添える
     expect(document.querySelector('footer svg')?.parentElement?.textContent).toBe('Pastable. by Daishin Sakuma');
+    // 作者名を押すと、作者の GitHub のページが、別のタブで開く
+    const author = screen.getByRole('link', { name: 'Daishin Sakuma' }) as HTMLAnchorElement;
+    expect(author.href).toBe('https://github.com/daishin-sakuma');
+    expect(author.target).toBe('_blank');
+    expect(author.rel).toBe('noreferrer');
     openMenu('Settings');
     const display = screen.getByRole('group', { name: 'Display' });
     expect(

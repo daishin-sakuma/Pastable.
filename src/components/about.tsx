@@ -18,7 +18,7 @@ import { Wordmark } from '@/components/wordmark';
 import { faqOf } from '@/analytics';
 import { languages, messagesOf, useI18n } from '@/i18n';
 import { glideToTop } from '@/scroll';
-import { pathOf, REPOSITORY, TOOL_ID, topics } from '@/urls';
+import { AUTHOR_URL, pathOf, REPOSITORY, TOOL_ID, topics } from '@/urls';
 import type { Topic } from '@/urls';
 
 const linkClass =
@@ -225,7 +225,19 @@ export function About() {
             <Wordmark className="text-[22px] [--wordmark-highlight:-2em_0]" />
             {/* 名前と作者名のあいだは、空白 1 つを 4px 広げて空ける（余白で空けると、続けて選択したときに、色が途切れる） */}
             <span className="[word-spacing:4px]"> </span>
-            <span className="text-xs text-muted-foreground">by Daishin Sakuma</span>
+            <span className="text-xs text-muted-foreground">
+              by{' '}
+              {/* 作者名から、作者の GitHub のページを開く。フォーカスは、枠ではなく、下線と色で示す
+                  （この行は、選択の色をそろえるために行の箱で切ってあるので、外側に描く枠は欠けてしまう） */}
+              <a
+                className="underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
+                href={AUTHOR_URL}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Daishin Sakuma
+              </a>
+            </span>
           </span>
         </p>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
