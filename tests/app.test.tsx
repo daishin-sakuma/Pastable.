@@ -98,6 +98,16 @@ describe('画面', () => {
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されてい\nる。\n次の段落である。');
     fireEvent.click(join());
     expect(output().value).toBe('これは一行目の文章であり、紙面の右端で折り返されている。\n次の段落である。');
+    // 入・切の行は、ラベルを押しても切り替わる。マウスを乗せると、行に薄い地が付く（押せるところだと分かるように）
+    const label = document.querySelector(`label[for="${join().id}"]`) as HTMLElement;
+    fireEvent.click(label);
+    expect(join().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(label);
+    expect(join().getAttribute('aria-checked')).toBe('true');
+    expect(label.parentElement?.className).toContain('hover:bg-foreground/5');
+    expect(join().className).toContain('group-hover/field:data-checked:bg-primary/90');
+    // パネルは、下にあるアプリの枠から浮いて見えるように、広い影を付ける
+    expect(screen.getByRole('dialog', { name: 'Settings' }).className).toMatch(/shadow-\[0_16px_40px/);
     expect(choices('Spaces between Japanese characters')).toEqual([
       ['Auto', 'true'],
       ['Remove', 'false'],
