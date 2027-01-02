@@ -130,14 +130,29 @@ describe('ワードマーク', () => {
     // 字間を余白（margin）で足すと、字ごとの箱が重なったり離れたりして、選択の色に縦の筋が出る
     expect(css).not.toMatch(/margin[\w-]*:/);
     // NATS は行の上端と下端が文字から大きく離れている（文字サイズの 2 倍あまり）。色の付く範囲を、箱の少し外までに切る
-    const [, top, side, bottom] =
-      css.match(/\.wordmark \{[^}]*clip-path: inset\(-([\d.]+)em -([\d.]+)em -([\d.]+)em\);/s) ?? [];
-    // 上下は、画面のいちばん上で、下の行（説明の 1 文）に重ならない幅。左右は、字が欠けない幅
+    const [, top, bottom] =
+      css.match(/\.wordmark \{[^}]*clip-path: inset\(var\(--wordmark-highlight, -([\d.]+)em 0 -([\d.]+)em\)\);/s) ?? [];
+    // 上下は、画面のいちばん上で、下の行（説明の 1 文）に重ならない幅
     expect(Number(top)).toBeGreaterThan(0);
     expect(Number(top)).toBeLessThanOrEqual(0.25);
     expect(Number(bottom)).toBeGreaterThan(0);
     expect(Number(bottom)).toBeLessThanOrEqual(0.2);
-    expect(Number(side)).toBeGreaterThanOrEqual(0.1);
+    // 左右は、箱の端まで。字はどれも、箱（字の送り）の内側に収まっている
+    for (const [advance, left, right] of GLYPHS) {
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeLessThan(advance);
+    }
+  });
+
+  it('作者名と同じ行に並べるところでは、選択したときの色を、行の高さにそろえ、作者名まで途切れさせない', () => {
+    const about = readFileSync('src/components/about.tsx', 'utf8');
+    // ワードマークが自分で切る範囲を上下に広げ、行の箱で切る
+    expect(about).toMatch(
+      /<span className="\[clip-path:inset\(0\)\]">\s*(?:\{\/\*[^*]*\*\/\}\s*)?<Wordmark className="text-\[22px\] \[--wordmark-highlight:-2em_0\]" \/>/,
+    );
+    // あいだは、余白ではなく、広げた空白 1 つで空ける（余白には、選択の色が付かない）
+    expect(about).toContain('<span className="[word-spacing:4px]"> </span>');
+    expect(about).toContain('<span className="text-xs text-muted-foreground">by Daishin Sakuma</span>');
   });
 
   it('箱は、大文字の上端から基線までにぴったり合わせる（隣のアイコンや文と、見えている部分でそろえるため）', () => {

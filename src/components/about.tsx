@@ -218,10 +218,14 @@ export function About() {
         <p className="flex items-center gap-2">
           {/* 文字の上下の中心（大文字の高さの真ん中）は行の中心より少し下にあるので、アイコンを 0.5px 下げてそろえる */}
           <Logo className="size-[19px] translate-y-[0.5px]" />
-          <span>
+          {/* 選択したときの色は、名前も、あいだの空白も、作者名も、この行の高さにそろえる
+              （ワードマークが自分で切る範囲を上下に広げておき、行の箱で切る） */}
+          <span className="[clip-path:inset(0)]">
             {/* 名前は、元の図柄と同じ組みのワードマーク（大文字の高さが約 11px）。作者名とは基線でそろう */}
-            <Wordmark className="text-[22px]" />{' '}
-            <span className="ml-1 text-xs text-muted-foreground">by Daishin Sakuma</span>
+            <Wordmark className="text-[22px] [--wordmark-highlight:-2em_0]" />
+            {/* 名前と作者名のあいだは、空白 1 つを 4px 広げて空ける（余白で空けると、続けて選択したときに、色が途切れる） */}
+            <span className="[word-spacing:4px]"> </span>
+            <span className="text-xs text-muted-foreground">by Daishin Sakuma</span>
           </span>
         </p>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
