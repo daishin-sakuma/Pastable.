@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Demo } from '../src/components/demo';
 import { I18nProvider } from '../src/i18n';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const show = () =>
   render(
@@ -19,6 +23,14 @@ const clips = () => {
   const [before, , after] = Array.from(screen.getByRole('figure').children) as HTMLElement[];
   return [before.style.clipPath, after.style.clipPath];
 };
+/** 境目が見えている位置（%）。行き先（aria-valuenow）を、なめらかに追いかける。 */
+const shownAt = () => 100 - Number(clips()[0].match(/^inset\(0 (\S+)% 0 0\)$/)?.[1]);
+/** 時計を止めて、コマを自分で進める。 */
+const stopClock = () =>
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'],
+  });
+const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 describe('整形の例', () => {
   it('はじめは境目がまんなかにあり、左に入力、右に出力が見える', () => {
@@ -35,16 +47,20 @@ describe('整形の例', () => {
   });
 
   it('つまみは、← → と Home・End で動かせる。端より先へは行かない', () => {
+    stopClock();
     show();
     slider().focus();
     fireEvent.keyDown(slider(), { key: 'ArrowRight' });
     expect(slider().getAttribute('aria-valuenow')).toBe('55');
+    // 見えている境目は、なめらかに、そこへ動く
+    pass(1500);
     expect(clips()).toEqual(['inset(0 45% 0 0)', 'inset(0 0 0 55%)']);
     fireEvent.keyDown(slider(), { key: 'ArrowLeft', shiftKey: true });
     expect(slider().getAttribute('aria-valuenow')).toBe('45');
     fireEvent.keyDown(slider(), { key: 'End' });
     expect(slider().getAttribute('aria-valuenow')).toBe('100');
     // 右端まで動かすと、入力だけが見える
+    pass(1500);
     expect(clips()).toEqual(['inset(0 0% 0 0)', 'inset(0 0 0 100%)']);
     fireEvent.keyDown(slider(), { key: 'ArrowRight' });
     expect(slider().getAttribute('aria-valuenow')).toBe('100');
@@ -54,29 +70,122 @@ describe('整形の例', () => {
     expect(slider().getAttribute('aria-valuenow')).toBe('0');
   });
 
-  it('マウスは、押さなくても、枠に乗せるだけで境目が付いて動く', () => {
-    vi.useFakeTimers();
+  it('マウスは、押さなくても、枠に乗せるだけで境目が付いて動く。離れると、もとの位置へ戻る', () => {
+    stopClock();
     show();
     const figure = screen.getByRole('figure');
     figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
-    const [before] = Array.from(figure.children) as HTMLElement[];
-    // 乗せた直後は、離れたところにある境目を、短くなめらかに寄せる
     fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 50 });
     expect(slider().getAttribute('aria-valuenow')).toBe('5');
-    expect(before.className).toContain('duration-200');
-    // そのあとは、そのまま付いていく（動きを遅らせない）
-    act(() => void vi.advanceTimersByTime(300));
+    pass(1500);
+    expect(shownAt()).toBe(5);
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
     expect(slider().getAttribute('aria-valuenow')).toBe('25');
-    expect(before.className).not.toContain('transition');
     fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
     expect(slider().getAttribute('aria-valuenow')).toBe('75');
-    // 枠から離れたら、境目は、はじめの位置（まんなか）へなめらかに戻る
+    pass(1500);
+    expect(shownAt()).toBe(75);
+    // 枠から離れたら、境目は、はじめの位置（まんなか）へ戻る
     fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 400 });
     expect(slider().getAttribute('aria-valuenow')).toBe('50');
-    expect(before.className).toContain('duration-500');
+    pass(2000);
     expect(clips()).toEqual(['inset(0 50% 0 0)', 'inset(0 0 0 50%)']);
-    vi.useRealTimers();
+  });
+
+  it('乗せたときも、離れたときも、境目は飛ばずに、なめらかに動く（動き出しはゆっくりで、行き過ぎず、ぴったり止まる）', () => {
+    stopClock();
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    /** いまの位置から行き先まで、コマごとの位置を集める。 */
+    const travel = (ms: number) => {
+      const seen = [shownAt()];
+      for (let t = 0; t < ms; t += 16) {
+        pass(16);
+        seen.push(shownAt());
+      }
+      return seen;
+    };
+    const steps = (seen: number[]) => seen.slice(1).map((at, i) => at - seen[i]);
+
+    // 乗せる：まんなか（50）から、マウスのある 5 へ
+    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 50 });
+    expect(shownAt()).toBe(50);
+    const approach = travel(1200);
+    // 飛ばない：はじめの 1 コマは、ほとんど動かない。どのコマも、進むのは道のりの一部だけ
+    expect(Math.abs(steps(approach)[0])).toBeLessThan(1);
+    expect(Math.max(...steps(approach).map(Math.abs))).toBeLessThan(45 / 4);
+    // 戻らない・行き過ぎない：ずっとマウスのほうへ進み、ぴったり止まる
+    expect(steps(approach).every((step) => step <= 0)).toBe(true);
+    expect(Math.min(...approach)).toBe(5);
+    expect(approach.at(-1)).toBe(5);
+    // 0.5 秒後には、ほぼ追い付いている
+    expect(approach[32] - 5).toBeLessThan(1);
+
+    // 乗せているあいだは、マウスにぴったり付いていく（0.1 秒で、動いたぶんの 8 割より先へ）
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 300, clientY: 50 });
+    const follow = travel(600);
+    expect(follow[6]).toBeGreaterThan(5 + 45 * 0.8);
+    expect(follow.at(-1)).toBe(50);
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 420, clientY: 50 });
+    pass(1000);
+
+    // 離れる：80 から、まんなかへ。乗せたときより、ゆったり戻る
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 420, clientY: 400 });
+    expect(shownAt()).toBe(80);
+    const back = travel(2000);
+    expect(Math.abs(steps(back)[0])).toBeLessThan(1);
+    expect(steps(back).every((step) => step <= 0)).toBe(true);
+    expect(back[12]).toBeGreaterThan(65);
+    expect(back.at(-1)).toBe(50);
+  });
+
+  it('戻っている途中で、もう一度乗せても、速さが途切れない（その場所から、向きを変えて追いかける）', () => {
+    stopClock();
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 460, clientY: 50 });
+    pass(1500);
+    expect(shownAt()).toBe(90);
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 460, clientY: 400 });
+    pass(160);
+    const midway = shownAt();
+    expect(midway).toBeGreaterThan(50);
+    expect(midway).toBeLessThan(90);
+    // 戻っている途中で、また右のほうに乗せる
+    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 460, clientY: 50 });
+    expect(shownAt()).toBe(midway);
+    pass(16);
+    // 左へ動いていた勢いが残るので、次のコマで、いきなり右へは跳ねない
+    expect(Math.abs(shownAt() - midway)).toBeLessThan(2);
+    pass(1500);
+    expect(shownAt()).toBe(90);
+  });
+
+  it('押して引いているあいだは、遅れずに、マウスにそのまま付いていく', () => {
+    stopClock();
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    fireEvent.pointerDown(figure, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 50 });
+    expect(shownAt()).toBe(25);
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
+    expect(shownAt()).toBe(75);
+    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 60 });
+    pass(500);
+    expect(shownAt()).toBe(75);
+  });
+
+  it('動きを減らす設定のときは、追いかけずに、すぐに移す', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion') }));
+    show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 50 });
+    expect(shownAt()).toBe(5);
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 400 });
+    expect(shownAt()).toBe(50);
   });
 
   it('マウスで押したまま引くと、枠の外へ出ても追い続ける。離した場所に、境目がとどまる', () => {
