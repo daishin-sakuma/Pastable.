@@ -116,13 +116,21 @@ function Pastable() {
     window.clearTimeout(hintTimer.current);
     hintTimer.current = window.setTimeout(() => setReadOnlyHint(false), 4000);
   };
-  /** プレビューの上で、字を打とうとした・消そうとしたとき。選ぶ・コピーする・動かして見るためのキーは、そのまま通す */
+  /**
+   * プレビューの上で、字を打とうとした・消そうとしたとき。直せないと知らせ、そのキーのブラウザ側の動きは止める。
+   * 止めないと、消すキーで前のページへ戻るブラウザがあり（入れた文章が失われる）、空白のキーではページが下へ動いてしまう。
+   * 選ぶ・コピーする・矢印などで動かして見るためのキーは、そのまま通す。
+   */
   const onPreviewKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    // 中のリンクにフォーカスがあるときのキー（Enter で開くなど）は、直そうとしたものではない
-    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
-    // 空白は、枠の中を下へ動かすキー。Process は、日本語入力で打ちはじめたとき
-    const typing = e.key.length === 1 && e.key !== ' ';
-    if (typing || ['Backspace', 'Delete', 'Enter', 'Process'].includes(e.key)) hintReadOnly();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const erasing = e.key === 'Backspace' || e.key === 'Delete';
+    // 中のリンクにフォーカスがあるときは、消すキーだけを受ける（Enter でリンクを開くのは、直そうとしたものではない）
+    if (e.target !== e.currentTarget && !erasing) return;
+    // Process は、日本語入力で打ちはじめたとき
+    const typing = e.key.length === 1 || e.key === 'Enter' || e.key === 'Process';
+    if (!erasing && !typing) return;
+    e.preventDefault();
+    hintReadOnly();
   };
   /** 自分で切り替えたときだけ、選んだ状態を覚える（コピーのために文章の表示へ戻したときは、覚えない） */
   const choosePreview = (on: boolean) => {

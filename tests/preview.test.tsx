@@ -187,8 +187,9 @@ describe('出力のプレビュー', () => {
     it('字を打つ・消す・切り取ると、直せないことと、プレビューを切れば直せることを知らせる', () => {
       start();
       expect(tooltip()).toBeNull();
-      for (const key of ['a', 'あ', 'Backspace', 'Delete', 'Enter', 'Process']) {
-        fireEvent.keyDown(preview(), { key });
+      for (const key of ['a', 'あ', ' ', 'Backspace', 'Delete', 'Enter', 'Process']) {
+        // そのキーのブラウザ側の動き（消すキーで前のページへ戻る、空白でページが下へ動く）は止める
+        expect(fireEvent.keyDown(preview(), { key })).toBe(false);
         expect(tooltip()?.textContent).toBe(hint);
         fireEvent.keyDown(preview(), { key: 'Escape' });
         expect(tooltip()).toBeNull();
@@ -199,11 +200,13 @@ describe('出力のプレビュー', () => {
 
     it('選ぶ・コピーする・動かして見るためのキーでは、知らせない', () => {
       start();
-      for (const key of ['ArrowDown', 'PageDown', 'Home', 'Tab', 'Shift', ' ', 'Escape', 'F5']) {
-        fireEvent.keyDown(preview(), { key });
+      // ブラウザ側の動きも、そのまま通す
+      for (const key of ['ArrowDown', 'PageDown', 'Home', 'Tab', 'Shift', 'Escape', 'F5']) {
+        expect(fireEvent.keyDown(preview(), { key })).toBe(true);
       }
-      fireEvent.keyDown(preview(), { key: 'c', metaKey: true });
-      fireEvent.keyDown(preview(), { key: 'a', ctrlKey: true });
+      expect(fireEvent.keyDown(preview(), { key: 'c', metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(preview(), { key: 'a', ctrlKey: true })).toBe(true);
+      expect(fireEvent.keyDown(preview(), { key: 'ArrowLeft', altKey: true })).toBe(true);
       fireEvent.copy(preview());
       expect(tooltip()).toBeNull();
     });
@@ -240,12 +243,17 @@ describe('出力のプレビュー', () => {
       }
     });
 
-    it('中のリンクにフォーカスがあるときの Enter（リンクを開く）では、知らせない', () => {
+    it('中のリンクにフォーカスがあるときの Enter（リンクを開く）では、知らせない。消すキーは、そこでも止める', () => {
       render(<App />);
       enter('[公式のページ](https://example.com/)を見る。');
       fireEvent.click(toggle());
-      fireEvent.keyDown(within(preview()).getByRole('link'), { key: 'Enter' });
+      const link = within(preview()).getByRole('link');
+      expect(fireEvent.keyDown(link, { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(link, { key: ' ' })).toBe(true);
       expect(tooltip()).toBeNull();
+      // 前のページへ戻ってしまうと、入れた文章が失われる
+      expect(fireEvent.keyDown(link, { key: 'Backspace' })).toBe(false);
+      expect(tooltip()).not.toBeNull();
     });
   });
 
