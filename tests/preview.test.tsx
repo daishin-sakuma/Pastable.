@@ -15,7 +15,7 @@ afterEach(() => {
 const output = () => document.querySelector('textarea[aria-label="Cleaned-up text"]') as HTMLTextAreaElement | null;
 const enter = (value: string) =>
   fireEvent.change(screen.getByRole('textbox', { name: 'Original text' }), { target: { value } });
-const toggle = () => screen.getByRole('switch', { name: 'Preview' });
+const toggle = () => screen.getByRole('switch', { name: 'Markdown preview' });
 const preview = () => screen.getByRole('region', { name: 'Preview of the cleaned-up text' });
 
 const source = [
@@ -175,7 +175,7 @@ describe('出力のプレビュー', () => {
 
   describe('プレビューのあいだに直そうとしたとき', () => {
     // 文ごとに分けて出す（幅が足りないときに、文の切れ目で折り返すため）
-    const hint = 'You can’t edit in the preview.Turn off Preview to edit.';
+    const hint = 'You can’t edit in the preview.Turn off the preview to edit.';
     const tooltip = () => screen.queryByRole('tooltip');
     const start = () => {
       render(<App />);
@@ -211,12 +211,40 @@ describe('出力のプレビュー', () => {
       expect(tooltip()).toBeNull();
     });
 
-    it('スイッチにマウスを乗せただけでは、出さない', () => {
+    it('スイッチにマウスを乗せたとき・キーボードで選んだときは、何をするスイッチかの説明を出す（直せないという案内ではなく）', () => {
+      const help = 'Shows tables and lists the way they’ll look.The text you copy stays the same.';
+      vi.useFakeTimers();
+      try {
+        render(<App />);
+        const label = toggle().closest('label')!;
+        // 通り過ぎただけでは出さない。少し待ってから出す
+        fireEvent.pointerMove(label, { pointerType: 'mouse' });
+        act(() => void vi.advanceTimersByTime(300));
+        expect(tooltip()).toBeNull();
+        act(() => void vi.advanceTimersByTime(200));
+        expect(tooltip()?.textContent).toBe(help);
+        fireEvent.pointerLeave(label, { pointerType: 'mouse' });
+        expect(tooltip()).toBeNull();
+        // キーボードで選んだときは、すぐに出す。Esc で閉じる
+        fireEvent.focus(toggle());
+        expect(tooltip()?.textContent).toBe(help);
+        fireEvent.keyDown(toggle(), { key: 'Escape' });
+        expect(tooltip()).toBeNull();
+        // スイッチを押すと閉じる
+        fireEvent.focus(toggle());
+        fireEvent.click(toggle());
+        expect(tooltip()).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('説明を出しているあいだに直そうとしたら、直せないという案内に替える', () => {
       start();
-      const label = toggle().closest('label')!;
-      fireEvent.pointerMove(label, { pointerType: 'mouse' });
       fireEvent.focus(toggle());
-      expect(tooltip()).toBeNull();
+      expect(tooltip()?.textContent).toContain('Shows tables and lists');
+      fireEvent.keyDown(preview(), { key: 'a' });
+      expect(tooltip()?.textContent).toBe(hint);
     });
 
     it('しばらくすると消える。プレビューを切っても消え、そのまま直せる', () => {
@@ -260,7 +288,7 @@ describe('出力のプレビュー', () => {
   it('日本語の画面では、切り替えの名前も日本語', () => {
     window.history.replaceState(null, '', '/ja/');
     render(<App />);
-    fireEvent.click(screen.getByRole('switch', { name: 'プレビュー' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Markdownプレビュー' }));
     expect(screen.getByRole('region', { name: '出力のプレビュー' }).textContent).toBe(
       'プレビューがここに表示されます。',
     );

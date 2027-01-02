@@ -109,6 +109,8 @@ function Pastable() {
   }, []);
   /** プレビューのあいだに直そうとしたときの、「直せない」という案内を出しているか */
   const [readOnlyHint, setReadOnlyHint] = useState(false);
+  /** プレビューのスイッチにマウスを乗せているか、キーボードで選んでいるか（何をするスイッチかの説明を出す） */
+  const [previewHelp, setPreviewHelp] = useState(false);
   const hintTimer = useRef(0);
   const hintReadOnly = () => {
     setReadOnlyHint(true);
@@ -505,24 +507,38 @@ function Pastable() {
           </section>
 
           <section className={paneClass} aria-labelledby={`${id}-output`}>
-            <div className="flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
-              <div className="flex min-w-0 items-center gap-2">
-                <h2 id={`${id}-output`} className="text-sm font-medium">
+            <div className="@container flex min-h-12 items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
+              {/* 幅が足りないときに縮めるのは、まずコピーの知らせ、それでも足りなければスイッチの名前（入りきらないぶんを「…」にする）。
+                  右の組は、余った幅だけを使う（flex-1）。だから、知らせが出ても、スイッチの名前は押し縮められない。
+                  見出し・スイッチ・コピーのボタンは縮めず、2 行にもしない。狭い幅では、見出しとスイッチのあいだも詰める */}
+              <div className="flex min-w-0 items-center gap-2 @max-[24rem]:gap-1">
+                <h2 id={`${id}-output`} className="shrink-0 text-sm font-medium whitespace-nowrap">
                   {t.cleaned}
                 </h2>
                 {/* 表や箇条書きを、組んだ見た目で確かめるための切り替え。設定の行と同じく、行のどこを押しても切り替わり、マウスを乗せると反応する */}
-                {/* プレビューのあいだに直そうとしたら、直せないことと、どこで切るかを、このスイッチを指して知らせる。
-                    マウスを乗せただけでは出さない（閉じる合図だけを受け取る：Esc、スイッチを押した、など） */}
-                <Tooltip open={readOnlyHint} onOpenChange={(open) => !open && setReadOnlyHint(false)}>
+                {/* スイッチの下の吹き出しには、2 つのことを出す。
+                    マウスを乗せたとき・キーボードで選んだとき：何をするスイッチかの説明（少し待ってから。通り過ぎただけでは出さない）。
+                    プレビューのあいだに直そうとしたとき：直せないことと、どこで切るか（説明より先に立てる）。
+                    Esc や、スイッチを押したときは、どちらも閉じる */}
+                <Tooltip
+                  delayDuration={400}
+                  // スイッチから離れたら、すぐに閉じる（吹き出しの上へ移っても、開いたままにはしない）
+                  disableHoverableContent
+                  open={readOnlyHint || previewHelp}
+                  onOpenChange={(open) => {
+                    setPreviewHelp(open);
+                    if (!open) setReadOnlyHint(false);
+                  }}
+                >
                   <TooltipTrigger asChild>
-                    <label className="group/preview flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
+                    <label className="group/preview flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground has-data-checked:text-foreground dark:hover:bg-foreground/6">
                       <Switch
                         size="sm"
                         checked={preview}
                         onCheckedChange={choosePreview}
                         className="cursor-pointer group-hover/preview:data-checked:bg-primary/90 group-hover/preview:data-unchecked:bg-foreground/25 dark:group-hover/preview:data-unchecked:bg-foreground/30"
                       />
-                      {t.preview}
+                      <span className="truncate">{t.preview}</span>
                     </label>
                   </TooltipTrigger>
                   {/* 1 行に収まらない幅では、文の切れ目で折り返す（文の途中では折り返さない） */}
@@ -533,19 +549,23 @@ function Pastable() {
                     collisionPadding={16}
                     className="flex max-w-[min(30rem,calc(100vw-2rem))] flex-wrap gap-x-[0.35em]"
                   >
-                    {t.previewReadOnly.map((sentence) => (
+                    {(readOnlyHint ? t.previewReadOnly : t.previewHelp).map((sentence) => (
                       <span key={sentence}>{sentence}</span>
                     ))}
                   </TooltipContent>
                 </Tooltip>
               </div>
-              <div className="flex min-w-0 items-center gap-2.5">
-                {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない */}
-                <span role="status" className="truncate text-xs font-medium">
+              <div className="flex flex-1 items-center justify-end">
+                {/* コピーできたことは、ボタンの左に言葉で出す。ボタンの外に出すので、ボタンの幅は変わらない。
+                    言葉が入りきらない幅（スマートフォンなど）では、目には見せない。ボタンのアイコンがチェックに替わるので伝わる（読み上げには残す）。
+                    ボタンとの間隔は、言葉の側に持たせる（言葉が無いときに、幅を取らないように） */}
+                <span role="status" className="min-w-0 truncate text-xs font-medium">
                   {copyDone && (
-                    <span className="animate-in duration-200 fade-in slide-in-from-right-1">{t.copied}</span>
+                    <span className="mr-2.5 animate-in duration-200 fade-in slide-in-from-right-1 @max-[24rem]:sr-only">
+                      {t.copied}
+                    </span>
                   )}
-                  {copyFailed && <span className="animate-in duration-200 fade-in">{t.copyFailed}</span>}
+                  {copyFailed && <span className="mr-2.5 animate-in duration-200 fade-in">{t.copyFailed}</span>}
                 </span>
                 {/* ボタンの文字は変えず、アイコンだけをチェックに入れ替える */}
                 <Button
@@ -554,7 +574,7 @@ function Pastable() {
                   onClick={copy}
                   disabled={!output}
                   data-copied={copyDone || undefined}
-                  className="data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
+                  className="shrink-0 data-copied:border-foreground/40 dark:data-copied:border-foreground/40"
                 >
                   <span
                     className="grid size-3.5 place-items-center *:col-start-1 *:row-start-1"

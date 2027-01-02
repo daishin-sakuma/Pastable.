@@ -69,7 +69,7 @@ describe('画面', () => {
       '\u3000これは一行目の文章であり、紙面の右端で折り返されている。\n\u3000次の段落である。',
     );
     // 設定は右上のボタンから開く。変えても閉じず、続けて変えられる。開くまで画面にあるスイッチは、出力のプレビューだけ
-    expect(screen.getAllByRole('switch').map((e) => e.closest('label')?.textContent)).toEqual(['Preview']);
+    expect(screen.getAllByRole('switch').map((e) => e.closest('label')?.textContent)).toEqual(['Markdown preview']);
     openMenu('Settings');
     const indent = () => screen.getByRole('switch', { name: 'Keep indents' });
     expect(indent().getAttribute('aria-checked')).toBe('true');
