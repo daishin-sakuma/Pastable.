@@ -4,7 +4,7 @@
  * NDLOCR-Lite を動かせないときは、和文も Tesseract で読む。
  */
 import type { Worker } from 'tesseract.js';
-import { firstChar, isCJK, lastChar, median } from '../core/chars';
+import { firstChar, isCJK, lastChar, LONE_CLOSING, median } from '../core/chars';
 import { HEADER_ZONE } from '../core/headerFooter';
 import { fixOcrText } from '../core/reflow';
 import { joinCellLines, markdownRow } from '../core/table';
@@ -267,17 +267,20 @@ function sureChars(lines: OcrLine[]): number {
  * 紙面の向きと違う向きの行（縦書きの紙面にある横書きの見出しなど）は、それぞれ独立した段落として本文の前後に置く。
  */
 export function pageFromNdlLines(read: ReadLine[], width: number, height: number, unit = 1): PageInput {
-  // 表のセルの中の行は、表としてまとめて、あとで足す
-  const lines = read.filter((l) => !l.cell);
   const weight = (l: ReadLine) => l.segments.reduce((n, s) => n + Array.from(s.text).length, 0);
+  // 表のセルの中の行は、表としてまとめて、あとで足す
+  const lines = withoutSpeakerMark(read.filter((l) => !l.cell));
   const total = lines.reduce((n, l) => n + weight(l), 0);
   const vertical = lines.filter((l) => l.vertical).reduce((n, l) => n + weight(l), 0) > total / 2;
   const toOcr = (l: ReadLine): OcrLine => ({
     bbox: l.box,
     words: l.segments.map((s) => ({ text: s.text, bbox: s.box, confidence: l.confidence * 100 })),
   });
-  const body = lines.filter((l) => l.vertical === vertical);
-  const stray = lines.filter((l) => l.vertical !== vertical);
+  // 句読点や閉じ括弧だけの行（行の終わりに入らず、次の行へ送られたもの）には、向きがない。
+  // 箱の形から決めた向きは当てにせず、紙面の向きに合わせる（向きの違う行として、本文のあとへ回されないように）
+  const along = (l: ReadLine) => l.vertical === vertical || LONE_CLOSING.test(textOf(l));
+  const body = lines.filter(along);
+  const stray = lines.filter((l) => !along(l));
   const main = vertical ? rotateVerticalLines(body.map(toOcr), width) : body.map(toOcr);
   const pageWidth = vertical ? height : width;
   const pageHeight = vertical ? width : height;
@@ -323,6 +326,48 @@ export function pageFromNdlLines(read: ReadLine[], width: number, height: number
   const cells = read.filter((l) => l.cell);
   runs.push(...tableRuns(tablesFromNdlLines(cells), main, vertical, unit));
   return { width: pageWidth / unit, height: pageHeight / unit, runs, ocr: true };
+}
+
+const textOf = (l: ReadLine) => l.segments.map((s) => s.text).join('');
+
+/**
+ * 発言の頭の印（AI の CLI が、発言の 1 行目の左に描く ●）を取り除く。
+ * 貼り付けたテキストと同じ見分け方をする（core/terminal.ts）：いちばん上の行の左にだけ印があって、
+ * ほかの行がどれも、印より右から始まっている。
+ * 印は、それだけの行として読まれることも、1 行目の文の頭の字として読まれることもある。
+ * それだけの行のときは「・」と読まれることがあるので、箇条書きの小さな「・」と区別するために、大きな丸だけを印とみなす。
+ */
+function withoutSpeakerMark(lines: ReadLine[]): ReadLine[] {
+  if (lines.length < 3) return lines;
+  // 1 字ぶんの大きさ（2 字以上ある行の太さ）
+  const thickness = (l: ReadLine) => Math.min(l.box.x1 - l.box.x0, l.box.y1 - l.box.y0);
+  const em = median(lines.filter((l) => Array.from(textOf(l)).length > 1).map(thickness));
+  const topOf = (among: ReadLine[]) => among.reduce((a, b) => (b.box.y0 < a.box.y0 ? b : a));
+
+  // 印だけの行
+  const alone = lines.find((l) => {
+    if (!/^[・●•⏺]$/u.test(textOf(l))) return false;
+    const { x0, x1, y0, y1 } = l.box;
+    if (x1 - x0 < 0.45 * em || y1 - y0 < 0.45 * em) return false;
+    const others = lines.filter((o) => o !== l);
+    // いちばん上の行と同じ高さにあって、ほかのどの行よりも左にある
+    const top = topOf(others);
+    const middle = (y0 + y1) / 2;
+    return middle > top.box.y0 && middle < top.box.y1 && others.every((o) => o.box.x0 > (x0 + x1) / 2);
+  });
+  if (alone) return lines.filter((l) => l !== alone);
+
+  // 1 行目の文の頭の字として読まれた印
+  const top = topOf(lines);
+  const others = lines.filter((l) => l !== top);
+  const [head, ...tail] = top.segments;
+  const text = head.text.replace(/^[●⏺]\s*/u, '');
+  if (top.vertical || text === head.text || text === '') return lines;
+  if (others.some((o) => o.box.x0 < top.box.x0 + 0.75 * em || /^[●⏺]/u.test(textOf(o)))) return lines;
+  // 文は、続きの行と同じ位置から始まる
+  const x0 = Math.min(head.box.x1, Math.max(head.box.x0, Math.min(...others.map((o) => o.box.x0))));
+  const stripped = { ...top, box: { ...top.box, x0 }, segments: [{ box: { ...head.box, x0 }, text }, ...tail] };
+  return lines.map((l) => (l === top ? stripped : l));
 }
 
 /** 読み取った表。rows は、行ごと・セルごとの文字列 */

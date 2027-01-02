@@ -15,6 +15,7 @@ import {
   isCJK,
   KANA_KANJI,
   lastChar,
+  LONE_CLOSING,
   markerKind,
   maxOf,
   median,
@@ -241,7 +242,9 @@ function fixCjkSpaces(line: Line, options: Options, source: SourceKind): string 
  * 画像から読み取った表の 1 行を書き出す。Markdown の表にしない設定では、セルをタブで区切る。
  */
 function tableRow(cells: string[], head: boolean, options: Options, ocr: boolean): string {
-  const texts = options.wideSymbols && ocr ? cells.map(widenSymbols) : cells;
+  // 文字認識は、括弧や句読点の隣（字の枠の、形のない側）を空白として読むことがある。本文と同じように、和文のあいだの空白は詰める
+  const tight = ocr && options.cjkSpaces !== 'keep' ? cells.map(removeCjkSpaces) : cells;
+  const texts = options.wideSymbols && ocr ? tight.map(widenSymbols) : tight;
   if (!options.markdownTables) return texts.join('\t');
   return markdownRow(texts) + (head ? `\n${markdownRule(texts.length)}` : '');
 }
@@ -260,6 +263,7 @@ export function fixOcrText(text: string): string {
 
 const JA = '\\u3005-\\u3007\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff';
 const AFTER_JA = new RegExp(`(?<=[${JA}）」』】〕])([:;]) ?|(?<=[${JA}）」』】〕])([!?])`, 'g');
+const PERIOD_AFTER_JA = new RegExp(`(?<=[${JA}）」』】〕])\\.(?=$|[\\s${JA}（「『【〔])`, 'g');
 const WIDE: Record<string, string> = { ':': '：', ';': '；', '!': '！', '?': '？' };
 
 /** URL。和文に続けて書かれていることがあるので、ASCII の字だけをたどる */
@@ -302,7 +306,9 @@ export function widenSymbols(text: string): string {
     .replace(/\ue000/g, '(')
     .replace(/\ue001/g, ')')
     .replace(/ ?[~〜] ?/g, '〜')
-    .replace(AFTER_JA, (_, colon: string | undefined, mark: string | undefined) => WIDE[colon ?? mark!]);
+    .replace(AFTER_JA, (_, colon: string | undefined, mark: string | undefined) => WIDE[colon ?? mark!])
+    // 和文の終わりの句点（半角のピリオドとして読まれたもの）。あとに英数字が続くもの（設定.json など）は、そのまま
+    .replace(PERIOD_AFTER_JA, '。');
   // 引用符は、開きと閉じが対になっているときだけ直す
   if ((out.match(/"/g) ?? []).length % 2 === 0) {
     let open = false;
@@ -330,6 +336,8 @@ function normalize(line: Line, options: Options, source: SourceKind): Line | nul
   if (text === '') return null;
   let fixed = fixCjkSpaces({ ...line, text, x0 }, options, line.ocr ? 'ocr' : source);
   if (line.ocr) fixed = fixOcrText(fixed);
+  // 句点は、行をつなぐ前に直しておく（半角のピリオドのままだと、次の行とのあいだに空白が入る）
+  if (line.ocr && options.wideSymbols && isMostlyCJK(fixed)) fixed = fixed.replace(PERIOD_AFTER_JA, '。');
   return { ...line, text: fixed, x0: Math.min(x0, line.x1) };
 }
 
@@ -481,7 +489,8 @@ function buildGroups(lines: Line[], source: SourceKind): WorkLine[] {
   for (const g of groups.values()) {
     const mono = g.lines.filter((l) => l.mono && !l.pre);
     if (mono.length === 0) continue;
-    const right = Math.max(MIN_TERMINAL_COLUMNS * COL, maxOf(mono.map((l) => l.x1)));
+    const longest = maxOf(mono.map((l) => l.x1));
+    const right = isHardWrapped(g.lines, longest) ? longest : Math.max(MIN_TERMINAL_COLUMNS * COL, longest);
     const reaching = mono.filter((l) => l.x1 === right);
     for (const l of mono) {
       l.right = right;
@@ -515,6 +524,23 @@ const cols = (em: number) => Math.round(em / COL);
  * 短い行が 2 つ並んでいるだけでも「右端まで届いて折り返した」ことになってしまう。
  */
 const MIN_TERMINAL_COLUMNS = 40;
+
+/**
+ * いちばん長い行の終わりが、画面の右端だと言えるか（幅の狭い画面で、MIN_TERMINAL_COLUMNS に満たないとき）。
+ * 和文は、字のあいだに空白を置かない。いちばん長い行と同じ長さ（全角の字が入らずに 1 桁余ることがある）で終わる行が、
+ * かな・漢字のあいだで次の行へ続いているところが 2 つ以上あれば、そこが右端で、文の途中で折り返している。
+ */
+function isHardWrapped(lines: WorkLine[], longest: number): boolean {
+  const kana = new RegExp(KANA_KANJI);
+  let cut = 0;
+  lines.forEach((l, i) => {
+    const next = lines[i + 1];
+    if (!next || !l.mono || l.pre || !next.mono || next.pre || next.y !== l.y + 1) return;
+    if (l.x1 < longest - COL || markerKind(next.text)) return;
+    if (kana.test(lastChar(l.text) ?? '') && kana.test(firstChar(next.text) ?? '')) cut++;
+  });
+  return cut >= 2;
+}
 
 /**
  * コードのまとまりに印を付ける。
@@ -608,6 +634,8 @@ function startsWithLongWord(b: WorkLine): boolean {
 function decideMono(para: Paragraph, a: WorkLine, b: WorkLine): Break | null {
   if (a.group !== b.group || b.y <= a.y) return 'auto';
   if (gapRatio(a, b) > 1.3) return 'blank';
+  // 句読点や閉じ括弧だけの行は、前の行に入らなかった残り
+  if (LONE_CLOSING.test(b.text) && !a.code) return null;
   const first = para.lines[0];
   // 箇条書きの続きの行は、印の幅だけ字下げされる
   const hang = columns(first.text.slice(0, hangingMarkerLength(first.text)));
@@ -677,6 +705,42 @@ function joinMono(body: string, a: WorkLine, b: WorkLine): string {
   const word = columns(/\S*$/.exec(a.text)![0]) + b.lead;
   if (isFullMono(a, b) && word > cols(a.right - b.x0)) return body + b.text;
   return body + ' ' + b.text;
+}
+
+/**
+ * 句読点や閉じ括弧だけの行（前の行に入らなかった残り）の大きさを、前の行にそろえる。
+ * 画像から読み取ると、その行の高さは句点の形の高さになり、前の行とは大きさの違う別の文章に見えてしまう。
+ */
+function sizeLonePunctuation(lines: Line[]): Line[] {
+  return lines.map((l, i) => {
+    const prev = lines[i - 1];
+    if (!prev || l.mono || l.pre || prev.pre || !LONE_CLOSING.test(l.text)) return l;
+    if (prev.page !== l.page || prev.col !== l.col || l.y <= prev.y || l.y - prev.y > 2.5 * prev.size) return l;
+    return { ...l, size: prev.size };
+  });
+}
+
+/** Markdown の箇条書きのうち、線や記号 1 字の印（- * +）。番号（1. など）は、組まれた文書でもふつうに使うので含めない */
+const DASH_ITEM = /^[-–—−*+]\s/;
+
+/**
+ * 画面を写した画像で、箇条書きの項目が、語の単位で折り返されているか。
+ * 端末などの等幅の画面は、空白で区切った語の単位で折り返す。空白のない和文は、ひとかたまりで次の行へ送られるので、
+ * 前の行が右端のずっと手前で終わっていても、折り返し。次の行の頭のかたまりが、前の行の残りに入らないときに、そうみなす。
+ */
+function wrapsInItem(para: Paragraph, a: WorkLine, b: WorkLine): boolean {
+  const first = para.lines[0];
+  if (!a.ocr || !b.ocr || !DASH_ITEM.test(first.text) || markerKind(b.text)) return false;
+  // 続きの行は、印の幅だけ字下げされて、項目の文の頭にそろう
+  const hang = (b.x0 - first.x0) / first.size;
+  if (hang < 0.5 || hang > 2.5) return false;
+  if (a !== first && Math.abs(b.x0 - a.x0) > 0.5 * a.size) return false;
+  const chunk = /^\S*/.exec(b.text)![0];
+  const whole = textWidthEm(b.text);
+  const width =
+    chunk.length === b.text.length || whole <= 0 ? b.x1 - b.x0 : ((b.x1 - b.x0) * textWidthEm(chunk)) / whole;
+  // 語のあいだの空白に、半角 1 字ぶんを使う
+  return width > a.right - a.x1 - 0.5 * a.size;
 }
 
 /**
@@ -767,6 +831,8 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
   }
 
   const gap = gapRatio(a, b);
+  // 句読点や閉じ括弧だけの行は、前の行に入らなかった残り
+  if (gap <= 1.3 && LONE_CLOSING.test(b.text)) return null;
   const indent = (b.x0 - a.x0) / em;
   // 中央揃えの行どうしは、右端に届いているかどうかに関係なく、そのままの改行を残す
   const bothCentered = a.centered && b.centered ? sameCenter(a, b) : (a.centered || b.centered) && centeredPair(a, b);
@@ -780,13 +846,16 @@ function decide(para: Paragraph, a: WorkLine, b: WorkLine, source: SourceKind): 
       !bothCentered &&
       !a.group.unwrapped &&
       Math.abs(indent) < 0.5 &&
-      !endsClause(a.text);
+      !endsClause(a.text) &&
+      // 続きの行は、右端まで届いているか、そこで文が終わっている。どちらでもない行は、見出しなど、別のもの
+      (b.right - b.x1 <= 2 * em || endsSentence(b.text));
     if (interrupted) return null;
     // 字下げでも段落を示している文書では、段落間の少しの空きは飾りなので空行にしない。
     // 字下げのない文書では、行間の空きだけが段落の印なので空行として残す。
     const firstLineIndent = (b.x0 - b.left) / em;
     return !sizeChanged && firstLineIndent > 0.5 && firstLineIndent < 3 && gap < 1.75 ? 'line' : 'blank';
   }
+  if (!sizeChanged && wrapsInItem(para, a, b)) return null;
   if (sizeChanged || short || startsList || a.group.unwrapped) return 'line';
   if (bothCentered && !markerKind(para.lines[0].text)) return 'line';
   if (indent > 0.5) {
@@ -827,11 +896,14 @@ function isMostlyCJK(text: string): boolean {
   return total > 0 && cjk / total >= 0.3;
 }
 
-function joinText(a: string, b: string, options: Options): string {
+function joinText(a: string, b: string, options: Options, ocr = false): string {
   if (a === '') return b;
   const la = lastChar(a);
   const fb = firstChar(b);
   if (la === '\u00ad') return a.slice(0, -1) + b;
+  // 画像から読み取った和文で、数字の途中で行が変わっているところ（幅の狭い画面は、数の途中でも折り返す）。
+  // 和文では、別々の数を空白だけで区切って並べることは少ない
+  if (ocr && /[0-9]$/.test(a) && /^[0-9]/.test(b) && isMostlyCJK(a) && isMostlyCJK(b)) return a + b;
   if (/[A-Za-z\u00c0-\u024f][-\u2010]$/.test(a)) {
     if (options.dehyphenate && /^[a-z\u00df-\u00ff]/.test(b)) return a.slice(0, -1) + b;
     return a + b;
@@ -863,7 +935,7 @@ function indentPrefix(para: Paragraph, options: Options): string {
 
 export function reflowLines(input: Line[], options: Options, source: SourceKind): ReflowResult {
   const normalized = input.map((l) => normalize(l, options, source)).filter((l): l is Line => l !== null);
-  const lines = buildGroups(normalized, source);
+  const lines = buildGroups(sizeLonePunctuation(normalized), source);
   const stats = { lines: lines.length, paragraphs: 0, joined: 0, removed: 0 };
   if (lines.length === 0) return { text: '', stats };
 
@@ -899,7 +971,10 @@ export function reflowLines(input: Line[], options: Options, source: SourceKind)
     let body = '';
     para.lines.forEach((l, i) => {
       const prev = para.lines[i - 1];
-      body = prev?.mono && l.mono ? joinMono(body, prev, l) : joinText(body, l.text, options);
+      body =
+        prev?.mono && l.mono
+          ? joinMono(body, prev, l)
+          : joinText(body, l.text, options, prev?.ocr === true && l.ocr === true);
     });
     const br = para.before === 'auto' ? autoBreak : para.before;
     const [first] = para.lines;

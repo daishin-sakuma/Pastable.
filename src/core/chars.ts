@@ -83,6 +83,12 @@ export function endsClause(s: string): boolean {
   return endsSentence(s) || /[:：;；]$/.test(s);
 }
 
+/**
+ * 行頭に来られない約物（句読点と閉じ括弧）だけの行。
+ * 幅の狭い画面では、行の終わりに入らなかった句点が、それだけで次の行へ送られる（句点だけの行を書く人はいない）。
+ */
+export const LONE_CLOSING = /^[、。，．！？）」』】〕》〉]+$/;
+
 const SYMBOL_BULLET = /^[•◦▪▫●○◎■□◆◇▶▷►‣⁃∙·・※＊✓✔➢➤✦]/;
 const DASH_BULLET = /^[-–—−*+]\s/;
 const NUMBER_MARKER = new RegExp(

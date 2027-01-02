@@ -6,7 +6,9 @@ import {
   decode,
   differences,
   findBullet,
+  findDash,
   findGaps,
+  findOrphans,
   inkProfile,
   isSpace,
   linesFromDetections,
@@ -240,6 +242,102 @@ describe('行頭の箇条書きの印を見つける', () => {
   });
 });
 
+describe('行頭の「-」の印を見つける', () => {
+  const EM = 40;
+  const WIDTH = 400;
+  /** 濃い地の 1 行。marks は、そこに描く四角（左, 上, 幅, 高さ）。字は、字の大きさの四角で表す。 */
+  const dash = (marks: [number, number, number, number][]) => {
+    const data = new Uint8ClampedArray(WIDTH * EM * 4).fill(10);
+    for (const [x0, y0, w, h] of marks) {
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) data.set([230, 230, 230, 255], (y * WIDTH + x) * 4);
+    }
+    return findDash(data, WIDTH, EM, inkProfile(data, WIDTH, EM, false)!);
+  };
+  /** left から始まる、本文の字（字間を 6 空けた 5 字） */
+  const text = (left: number): [number, number, number, number][] =>
+    [0, 1, 2, 3, 4].map((i) => [left + i * 40, 5, 34, 30]);
+
+  it('短く平たい線のあとが、半角 1 字ぶんほど空いていれば、印', () => {
+    expect(dash([[4, 19, 20, 3], ...text(50)])).toBe(true);
+  });
+
+  it('字の枠いっぱいの長さの線（「一」「ー」）は、印とみなさない', () => {
+    expect(dash([[4, 19, 34, 3], ...text(64)])).toBe(false);
+  });
+
+  it('線のすぐあとに字が続くとき（-5 など）は、印とみなさない', () => {
+    expect(dash([[4, 19, 20, 3], ...text(30)])).toBe(false);
+  });
+
+  it('平たくないもの（点や字）は、印とみなさない', () => {
+    expect(dash([[4, 14, 14, 14], ...text(50)])).toBe(false);
+    expect(dash([[4, 5, 24, 30], ...text(60)])).toBe(false);
+  });
+
+  it('行の上や下に寄った線（下線や罫線）は、印とみなさない', () => {
+    expect(dash([[4, 34, 20, 3], ...text(50)])).toBe(false);
+  });
+});
+
+describe('次の行へ送られた句読点を探す', () => {
+  // 字の大きさ（行の高さ）は 40
+  const WIDTH = 800;
+  const HEIGHT = 400;
+  /** 濃い地の紙面。marks は、そこに描く四角（左, 上, 幅, 高さ）。 */
+  const page = (marks: [number, number, number, number][]) => {
+    const data = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(10);
+    for (const [x0, y0, w, h] of marks) {
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) data.set([230, 230, 230, 255], (y * WIDTH + x) * 4);
+    }
+    return data;
+  };
+  /** 行送り 60 で並ぶ行。right は行の右端 */
+  const line = (row: number, text: string, right = 760) => ({
+    box: { x0: 40, y0: 40 + row * 60, x1: right, y1: 80 + row * 60 },
+    text,
+  });
+  const lines = [line(0, '右端まで届いた一行目'), line(1, '右端まで届いた二行目'), line(2, '右端まで届いた三行目')];
+  const boxes = (among: { box: { x0: number } }[]) => among.map((l) => l.box) as never;
+  /** 三行目の下の、行の頭の位置にある輪（句点の形） */
+  const ring: [number, number, number, number][] = [
+    [44, 244, 12, 3],
+    [44, 253, 12, 3],
+    [44, 244, 3, 12],
+    [53, 244, 3, 12],
+  ];
+
+  it('右端まで届いた行のすぐ下の、行の頭にある小さな形を見つける。輪の形なら、穴がある', () => {
+    const found = findOrphans(page(ring), WIDTH, HEIGHT, lines, boxes(lines));
+    expect(found).toEqual([{ ink: { x0: 44, y0: 244, x1: 56, y1: 256 }, hollow: true }]);
+    // 中の詰まった形（読点）
+    const solid = findOrphans(page([[44, 244, 10, 10]]), WIDTH, HEIGHT, lines, boxes(lines));
+    expect(solid).toEqual([{ ink: { x0: 44, y0: 244, x1: 54, y1: 254 }, hollow: false }]);
+  });
+
+  it('何もなければ、見つからない', () => {
+    expect(findOrphans(page([]), WIDTH, HEIGHT, lines, boxes(lines))).toEqual([]);
+  });
+
+  it('上の行が右端まで届いていないとき、句読点で終わっているときは、探さない', () => {
+    const short = [...lines.slice(0, 2), line(2, '途中で終わる行', 400)];
+    expect(findOrphans(page(ring), WIDTH, HEIGHT, short, boxes(short))).toEqual([]);
+    const ended = [...lines.slice(0, 2), line(2, '右端まで届いて終わる。')];
+    expect(findOrphans(page(ring), WIDTH, HEIGHT, ended, boxes(ended))).toEqual([]);
+  });
+
+  it('そこに行が見つかっているとき、字の大きさの形があるときは、句読点とみなさない', () => {
+    // 次の行として読まれている
+    const next = [...lines, line(3, '。', 80)];
+    expect(findOrphans(page(ring), WIDTH, HEIGHT, next, boxes(next))).toEqual([]);
+    // 字の大きさの形
+    expect(findOrphans(page([[44, 224, 32, 32]]), WIDTH, HEIGHT, lines, boxes(lines))).toEqual([]);
+    // 右へ続いている形（罫線など）
+    expect(findOrphans(page([[44, 250, 400, 3]]), WIDTH, HEIGHT, lines, boxes(lines))).toEqual([]);
+  });
+});
+
 describe('欧文だけの紙面かどうか', () => {
   it('読んだ行がほぼ英字なら欧文', () => {
     expect(mostlyLatin(['When a document is laid out on a page,', 'each line is broken to fit.'])).toBe(true);
@@ -374,5 +472,103 @@ describe('読んだ行を文章に復元する', () => {
       ['Name', 100],
       ['Date', 600],
     ]);
+  });
+});
+
+describe('幅の狭い端末の画面を写した画像', () => {
+  // 1 桁（半角 1 字）の幅が 20、行送りが 60 の画面。全角の字は 2 桁
+  const COL = 20;
+  const width = (text: string) => Array.from(text).reduce((n, ch) => n + (ch.charCodeAt(0) < 0x80 ? 1 : 2), 0) * COL;
+  const at = (text: string, column: number, line: number): ReadLine => {
+    const box = { x0: 40 + column * COL, y0: 40 + line * 60, x1: 40 + column * COL + width(text), y1: 80 + line * 60 };
+    return { box, vertical: false, score: 0.9, confidence: 1, segments: [{ box, text }] };
+  };
+  /** 1 字だけの小さな箱。文字認識は、こういう箱を縦書きの行として返すことがある */
+  const small = (text: string, x: number, y: number, size: number): ReadLine => {
+    const box = { x0: x, y0: y, x1: x + size, y1: y + size };
+    return { box, vertical: true, score: 0.3, confidence: 0.9, segments: [{ box, text }] };
+  };
+  const reflow = (lines: ReadLine[]) => reflowPages([pageFromNdlLines(lines, 900, 1000)], defaultOptions, 'ocr').text;
+
+  const screen = [
+    // 発言の頭の印（●）は、「・」と読まれる
+    small('・', 42, 46, 28),
+    at('変更を三つとも公開し、公開先で結果を', 2, 0),
+    at('確かめました。これで、公開を待ってい', 2, 1),
+    at('るものは、もうどこにも残っていません', 2, 2),
+    // 行の終わりに入らなかった句点
+    small('。', 82, 242, 18),
+    at('確かめたこと', 2, 5),
+    at('- 残したページ:', 2, 7),
+    at('すべて開けます。top.html', 4, 8),
+    at('だけ、試しの1回目に一時的なエラー(5', 4, 9),
+    at('03)が返りましたが、続けて試すと正常', 4, 10),
+    at('でした。', 4, 11),
+    at('- 設定: 消したold.html', 2, 12),
+    at('の行が外れています。', 4, 13),
+  ];
+
+  it('句点だけの行を前の行に付け、箇条書きの折り返しをつなぎ、発言の頭の印を取り除く', () => {
+    expect(reflow(screen)).toBe(
+      [
+        '変更を三つとも公開し、公開先で結果を確かめました。これで、公開を待っているものは、もうどこにも残っていません。',
+        '',
+        '確かめたこと',
+        '',
+        '- 残したページ：すべて開けます。top.htmlだけ、試しの1回目に一時的なエラー（503）が返りましたが、続けて試すと正常でした。',
+        '- 設定：消したold.htmlの行が外れています。',
+      ].join('\n'),
+    );
+  });
+
+  it('発言の頭の印が、1 行目の文の頭の字として読まれていても、取り除く', () => {
+    const [, first, ...rest] = screen;
+    // 印のぶん、1 行目の箱は左へ広がる
+    const box = { ...first.box, x0: first.box.x0 - 2 * COL };
+    const marked = { ...first, box, segments: [{ box, text: `●${first.segments[0].text}` }] };
+    expect(reflow([marked, ...rest])).toBe(reflow(screen));
+    // ほかの行も ● で始まっていれば、箇条書き
+    const list = [at('●一つめの項目', 0, 0), at('●二つめの項目', 0, 1), at('●三つめの項目', 0, 2)];
+    expect(reflow(list)).toBe('●一つめの項目\n●二つめの項目\n●三つめの項目');
+  });
+
+  it('句点が読み落とされていても、離れたところにある短い見出しを、前の段落につながない', () => {
+    const lines = screen.filter((l) => l.segments[0].text !== '。');
+    expect(reflow(lines).split('\n').slice(0, 3)).toEqual([
+      '変更を三つとも公開し、公開先で結果を確かめました。これで、公開を待っているものは、もうどこにも残っていません',
+      '',
+      '確かめたこと',
+    ]);
+  });
+
+  it('和文の終わりの句点が、半角のピリオドとして読まれていれば、句点に直す（あとに英数字が続くものは、そのまま）', () => {
+    const lines = [
+      at('設定.jsonを読み込み、値を確かめます.', 2, 0),
+      at('値がなければ、既定の値を使います.', 2, 1),
+      at('Node.jsは18以上です.', 2, 2),
+    ];
+    expect(reflow(lines)).toBe(
+      '設定.jsonを読み込み、値を確かめます。値がなければ、既定の値を使います。Node.jsは18以上です。',
+    );
+  });
+
+  it('箇条書きの項目の中でも、次の行の頭が前の行の残りに入るなら、意図した改行として残す', () => {
+    const lines = [...screen, at('- 消したページ:', 2, 14), at('12件', 4, 15)];
+    // 字下げは、全角の空白で残る
+    expect(reflow(lines).split('\n').slice(-2)).toEqual(['- 消したページ：', '　12件']);
+  });
+
+  it('小さな「・」（箇条書きの印）と、ほかの行も左端から始まっているときの丸は、取り除かない', () => {
+    // 箇条書きの「・」は小さい
+    const bullet = [small('・', 48, 52, 14), ...screen.slice(1, 4)];
+    expect(reflow(bullet)).toContain('・');
+    // 丸が 2 つある（箇条書き）
+    const list = [
+      small('・', 42, 46, 28),
+      at('一つめの項目', 2, 0),
+      small('・', 42, 106, 28),
+      at('二つめの項目', 2, 1),
+    ];
+    expect(reflow(list)).toContain('・');
   });
 });

@@ -558,6 +558,44 @@ export function findBullet(
   return round && middle >= 0.3 && middle <= 0.75 && area >= 0.5 * w * h ? x0 : null;
 }
 
+/** 箇条書きの印の「-」として読まれうる字（細い横線 1 本） */
+const DASH_LIKE = /^[一ー―—–－−-]\s*/u;
+
+/**
+ * 行頭の箇条書きの印（-）があるかどうか。細い線 1 本だけの印は、文字認識で落ちたり、「ー」「一」と読まれたりする。
+ * 行のはじめに、短く平たい線が 1 本あり、そのあとが半角 1 字ぶんほど空いていれば、印とみなす。
+ * 「一」や「ー」は、字の枠いっぱいの長さがあるので、長さで区別できる。
+ * data は、行の箱の範囲の画像。profile は、その行の字のある位置（inkProfile）。
+ */
+export function findDash(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+  profile: Pick<Profile, 'first' | 'blanks' | 'ground' | 'contrast'>,
+): boolean {
+  const blank = profile.blanks[0];
+  if (!blank || blank[0] <= profile.first) return false;
+  const em = height;
+  const x0 = profile.first;
+  const x1 = Math.min(width, blank[0]);
+  const w = x1 - x0;
+  if (w < 0.2 * em || w > 0.7 * em || blank[1] - blank[0] < 0.45 * em) return false;
+  const threshold = profile.contrast * 0.5;
+  let top = height;
+  let bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (Math.abs(luminance(data, y * width + x) - profile.ground) <= threshold) continue;
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  if (bottom < 0) return false;
+  const h = bottom - top + 1;
+  const middle = (top + bottom + 1) / 2 / height;
+  return h <= 0.25 * em && w >= 2 * h && middle >= 0.3 && middle <= 0.7;
+}
+
 const count = (text: string) => Array.from(text.replace(/\s+/g, '')).length;
 
 /**
@@ -587,10 +625,22 @@ async function readInPieces(
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, w + lead, h);
   ctx.drawImage(image as never, box.x0 - lead, box.y0, w + lead, h, 0, 0, w + lead, h);
-  const profile = inkProfile(ctx.getImageData(lead, 0, w, h).data, w, h, vertical);
+  const pixels = ctx.getImageData(lead, 0, w, h).data;
+  const profile = inkProfile(pixels, w, h, vertical);
   if (!profile) return single;
 
   const result = await pieces();
+  if (!vertical && findDash(pixels, w, h, profile)) {
+    // 行頭の「-」の印。読み落としていれば足し、「ー」や「一」と読んでいれば直す
+    const [head, ...rest] = result.segments;
+    const text = head.text.replace(DASH_LIKE, '');
+    // 線を別の記号（= など）として読んでいるときは、そのままにする
+    const read = text !== head.text || /^[\p{L}\p{N}]/u.test(head.text);
+    if (text && read) {
+      const x0 = box.x0 + profile.first;
+      return { box: result.box, segments: [{ box: { ...head.box, x0 }, text: `- ${text}` }, ...rest] };
+    }
+  }
   if (!vertical && lead > 0 && !/^[^\p{L}\p{N}]/u.test(result.segments[0].text)) {
     const start = lead + profile.first;
     const bullet = findBullet(ctx.getImageData(0, 0, start, h).data, start, h, start, profile.contrast);
@@ -984,6 +1034,93 @@ export function withTableLines(found: DetectedLine[], tables: Table[], em: numbe
   return lines;
 }
 
+/** それだけで次の行へ送られた句読点の、読まれ方。丸い形は句点、払いの形は読点 */
+const ORPHANS: [RegExp, string][] = [
+  [/^[。｡.oO0〇○°]$/u, '。'],
+  [/^[、,，]$/u, '、'],
+];
+
+/**
+ * 行の終わりに入らず、それだけで次の行へ送られた句読点を探す（幅の狭い画面を写した画像で起きる）。
+ * 小さすぎて、行として見つからないことがある。
+ * いちばん右まで届いている行のすぐ下の、行の頭の位置に、小さな形が 1 つだけあり、どの行とも重ならないところを返す。
+ * lines は、読み取った横書きの本文の行。taken は、読み取ったすべての行の箱。
+ * 返すのは、形のある範囲（ink）と、その形のまんなかに穴があるかどうか（hollow。句点は輪の形）。
+ */
+export function findOrphans(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+  lines: { box: Box; text: string }[],
+  taken: Box[],
+): { ink: Box; hollow: boolean }[] {
+  if (lines.length < 2) return [];
+  const em = median(lines.map((l) => l.box.y1 - l.box.y0));
+  const sorted = [...lines].sort((a, b) => a.box.y0 - b.box.y0);
+  const steps = sorted
+    .slice(1)
+    .map((l, i) => l.box.y0 - sorted[i].box.y0)
+    .filter((step) => step > 0.8 * em && step < 2.2 * em);
+  if (steps.length === 0) return [];
+  const pitch = median(steps);
+  const right = Math.max(...lines.map((l) => l.box.x1));
+  const found: { ink: Box; hollow: boolean }[] = [];
+  for (const { box, text } of lines) {
+    // 右端まで届いていて、句読点や閉じ括弧で終わっていない行の下だけを見る
+    if (box.x1 < right - 1.5 * em || /[、。，．.,！？!?）」』】〕》〉)\]]$/.test(text)) continue;
+    const frame = {
+      x0: Math.max(0, Math.round(box.x0 - 0.3 * em)),
+      y0: Math.min(height, Math.round(box.y0 + pitch - 0.1 * em)),
+      x1: Math.min(width, Math.round(box.x0 + 1.3 * em)),
+      y1: Math.min(height, Math.round(box.y1 + pitch + 0.1 * em)),
+    };
+    if (frame.y1 - frame.y0 < 0.5 * em || frame.x1 - frame.x0 < em) continue;
+    const overlaps = (o: Box) => o.x0 < frame.x1 && o.x1 > frame.x0 && o.y0 < frame.y1 && o.y1 > frame.y0;
+    if (taken.some((o) => o !== box && overlaps(o))) continue;
+    // 地の明るさ（まんなかの値）から離れたところが、形
+    const lums: number[] = [];
+    for (let y = frame.y0; y < frame.y1; y++)
+      for (let x = frame.x0; x < frame.x1; x++) lums.push(luminance(data, y * width + x));
+    const ordered = [...lums].sort((a, b) => a - b);
+    const ground = ordered[ordered.length >> 1];
+    const contrast = Math.max(ground - ordered[0], ordered[ordered.length - 1] - ground);
+    if (contrast < 40) continue;
+    const ink = { x0: frame.x1, y0: frame.y1, x1: frame.x0, y1: frame.y0 };
+    const span = frame.x1 - frame.x0;
+    lums.forEach((lum, i) => {
+      if (Math.abs(lum - ground) <= contrast * 0.5) return;
+      const x = frame.x0 + (i % span);
+      const y = frame.y0 + Math.floor(i / span);
+      ink.x0 = Math.min(ink.x0, x);
+      ink.y0 = Math.min(ink.y0, y);
+      ink.x1 = Math.max(ink.x1, x + 1);
+      ink.y1 = Math.max(ink.y1, y + 1);
+    });
+    const w = ink.x1 - ink.x0;
+    const h = ink.y1 - ink.y0;
+    // 句読点の大きさの形が、まわりから離れて 1 つだけある（切り出した範囲の縁に触れていない）
+    const small = w >= 0.08 * em && h >= 0.08 * em && w <= 0.5 * em && h <= 0.5 * em;
+    const apart = ink.x0 > frame.x0 && ink.y0 > frame.y0 && ink.x1 < frame.x1 && ink.y1 < frame.y1;
+    if (!small || !apart) continue;
+    // 形のまんなか（3 つに分けたまんなか）が、形の濃さの半分より地に近ければ、穴
+    let centre = 0;
+    let count = 0;
+    let peak = 0;
+    lums.forEach((lum, i) => {
+      const x = frame.x0 + (i % span);
+      const y = frame.y0 + Math.floor(i / span);
+      if (x < ink.x0 || x >= ink.x1 || y < ink.y0 || y >= ink.y1) return;
+      const away = Math.abs(lum - ground);
+      peak = Math.max(peak, away);
+      if (x < ink.x0 + w / 3 || x >= ink.x1 - w / 3 || y < ink.y0 + h / 3 || y >= ink.y1 - h / 3) return;
+      centre += away;
+      count++;
+    });
+    found.push({ ink, hollow: count > 0 && centre / count < 0.5 * peak });
+  }
+  return found;
+}
+
 /** 様子を見るために最初に読む行の数 */
 const SAMPLE = 6;
 
@@ -1014,10 +1151,8 @@ export async function readLines(
   const em = median(found.map((line) => Math.min(line.box.x1 - line.box.x0, line.box.y1 - line.box.y0)));
   // 縦書きの紙面の表は、セルの中も縦書きのことが多く、行を切り出せないので、扱わない
   const upright = found.filter((line) => isVertical(line.box)).length * 2 > found.length;
-  const tables =
-    found.length && !upright
-      ? findTables(context(source).getImageData(0, 0, width, height).data, width, height, em)
-      : [];
+  const pixels = found.length && !upright ? context(source).getImageData(0, 0, width, height).data : null;
+  const tables = pixels ? findTables(pixels, width, height, em) : [];
   const detected = withTableLines(found, tables, em);
   const reader = createReader(image, engine, options.createSurface);
   const lines: ReadLine[] = [];
@@ -1052,6 +1187,25 @@ export async function readLines(
     }
   }
   await rereadDoubtful(image, height, reads, lines, engine, options);
+  if (pixels) {
+    // 次の行へ送られた句読点が、行として見つかっていなければ、そこだけを読んで足す
+    const body = lines.filter((l) => !l.cell && !l.vertical);
+    const texts = body.map((l) => ({ box: l.box, text: l.segments.map((s) => s.text).join('') }));
+    const taken = lines.map((l) => l.box);
+    for (const orphan of findOrphans(pixels, width, height, texts, taken)) {
+      await options.checkpoint?.();
+      // 形のまわりだけを切り出して読む（何も書かれていないところまで含めると、ない字を読んでしまう）
+      const { ink: box, hollow } = orphan;
+      const pad = Math.round(0.25 * (box.y1 - box.y0));
+      const around = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
+      const reading = await reader.read(around, 30);
+      const read = ORPHANS.find(([shape]) => shape.test(reading.text.trim()))?.[1];
+      if (!read) continue;
+      // まんなかに穴があれば、句点（小さな句点は、読点と読まれることがある）
+      const text = hollow ? '。' : read;
+      lines.push({ box, segments: [{ box, text }], vertical: false, score: 0, confidence: reading.confidence });
+    }
+  }
   // 文字認識は、まるを数字の 0、ばつを英字の x と読むことがある
   const marked = new Set<number>();
   for (const { line, at } of reads) {
