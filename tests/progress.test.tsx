@@ -120,11 +120,34 @@ describe('画面に出るバー', () => {
     await act(async () => jobs[0].status({ kind: 'ocr', name: 'a.png', ratio: 0.8 }));
     expect(row.getByRole('status').textContent).toBe('Recognizing text…');
     expect(row.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('80');
-    // ファイルが 1 つのときは、全体の進みは出さない（行のバーと同じになるため）
-    expect(within(header()).queryByRole('progressbar')).toBeNull();
     await act(async () => jobs[0].finish());
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(row.getByText('Image · OCR')).toBeTruthy();
+  });
+
+  it('ファイルが 1 つのときも、全体の進みを「入力」の見出しの下の線に出す。済んだ数は出さない', async () => {
+    render(<App />);
+    await add('a.png');
+    const total = () => within(header()).getByRole('progressbar');
+    expect(total().getAttribute('aria-label')).toBe('0 of 1 file done');
+    expect(total().getAttribute('aria-valuenow')).toBe('0');
+    expect(within(header()).queryByText(/\d \/ \d/)).toBeNull();
+    // 認識用データのダウンロードは、全体の進みに数えない（行のバーは、ダウンロードの進みを示す）
+    await act(async () => jobs[0].status({ kind: 'ocr', name: 'a.png', preparing: true, download: 0.25 }));
+    expect(total().getAttribute('aria-valuenow')).toBe('0');
+    expect(within(rows()[0]).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
+    await act(async () => jobs[0].status({ kind: 'ocr', name: 'a.png', ratio: 0.5 }));
+    expect(total().getAttribute('aria-valuenow')).toBe('50');
+    // 済んだら、バーは消える
+    await act(async () => jobs[0].finish());
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('読めなかったファイルしかないときは、全体の進みを出さない', async () => {
+    render(<App />);
+    await add('a.png');
+    await act(async () => jobs[0].fail());
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('ファイルが 2 つ以上あるときは、済んだ数と全体の進みを「入力」の見出しに出す', async () => {

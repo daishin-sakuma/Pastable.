@@ -315,8 +315,8 @@ function Pastable() {
   const share = activeId === null ? 0 : shareOf(statuses[activeId]);
   if (peak.current.id !== activeId) peak.current = { id: activeId, share: 0 };
   peak.current.share = Math.max(peak.current.share, share);
-  const overall =
-    entries.length > 1 && finished < entries.length ? (finished + peak.current.share) / entries.length : null;
+  // ファイルが 1 つのときも出す（行のバーは、認識用データのダウンロードのあいだはその進みを示すので、全体の進みとは別のもの）
+  const overall = finished < entries.length ? (finished + peak.current.share) / entries.length : null;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
@@ -366,8 +366,8 @@ function Pastable() {
                 <h2 id={`${id}-input`} className="text-sm font-medium">
                   {t.original}
                 </h2>
-                {/* ファイルが 2 つ以上あるとき：済んだ数と、全体の進みを出す（バーは、見出しの下の線に重ねる） */}
-                {overall !== null && (
+                {/* 読み込んでいるあいだ：全体の進みを出す（バーは、見出しの下の線に重ねる）。済んだ数は、ファイルが 2 つ以上あるときだけ */}
+                {overall !== null && entries.length > 1 && (
                   <span className="text-xs text-muted-foreground tabular-nums" aria-hidden="true">
                     {finished} / {entries.length}
                   </span>
