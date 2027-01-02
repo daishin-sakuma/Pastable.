@@ -2,11 +2,12 @@
 /** 整形の例：入力と出力を重ね、境目を動かして見比べる。 */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Demo } from '../src/components/demo';
+import { Demo, forgetPlacing } from '../src/components/demo';
 import { I18nProvider } from '../src/i18n';
 
 afterEach(() => {
   cleanup();
+  forgetPlacing();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -213,23 +214,55 @@ describe('整形の例', () => {
     expect(slider().getAttribute('aria-valuenow')).toBe('80');
   });
 
-  it('押しただけでも、そこに境目を置ける。置いたあとに乗せただけなら、離れると、置いた場所へ戻る', () => {
+  it('一度でも自分で置いたら（押しただけでも）、それからあとは、乗せただけでは動かない。押す・引くでだけ動く', () => {
+    const { unmount } = show();
+    const figure = screen.getByRole('figure');
+    figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    const hover = (target: HTMLElement, x: number) => {
+      fireEvent.pointerEnter(target, { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: 50 });
+      fireEvent.pointerMove(target, { pointerId: 1, pointerType: 'mouse', clientX: x + 20, clientY: 50 });
+    };
+    const leave = (target: HTMLElement) =>
+      fireEvent.pointerLeave(target, { pointerId: 1, pointerType: 'mouse', clientX: 300, clientY: 400 });
+    // 置く前は、乗せただけで付いて動く
+    hover(figure, 400);
+    expect(slider().getAttribute('aria-valuenow')).toBe('80');
+    // 押して、置く
+    fireEvent.pointerDown(figure, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 50 });
+    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
+    leave(figure);
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
+    // もう一度乗せても、動かない。離れても、動かない
+    hover(figure, 400);
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
+    leave(figure);
+    expect(slider().getAttribute('aria-valuenow')).toBe('25');
+    // 押す・引くでは、動く。キーでも動く
+    fireEvent.pointerDown(figure, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 340, clientY: 50 });
+    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 340, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('60');
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' });
+    expect(slider().getAttribute('aria-valuenow')).toBe('65');
+    hover(figure, 120);
+    leave(figure);
+    expect(slider().getAttribute('aria-valuenow')).toBe('65');
+
+    // ページを移って、例が出し直されても、引き継ぐ（境目はまんなかに戻るが、乗せただけでは動かない）
+    unmount();
+    show();
+    const again = screen.getByRole('figure');
+    again.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
+    hover(again, 400);
+    leave(again);
+    expect(slider().getAttribute('aria-valuenow')).toBe('50');
+  });
+
+  it('キーで動かしただけなら、乗せると付いて動き、離れると、キーで置いた場所へ戻る', () => {
     show();
     const figure = screen.getByRole('figure');
     figure.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 300 }) as DOMRect;
-    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 180, clientY: 50 });
-    fireEvent.pointerDown(figure, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 50 });
-    fireEvent.pointerUp(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
-    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 300, clientY: 60 });
-    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 300, clientY: 400 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('25');
-    // もう一度乗せると、また付いて動く。離れると、置いた場所へ戻る
-    fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 50 });
-    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 440, clientY: 50 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('85');
-    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 440, clientY: 400 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('25');
-    // キーで動かした場所も、戻り先になる
     fireEvent.keyDown(slider(), { key: 'End' });
     fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 50 });
     expect(slider().getAttribute('aria-valuenow')).toBe('25');
@@ -250,10 +283,11 @@ describe('整形の例', () => {
     fireEvent.pointerUp(figure, { pointerId: 7, pointerType: 'touch', clientX: 160, clientY: 50 });
     fireEvent.pointerLeave(figure, { pointerId: 7, pointerType: 'touch', clientX: 160, clientY: 50 });
     expect(slider().getAttribute('aria-valuenow')).toBe('15');
-    // そのあとマウスを乗せただけなら、離れると、指で置いた場所へ戻る
+    // 指で置いたあとも、マウスを乗せただけでは動かない
     fireEvent.pointerEnter(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 50 });
-    expect(slider().getAttribute('aria-valuenow')).toBe('75');
-    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 400, clientY: 400 });
+    fireEvent.pointerMove(figure, { pointerId: 1, pointerType: 'mouse', clientX: 420, clientY: 50 });
+    expect(slider().getAttribute('aria-valuenow')).toBe('15');
+    fireEvent.pointerLeave(figure, { pointerId: 1, pointerType: 'mouse', clientX: 420, clientY: 400 });
     expect(slider().getAttribute('aria-valuenow')).toBe('15');
   });
 

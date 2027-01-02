@@ -20,6 +20,18 @@ const REST = 50;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
+/**
+ * 境目を、自分で置いたことがあるか（マウスで押す・引く、指でなぞる・触れる）。
+ * 一度でも置いた人には、それからあとは、マウスを乗せただけでは動かさない（置いた境目が、乗せるたびに動くとわずらわしい）。
+ * ページを開いているあいだ、覚えておく（ページを移って例が出し直されても、引き継ぐ）。開き直すと、はじめに戻る。
+ */
+let placedByHand = false;
+
+/** 境目を自分で置いたことを、忘れる（テスト用）。 */
+export function forgetPlacing() {
+  placedByHand = false;
+}
+
 /** 動かしているあいだ、指やマウスが枠の外へ出ても追い続ける。追えなくても（すでに離れた指など）、動かすことはできる。 */
 function capture(target: Element, pointerId: number) {
   try {
@@ -99,8 +111,8 @@ function useGlide(target: number, snap: boolean, following: { current: number | 
  * 境目を左右に動かして見比べる。境目の左が入力、右が出力。つまみはロゴで、見出しの行に置く。
  * マウスでは、枠の上に乗せるだけで、境目がマウスに付いて動く（押さなくてよい）。乗せただけなら、マウスが枠から離れると、
  * 境目は、もとの位置（はじめはまんなか）へなめらかに戻る。寄っていくときも、戻るときも、ばねで追いかける（useGlide）。
- * 押す・押したまま引く（枠の外へ出ても、追い続ける）と、離した場所に境目を置ける。置いた境目は、そこにとどまる
- * （マウスが枠から離れるまでは、乗せているだけでは動かない。次に乗せて離れたときも、置いた場所へ戻る）。
+ * 押す・押したまま引く（枠の外へ出ても、追い続ける）と、離した場所に境目を置ける。置いた境目は、そこにとどまる。
+ * 一度でも自分で置いたら、それからあとは、マウスを乗せただけでは動かない（押す・引くでだけ動く。placedByHand）。
  * 指では横になぞると動く（縦になぞるとページが動く）。軽く触れると、そこへ動く。指やキーで動かした境目も、そこにとどまる。
  * つまみにフォーカスを置けば、← → と Home・End でも動かせる。
  * 出力は、入力を実際に整形した結果と同じ（テストで確かめている）。
@@ -115,10 +127,8 @@ export function Demo() {
   const following = useRef<number | null>(null);
   /** 境目を見せる位置。引いているあいだは、指やマウスにそのまま付いていく。それ以外は、行き先をなめらかに追いかける */
   const shown = useGlide(position, dragging, following);
-  /** マウスが枠から離れたときに、境目が戻る位置。はじめはまんなか。押す・引く・指・キーで境目を置くと、そこになる */
+  /** マウスを乗せただけのあと、枠から離れたときに、境目が戻る位置。はじめはまんなか。キーで動かすと、そこになる */
   const rest = useRef(REST);
-  /** マウスで押して（引いて）境目を置いたあとか。置いたあとは、マウスが枠から離れるまで、乗せているだけでは動かさない */
-  const placed = useRef(false);
   const frame = useRef<HTMLElement>(null);
   const gesture = useRef<{ id: number; x: number; y: number; active: boolean } | null>(null);
   /** 一度でも触ったか。触ったあとは、勝手に動かさない */
@@ -129,7 +139,10 @@ export function Demo() {
     const box = frame.current?.getBoundingClientRect();
     if (!box?.width) return;
     const next = clamp(((clientX - box.left) / box.width) * 100);
-    if (place) rest.current = next;
+    if (place) {
+      rest.current = next;
+      placedByHand = true;
+    }
     setPosition(next);
   };
   const end = () => {
@@ -181,27 +194,25 @@ export function Demo() {
         moveTo(e.clientX, true);
       }}
       onPointerEnter={(e) => {
-        if (e.pointerType !== 'mouse' || gesture.current) return;
+        // 一度でも自分で置いた人には、乗せただけでは動かさない
+        if (e.pointerType !== 'mouse' || gesture.current || placedByHand) return;
         touched.current = true;
-        placed.current = false;
         following.current = performance.now();
         moveTo(e.clientX);
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== 'mouse') return;
         following.current = null;
-        // 押したまま枠の外へ出ただけのときは、離すまで追い続ける
-        if (gesture.current) return;
-        // マウスが離れたら、境目を、もとの位置（はじめはまんなか。置いたあとは、置いた場所）へなめらかに戻す
-        placed.current = false;
+        // 押したまま枠の外へ出ただけのときは、離すまで追い続ける。自分で置いた境目は、そこにとどめる
+        if (gesture.current || placedByHand) return;
+        // 乗せただけのマウスが離れたら、境目を、もとの位置（はじめはまんなか）へなめらかに戻す
         setPosition(rest.current);
       }}
       onPointerMove={(e) => {
         const g = gesture.current;
-        // マウスは、押していなくても、乗せているだけで境目が付いていく
+        // マウスは、押していなくても、乗せているだけで境目が付いていく（一度でも自分で置いた人には、付いていかせない）
         if (!g && e.pointerType === 'mouse') {
-          // 押して置いたあとは、枠から離れるまで、そこにとどめる
-          if (placed.current) return;
+          if (placedByHand) return;
           touched.current = true;
           following.current ??= performance.now();
           moveTo(e.clientX);
@@ -223,8 +234,6 @@ export function Demo() {
         // 指で軽く触れただけのときは、そこへ境目を動かす
         if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) < SLOP) moveTo(e.clientX, true);
         end();
-        // マウスで置いた境目は、離した場所にとどめる（枠の外で離したときも）
-        if (e.pointerType === 'mouse') placed.current = true;
       }}
       onPointerCancel={end}
     >
