@@ -82,7 +82,7 @@ function lettersOf(d: string) {
 function kerning() {
   const values = Array<number>(9).fill(0);
   for (const [, selectors, value] of css.matchAll(
-    /((?:\.wordmark > :nth-child\(\d\),?\s*)+)\{\s*margin-right: (-?[\d.]+)em;/g,
+    /((?:\.wordmark > :nth-child\(\d\),?\s*)+)\{\s*letter-spacing: (-?[\d.]+)em;/g,
   )) {
     for (const [, n] of selectors.matchAll(/nth-child\((\d)\)/g)) values[Number(n) - 1] = Number(value);
   }
@@ -124,6 +124,20 @@ describe('ワードマーク', () => {
     });
     // 字はどれも、同じ基線に並ぶ（丸い字は、基線より少し下にはみ出す）
     for (const letter of letters) expect(letter.bottom - letters[0].bottom).toBeLessThan(6.5 * scale);
+  });
+
+  it('選択したときの色は、文字のまわりだけに、ひと続きで付く', () => {
+    // 字間を余白（margin）で足すと、字ごとの箱が重なったり離れたりして、選択の色に縦の筋が出る
+    expect(css).not.toMatch(/margin[\w-]*:/);
+    // NATS は行の上端と下端が文字から大きく離れている（文字サイズの 2 倍あまり）。色の付く範囲を、箱の少し外までに切る
+    const [, top, side, bottom] =
+      css.match(/\.wordmark \{[^}]*clip-path: inset\(-([\d.]+)em -([\d.]+)em -([\d.]+)em\);/s) ?? [];
+    // 上下は、画面のいちばん上で、下の行（説明の 1 文）に重ならない幅。左右は、字が欠けない幅
+    expect(Number(top)).toBeGreaterThan(0);
+    expect(Number(top)).toBeLessThanOrEqual(0.25);
+    expect(Number(bottom)).toBeGreaterThan(0);
+    expect(Number(bottom)).toBeLessThanOrEqual(0.2);
+    expect(Number(side)).toBeGreaterThanOrEqual(0.1);
   });
 
   it('箱は、大文字の上端から基線までにぴったり合わせる（隣のアイコンや文と、見えている部分でそろえるため）', () => {

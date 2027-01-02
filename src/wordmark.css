@@ -41,24 +41,30 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   white-space: nowrap;
+  /* 選択したときに色が付く範囲を、文字のまわりだけにする。NATS は行の上端と下端が文字から大きく離れていて、
+     何もしないと、選択の色が文字サイズの 2 倍あまりの高さになり、上下の行に重なる。
+     上と下は、大文字の上端と基線から少し外まで。左右は、字がはみ出しても欠けないだけの幅を取る（選択の色は、字の箱までしか付かない） */
+  clip-path: inset(-0.2em -0.2em -0.16em);
 }
 
 /* 字間（次の字までの送りに足す量）。元の組みの値で、単位は 1/1000em。
-   P −15 a −5 s 0 t +20 a −10 b −10 l −10 e −35 . */
+   P −15 a −5 s 0 t +20 a −10 b −10 l −10 e −35 .
+   余白（margin）ではなく letter-spacing で足す。字の並ぶ位置は同じだが、字ごとの箱が、重なりもすきまもなく隣り合う
+   （余白で詰めると、箱が重なったり離れたりして、選択したときの色に縦の筋が出る）。 */
 .wordmark > :nth-child(1) {
-  margin-right: -0.015em;
+  letter-spacing: -0.015em;
 }
 .wordmark > :nth-child(2) {
-  margin-right: -0.005em;
+  letter-spacing: -0.005em;
 }
 .wordmark > :nth-child(4) {
-  margin-right: 0.02em;
+  letter-spacing: 0.02em;
 }
 .wordmark > :nth-child(5),
 .wordmark > :nth-child(6),
 .wordmark > :nth-child(7) {
-  margin-right: -0.01em;
+  letter-spacing: -0.01em;
 }
 .wordmark > :nth-child(8) {
-  margin-right: -0.035em;
+  letter-spacing: -0.035em;
 }
